@@ -30,6 +30,7 @@ impl ElementStyle {
             // Visual
             background: other.background.clone().or_else(|| self.background.clone()),
             corner_radius: other.corner_radius.or(self.corner_radius),
+            corner_radius_longhands: merge_corners(self, other),
             corner_shape: other.corner_shape.or(self.corner_shape),
             // `box-shadow` sets both lists at once, so a style that sets either
             // replaces both: an outer-only value clears an earlier inset.
@@ -235,6 +236,7 @@ impl ElementStyle {
     pub fn has_visual_props(&self) -> bool {
         self.background.is_some()
             || self.corner_radius.is_some()
+            || self.corner_radius_longhands.iter().any(Option::is_some)
             || self.corner_shape.is_some()
             || !self.shadow.is_empty()
             || !self.inner_shadow.is_empty()
@@ -318,6 +320,15 @@ impl ElementStyle {
                 .filter(BorderSideStyle::is_set);
         }
     }
+}
+
+/// The corner longhands of the merge: a `border-radius` in `over` replaces
+/// every corner below, and without one each longhand of `over` its own.
+fn merge_corners(under: &ElementStyle, over: &ElementStyle) -> [Option<f32>; 4] {
+    if over.corner_radius.is_some() {
+        return over.corner_radius_longhands;
+    }
+    std::array::from_fn(|i| over.corner_radius_longhands[i].or(under.corner_radius_longhands[i]))
 }
 
 fn merge_spacing(a: Option<SpacingRect>, b: Option<SpacingRect>) -> Option<SpacingRect> {

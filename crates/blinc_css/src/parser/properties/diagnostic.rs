@@ -23,6 +23,13 @@ pub(crate) fn apply_property_with_errors(
 ) {
     let (line, column, _) = calculate_position(original_css, current_input);
 
+    if let Some(parsed) = super::apply_corner_property(style, name, value) {
+        if !parsed {
+            errors.push(ParseError::invalid_value(name, value, line, column));
+        }
+        return;
+    }
+
     if let Some(parsed) = super::apply_border_side_property(style, name, value) {
         if !parsed {
             errors.push(ParseError::invalid_value(name, value, line, column));
@@ -218,6 +225,7 @@ pub(crate) fn apply_property_with_errors(
         },
         "border-radius" => match try_parse_calc(value) {
             CalcParseResult::Dynamic(expr) => {
+                style.corner_radius_longhands = [None; 4];
                 style
                     .dynamic_properties
                     .get_or_insert_with(Vec::new)
@@ -225,10 +233,12 @@ pub(crate) fn apply_property_with_errors(
             }
             CalcParseResult::Static(val) => {
                 style.corner_radius = Some(CornerRadius::uniform(val.max(0.0)));
+                style.corner_radius_longhands = [None; 4];
             }
             CalcParseResult::NotCalc => {
                 if let Some(radius) = parse_radius(value) {
                     style.corner_radius = Some(radius);
+                    style.corner_radius_longhands = [None; 4];
                 } else {
                     errors.push(ParseError::invalid_value(name, value, line, column));
                 }

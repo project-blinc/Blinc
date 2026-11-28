@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Changed
+- `ElementStyle` gains `corner_radius_longhands`, the corners that a longhand sets. Exhaustive struct literals need the field. `ElementStyle::corner_radius_over` and `declared_corners` read it together with `corner_radius`.
 - `ElementStyle` gains `skew_in_transform`, which says that `transform` already holds the skew, as a parsed `transform` does. Exhaustive struct literals need the field.
 - Breaking: the sides of `SpacingRect` are `Option<f32>`, and `None` means that the style does not declare that side. `uniform`, `xy` and `new` set all four. `SpacingRect::merge` and `SpacingRect::sides` are new.
 
@@ -17,6 +18,8 @@
 - `ElementStyle::inset_shadow`, `inset_shadow_stack` and `shadow_inner` set inset shadows, and `shadow_none` clears them.
 
 ### Fixed
+- `border-top-left-radius`, `border-top-right-radius`, `border-bottom-right-radius` and `border-bottom-left-radius` set their corner. They were reported as unknown properties, and left an empty border side behind.
+- A `padding` or `margin` longhand in `@keyframes` no longer animates the other sides to zero.
 - `gap`, `overflow`, `border`, `border-width` and `border-color` drop what an earlier declaration or a lower rule set for the parts they cover, so `row-gap`, `overflow-x` or `border-top` no longer outlive a later shorthand.
 - `border: none` and `border: hidden` remove the border.
 - `border` and the per-side border properties read colors written with spaces, such as `rgb(0 0 255)` and `color-mix()`. A `border` value with a part that does not parse is rejected and reported.

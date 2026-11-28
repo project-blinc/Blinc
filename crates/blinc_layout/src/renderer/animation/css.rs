@@ -1180,22 +1180,32 @@ impl RenderTree {
                     changed = true;
                 }
                 if let Some([top, right, bottom, left]) = anim_props.padding {
-                    style.padding = taffy::geometry::Rect {
-                        top: LengthPercentage::length(top),
-                        right: LengthPercentage::length(right),
-                        bottom: LengthPercentage::length(bottom),
-                        left: LengthPercentage::length(left),
-                    };
-                    changed = true;
+                    let rect = &mut style.padding;
+                    for (side, px) in [
+                        (&mut rect.top, top),
+                        (&mut rect.right, right),
+                        (&mut rect.bottom, bottom),
+                        (&mut rect.left, left),
+                    ] {
+                        if let Some(px) = px {
+                            *side = LengthPercentage::length(px);
+                            changed = true;
+                        }
+                    }
                 }
                 if let Some([top, right, bottom, left]) = anim_props.margin {
-                    style.margin = taffy::geometry::Rect {
-                        top: LengthPercentageAuto::length(top),
-                        right: LengthPercentageAuto::length(right),
-                        bottom: LengthPercentageAuto::length(bottom),
-                        left: LengthPercentageAuto::length(left),
-                    };
-                    changed = true;
+                    let rect = &mut style.margin;
+                    for (side, px) in [
+                        (&mut rect.top, top),
+                        (&mut rect.right, right),
+                        (&mut rect.bottom, bottom),
+                        (&mut rect.left, left),
+                    ] {
+                        if let Some(px) = px {
+                            *side = LengthPercentageAuto::length(px);
+                            changed = true;
+                        }
+                    }
                 }
                 if let Some(g) = anim_props.gap {
                     style.gap = taffy::geometry::Size {
@@ -1778,12 +1788,17 @@ impl RenderTree {
 
         // Corner radius
         if let Some([tl, tr, br, bl]) = anim_props.corner_radius {
-            props.border_radius = blinc_core::CornerRadius {
-                top_left: tl,
-                top_right: tr,
-                bottom_right: br,
-                bottom_left: bl,
-            };
+            let radius = &mut props.border_radius;
+            for (corner, px) in [
+                (&mut radius.top_left, tl),
+                (&mut radius.top_right, tr),
+                (&mut radius.bottom_right, br),
+                (&mut radius.bottom_left, bl),
+            ] {
+                if let Some(px) = px {
+                    *corner = px;
+                }
+            }
         }
 
         // Corner shape (superellipse)
@@ -2176,7 +2191,8 @@ impl RenderTree {
 
         // Corner radius
         let cr = &props.border_radius;
-        kp.corner_radius = Some([cr.top_left, cr.top_right, cr.bottom_right, cr.bottom_left]);
+        kp.corner_radius =
+            Some([cr.top_left, cr.top_right, cr.bottom_right, cr.bottom_left].map(Some));
 
         // Corner shape (superellipse) — always snapshot for transitions
         kp.corner_shape = Some(props.corner_shape.to_array());

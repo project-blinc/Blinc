@@ -15,6 +15,9 @@ use crate::material::{GlassMaterial, Material, MetallicMaterial, RenderLayer, Wo
 use crate::parser::*;
 
 pub(crate) fn apply_property(style: &mut ElementStyle, name: &str, value: &str) {
+    if super::apply_corner_property(style, name, value).is_some() {
+        return;
+    }
     if super::apply_border_side_property(style, name, value).is_some() {
         return;
     }
@@ -152,6 +155,7 @@ pub(crate) fn apply_property(style: &mut ElementStyle, name: &str, value: &str) 
         },
         "border-radius" => match try_parse_calc(value) {
             CalcParseResult::Dynamic(expr) => {
+                style.corner_radius_longhands = [None; 4];
                 style
                     .dynamic_properties
                     .get_or_insert_with(Vec::new)
@@ -159,10 +163,12 @@ pub(crate) fn apply_property(style: &mut ElementStyle, name: &str, value: &str) 
             }
             CalcParseResult::Static(val) => {
                 style.corner_radius = Some(CornerRadius::uniform(val.max(0.0)));
+                style.corner_radius_longhands = [None; 4];
             }
             CalcParseResult::NotCalc => {
                 if let Some(radius) = parse_radius(value) {
                     style.corner_radius = Some(radius);
+                    style.corner_radius_longhands = [None; 4];
                 }
             }
         },

@@ -155,8 +155,9 @@ pub struct KeyframeProperties {
     pub text_color: Option<[f32; 4]>,
 
     // --- Geometric properties ---
-    /// Corner radius [top_left, top_right, bottom_right, bottom_left]
-    pub corner_radius: Option<[f32; 4]>,
+    /// Corner radius [top_left, top_right, bottom_right, bottom_left]; a
+    /// corner that is `None` is not animated.
+    pub corner_radius: Option<[Option<f32>; 4]>,
     /// Corner shape (superellipse n parameter) [top_left, top_right, bottom_right, bottom_left]
     pub corner_shape: Option<[f32; 4]>,
     /// Border width in pixels
@@ -243,10 +244,12 @@ pub struct KeyframeProperties {
     pub min_height: Option<f32>,
     /// Max-height in pixels
     pub max_height: Option<f32>,
-    /// Padding [top, right, bottom, left] in pixels
-    pub padding: Option<[f32; 4]>,
-    /// Margin [top, right, bottom, left] in pixels
-    pub margin: Option<[f32; 4]>,
+    /// Padding [top, right, bottom, left] in pixels; a side that is `None`
+    /// is not animated.
+    pub padding: Option<[Option<f32>; 4]>,
+    /// Margin [top, right, bottom, left] in pixels; a side that is `None`
+    /// is not animated.
+    pub margin: Option<[Option<f32>; 4]>,
     /// Gap between flex items in pixels
     pub gap: Option<f32>,
     /// Flex grow factor
@@ -761,7 +764,7 @@ impl KeyframeProperties {
             border_color: lerp_opt_color(self.border_color, other.border_color, t),
             text_color: lerp_opt_color(self.text_color, other.text_color, t),
             // Geometric
-            corner_radius: lerp_opt_array4(self.corner_radius, other.corner_radius, t),
+            corner_radius: lerp_opt_each4(self.corner_radius, other.corner_radius, t),
             corner_shape: lerp_opt_array4(self.corner_shape, other.corner_shape, t),
             border_width: lerp_opt(self.border_width, other.border_width, t),
             outline_width: lerp_opt(self.outline_width, other.outline_width, t),
@@ -813,8 +816,8 @@ impl KeyframeProperties {
             max_width: lerp_opt(self.max_width, other.max_width, t),
             min_height: lerp_opt(self.min_height, other.min_height, t),
             max_height: lerp_opt(self.max_height, other.max_height, t),
-            padding: lerp_opt_array4(self.padding, other.padding, t),
-            margin: lerp_opt_array4(self.margin, other.margin, t),
+            padding: lerp_opt_each4(self.padding, other.padding, t),
+            margin: lerp_opt_each4(self.margin, other.margin, t),
             gap: lerp_opt(self.gap, other.gap, t),
             flex_grow: lerp_opt(self.flex_grow, other.flex_grow, t),
             flex_shrink: lerp_opt(self.flex_shrink, other.flex_shrink, t),
@@ -976,6 +979,25 @@ fn lerp_opt_array4(a: Option<[f32; 4]>, b: Option<[f32; 4]>, t: f32) -> Option<[
         (None, Some(b)) => Some([b[0] * t, b[1] * t, b[2] * t, b[3] * t]),
         (None, None) => None,
     }
+}
+
+/// [`lerp_opt_array4`] for values declared one by one: a side or corner that
+/// neither end declares stays undeclared.
+fn lerp_opt_each4(
+    a: Option<[Option<f32>; 4]>,
+    b: Option<[Option<f32>; 4]>,
+    t: f32,
+) -> Option<[Option<f32>; 4]> {
+    if a.is_none() && b.is_none() {
+        return None;
+    }
+    let (a, b) = (a.unwrap_or_default(), b.unwrap_or_default());
+    Some(std::array::from_fn(|i| match (a[i], b[i]) {
+        (Some(a), Some(b)) => Some(a + (b - a) * t),
+        (Some(a), None) => Some(a * (1.0 - t)),
+        (None, Some(b)) => Some(b * t),
+        (None, None) => None,
+    }))
 }
 
 fn lerp_opt_array8(a: Option<[f32; 8]>, b: Option<[f32; 8]>, t: f32) -> Option<[f32; 8]> {

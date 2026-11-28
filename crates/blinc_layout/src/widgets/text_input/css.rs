@@ -130,8 +130,8 @@ pub(super) fn apply_style_to_config(
     }
 
     // Corner radius
-    if let Some(cr) = style.corner_radius {
-        cfg.corner_radius = cr.top_left; // Use uniform radius
+    if let Some(radius) = style.declared_corners()[0] {
+        cfg.corner_radius = radius; // Use uniform radius
     }
 
     // Text color

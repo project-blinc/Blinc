@@ -1336,7 +1336,7 @@ impl Div {
         if let Some(ref bg) = style.background {
             self.background = Some(bg.clone());
         }
-        if let Some(radius) = style.corner_radius {
+        if let Some(radius) = style.corner_radius_over(self.border_radius) {
             self.border_radius = radius;
             self.border_radius_explicit = true;
         }

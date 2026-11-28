@@ -42,8 +42,8 @@ impl CnStyleOverrides {
         if let Some(o) = style.opacity {
             self.opacity = Some(o);
         }
-        if let Some(cr) = style.corner_radius {
-            self.corner_radius = Some(cr.top_left);
+        if let Some(radius) = style.declared_corners()[0] {
+            self.corner_radius = Some(radius);
         }
     }
 }

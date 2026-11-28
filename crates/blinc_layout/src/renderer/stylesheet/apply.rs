@@ -136,11 +136,11 @@ impl RenderTree {
             props.tiers.mark(StyleProp::Background, tier);
             props.background = Some(bg.clone());
         }
-        if let Some(ref cr) = style.corner_radius
+        if let Some(radius) = style.corner_radius_over(props.border_radius)
             && !skip(StyleProp::BorderRadius)
         {
             props.tiers.mark(StyleProp::BorderRadius, tier);
-            props.border_radius = *cr;
+            props.border_radius = radius;
             props.border_radius_explicit = true;
         }
         if let Some(cs) = style.corner_shape
@@ -823,12 +823,7 @@ impl RenderTree {
             let pb = Self::taffy_lp_to_f32(&style.padding.bottom);
             let pl = Self::taffy_lp_to_f32(&style.padding.left);
             if pt.is_some() || pr.is_some() || pb.is_some() || pl.is_some() {
-                kp.padding = Some([
-                    pt.unwrap_or(0.0),
-                    pr.unwrap_or(0.0),
-                    pb.unwrap_or(0.0),
-                    pl.unwrap_or(0.0),
-                ]);
+                kp.padding = Some([pt, pr, pb, pl].map(|side| Some(side.unwrap_or(0.0))));
             }
             // Extract margin
             let mt = Self::taffy_lpa_to_f32(&style.margin.top);
@@ -836,12 +831,7 @@ impl RenderTree {
             let mb = Self::taffy_lpa_to_f32(&style.margin.bottom);
             let ml = Self::taffy_lpa_to_f32(&style.margin.left);
             if mt.is_some() || mr.is_some() || mb.is_some() || ml.is_some() {
-                kp.margin = Some([
-                    mt.unwrap_or(0.0),
-                    mr.unwrap_or(0.0),
-                    mb.unwrap_or(0.0),
-                    ml.unwrap_or(0.0),
-                ]);
+                kp.margin = Some([mt, mr, mb, ml].map(|side| Some(side.unwrap_or(0.0))));
             }
             // Extract gap
             if let taffy::style::ExpandedLengthPercentage::Length(g) = style.gap.width.expand() {

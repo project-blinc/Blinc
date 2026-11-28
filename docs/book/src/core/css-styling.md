@@ -239,7 +239,10 @@ is nearly black, not white; percentages are read as percentages.
 #card { border-radius: 12px; }
 #avatar { border-radius: 50px; }          /* Circle */
 #card { border-radius: var(--radius-lg); } /* Theme token */
+#tab { border-radius: 8px; border-bottom-left-radius: 0; } /* One corner square */
 ```
+
+`border-top-left-radius`, `border-top-right-radius`, `border-bottom-right-radius` and `border-bottom-left-radius` each set one corner, as one length or percentage. A `border-radius` declared after them replaces all four corners.
 
 ### Corner Shape
 
@@ -673,7 +676,7 @@ Define multi-step animations:
 
 ### Animatable Keyframe Properties
 
-All these properties can be used inside `@keyframes`:
+All these properties can be used inside `@keyframes`. A longhand such as `padding-left`, `margin-top` or `border-top-left-radius` animates only the side or corner that it names.
 
 - `opacity`, `transform`, `background`, `border-color`, `border-width`, `border-radius`
 - `box-shadow`, `text-shadow`, `outline`, `color`, `font-size`

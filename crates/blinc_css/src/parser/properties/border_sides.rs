@@ -28,7 +28,7 @@ pub(crate) fn apply_border_side_property(
         Some((side, kind)) => (side, kind),
         None => (rest, ""),
     };
-    if !SIDES.contains(&side) {
+    if !SIDES.contains(&side) || !matches!(kind, "" | "width" | "color" | "style") {
         return None;
     }
     let slot = side_mut(style, side).get_or_insert_with(BorderSideStyle::default);
@@ -68,8 +68,8 @@ pub(crate) fn apply_border_side_property(
             }
             None => Some(false),
         },
-        "style" => Some(true),
-        _ => None,
+        // "style": every border is solid.
+        _ => Some(true),
     }
 }
 

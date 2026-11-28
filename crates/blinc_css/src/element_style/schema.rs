@@ -64,6 +64,9 @@ pub struct ElementStyle {
     pub background: Option<Brush>,
     /// Corner radius
     pub corner_radius: Option<CornerRadius>,
+    /// Corners a longhand such as `border-top-left-radius` sets over
+    /// `corner_radius`: top-left, top-right, bottom-right, bottom-left.
+    pub corner_radius_longhands: [Option<f32>; 4],
     /// Corner shape (superellipse parameter per corner)
     pub corner_shape: Option<CornerShape>,
     /// Drop shadow stack (empty = none, 1 = single, 2-3 = compound layered shadows).
