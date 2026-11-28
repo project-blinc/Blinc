@@ -4971,6 +4971,7 @@ pub mod font_field {
     pub const LINE_HEIGHT: u8 = 1 << 2;
     pub const LETTER_SPACING: u8 = 1 << 3;
     pub const FAMILY: u8 = 1 << 4;
+    pub const WORD_SPACING: u8 = 1 << 5;
 }
 
 /// Generic font category for fallback when a named font isn't available

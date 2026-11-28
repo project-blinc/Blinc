@@ -408,6 +408,8 @@ pub struct TextFace {
     pub italic: bool,
     /// Pixels added after every character.
     pub letter_spacing: f32,
+    /// Pixels added at every word separator.
+    pub word_spacing: f32,
 }
 
 impl Default for TextFace {
@@ -417,6 +419,7 @@ impl Default for TextFace {
             weight: 400,
             italic: false,
             letter_spacing: 0.0,
+            word_spacing: 0.0,
         }
     }
 }
@@ -446,6 +449,9 @@ impl TextFace {
         if let Some(spacing) = style.letter_spacing {
             self.letter_spacing = spacing;
         }
+        if let Some(spacing) = style.word_spacing {
+            self.word_spacing = spacing;
+        }
     }
 
     /// Where a caret after the first `chars` characters of `text` stands: where the next character is
@@ -469,7 +475,9 @@ impl TextFace {
         if *self == Self::default() {
             return measure_text(text, font_size);
         }
-        let mut options = TextLayoutOptions::new().with_letter_spacing(self.letter_spacing);
+        let mut options = TextLayoutOptions::new()
+            .with_letter_spacing(self.letter_spacing)
+            .with_word_spacing(self.word_spacing);
         options.font_name = self.family.name.clone();
         options.generic_font = self.family.generic;
         options.font_weight = self.weight;

@@ -105,6 +105,8 @@ pub struct ElementStyle {
     pub text_align: Option<crate::text::TextAlign>,
     /// Letter spacing in pixels
     pub letter_spacing: Option<f32>,
+    /// Word spacing in pixels, added at each word separator
+    pub word_spacing: Option<f32>,
     /// 2D rotation angle in degrees (original CSS value, avoids lossy atan2 decomposition)
     pub rotate: Option<f32>,
     /// Scale X factor (original CSS value)

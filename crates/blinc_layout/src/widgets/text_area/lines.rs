@@ -36,6 +36,7 @@ impl TextAreaState {
         self.face.weight.hash(&mut h);
         self.face.italic.hash(&mut h);
         self.face.letter_spacing.to_bits().hash(&mut h);
+        self.face.word_spacing.to_bits().hash(&mut h);
         self.available_width.to_bits().hash(&mut h);
         self.wrap_enabled.hash(&mut h);
         h.finish()

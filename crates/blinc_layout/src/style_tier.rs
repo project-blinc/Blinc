@@ -53,6 +53,7 @@ pub enum StyleProp {
     Translate3d,
     Op3d,
     Blend3d,
+    WordSpacing,
 }
 
 /// Who wrote a property.

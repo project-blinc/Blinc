@@ -155,3 +155,16 @@ fn test_calc_in_gap() {
     let style = result.stylesheet.get("a").unwrap();
     assert_eq!(style.gap, Some(12.0));
 }
+
+#[test]
+fn word_spacing_takes_normal_a_length_or_an_em() {
+    let css = "#a { word-spacing: 4px } #b { word-spacing: normal }
+               #c { font-size: 20px; word-spacing: 0.5em } #d { word-spacing: wide }";
+    let result = Stylesheet::parse_with_errors(css);
+    let spacing = |id: &str| result.stylesheet.get(id).and_then(|s| s.word_spacing);
+    assert_eq!(spacing("a"), Some(4.0));
+    assert_eq!(spacing("b"), Some(0.0));
+    assert_eq!(spacing("c"), Some(10.0));
+    assert_eq!(spacing("d"), None);
+    assert_eq!(result.errors.len(), 1, "{:?}", result.errors);
+}

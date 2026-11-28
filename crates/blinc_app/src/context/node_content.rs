@@ -264,6 +264,10 @@ impl RenderContext {
                             .props
                             .letter_spacing
                             .unwrap_or(text_data.letter_spacing);
+                        options.word_spacing = render_node
+                            .props
+                            .word_spacing
+                            .unwrap_or(text_data.word_spacing);
 
                         // Measure "..." to know reserved width
                         let ellipsis = "\u{2026}";
@@ -347,7 +351,11 @@ impl RenderContext {
                         measured_width: scaled_measured_width,
                         font_family: text_data.font_family.clone(),
                         // Device pixels, like the font size it is drawn with.
-                        word_spacing: text_data.word_spacing * scale,
+                        word_spacing: render_node
+                            .props
+                            .word_spacing
+                            .unwrap_or(text_data.word_spacing)
+                            * scale,
                         letter_spacing: render_node
                             .props
                             .letter_spacing

@@ -338,12 +338,15 @@ pub(crate) fn is_inherit_keyword(value: &str) -> bool {
         || v.eq_ignore_ascii_case("unset")
 }
 
-/// A letter-spacing length. `em` is taken against the rule's own font size
-/// when it was declared before this property, else against 14px, which
-/// differs from the true size by well under a pixel at the tracking values
-/// themes use.
-pub(crate) fn parse_letter_spacing(value: &str, font_size: Option<f32>) -> Option<f32> {
+/// A `letter-spacing` or `word-spacing`: `normal`, or a length. `em` is taken
+/// against the rule's own font size when it was declared before this property,
+/// else against 14px, which differs from the true size by well under a pixel
+/// at the tracking values themes use.
+pub(crate) fn parse_text_spacing(value: &str, font_size: Option<f32>) -> Option<f32> {
     let v = value.trim();
+    if v.eq_ignore_ascii_case("normal") {
+        return Some(0.0);
+    }
     if let Some(em) = v.strip_suffix("em").filter(|_| !v.ends_with("rem")) {
         return em
             .trim()

@@ -73,8 +73,13 @@ pub(crate) fn apply_property(style: &mut ElementStyle, name: &str, value: &str) 
             style.text_align = parse_text_align(value);
         }
         "letter-spacing" => {
-            if let Some(px) = parse_letter_spacing(value, style.font_size) {
+            if let Some(px) = parse_text_spacing(value, style.font_size) {
                 style.letter_spacing = Some(px);
+            }
+        }
+        "word-spacing" => {
+            if let Some(px) = parse_text_spacing(value, style.font_size) {
+                style.word_spacing = Some(px);
             }
         }
         "fill" => {

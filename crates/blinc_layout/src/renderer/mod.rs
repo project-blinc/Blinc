@@ -619,6 +619,7 @@ pub(crate) struct TextLook {
     weight: crate::div::FontWeight,
     italic: bool,
     letter_spacing: f32,
+    word_spacing: f32,
     family: crate::div::FontFamily,
 }
 
@@ -630,6 +631,7 @@ struct InheritedFont {
     line_height: Option<f32>,
     weight: Option<crate::div::FontWeight>,
     letter_spacing: Option<f32>,
+    word_spacing: Option<f32>,
     family: Option<crate::div::FontFamily>,
 }
 
@@ -642,6 +644,7 @@ impl TextLook {
             weight: text.weight,
             italic: text.italic,
             letter_spacing: text.letter_spacing,
+            word_spacing: text.word_spacing,
             family: text.font_family.clone(),
         }
     }
@@ -686,6 +689,12 @@ impl TextLook {
                     .then_some(inherited.letter_spacing)
                     .flatten())
                 .unwrap_or(built.letter_spacing),
+            word_spacing: props
+                .word_spacing
+                .or(inherit(field::WORD_SPACING)
+                    .then_some(inherited.word_spacing)
+                    .flatten())
+                .unwrap_or(built.word_spacing),
             family: props
                 .font_family
                 .clone()
@@ -2510,6 +2519,7 @@ impl RenderTree {
                 found.line_height = found.line_height.or(p.line_height);
                 found.weight = found.weight.or(p.font_weight);
                 found.letter_spacing = found.letter_spacing.or(p.letter_spacing);
+                found.word_spacing = found.word_spacing.or(p.word_spacing);
                 if found.family.is_none() {
                     found.family = p.font_family.clone();
                 }
@@ -2604,7 +2614,7 @@ impl RenderTree {
         options.italic = look.italic;
         options.line_height = look.line_height;
         options.letter_spacing = look.letter_spacing;
-        options.word_spacing = text.word_spacing;
+        options.word_spacing = look.word_spacing;
         let metrics =
             crate::text_measure::measure_text_with_options(&text.content, look.font_size, &options);
 
@@ -2613,6 +2623,7 @@ impl RenderTree {
         text.weight = look.weight;
         text.italic = look.italic;
         text.letter_spacing = look.letter_spacing;
+        text.word_spacing = look.word_spacing;
         text.font_family = look.family.clone();
         text.measured_width = metrics.width;
         text.ascender = metrics.ascender;
@@ -2625,6 +2636,7 @@ impl RenderTree {
             context.font_weight = look.weight.weight();
             context.italic = look.italic;
             context.letter_spacing = look.letter_spacing;
+            context.word_spacing = look.word_spacing;
             context.font_name = look.family.name.clone();
             context.generic_font = look.family.generic;
         });

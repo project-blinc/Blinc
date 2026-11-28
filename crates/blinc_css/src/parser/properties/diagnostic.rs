@@ -126,8 +126,15 @@ pub(crate) fn apply_property_with_errors(
                 errors.push(ParseError::invalid_value(name, value, line, column));
             }
         }
+        "word-spacing" => {
+            if let Some(px) = parse_text_spacing(value, style.font_size) {
+                style.word_spacing = Some(px);
+            } else {
+                errors.push(ParseError::invalid_value(name, value, line, column));
+            }
+        }
         "letter-spacing" => {
-            if let Some(px) = parse_letter_spacing(value, style.font_size) {
+            if let Some(px) = parse_text_spacing(value, style.font_size) {
                 style.letter_spacing = Some(px);
             } else {
                 errors.push(ParseError::invalid_value(name, value, line, column));

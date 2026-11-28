@@ -491,6 +491,7 @@ Overflow fade is animatable — combine with transitions for hover-triggered sof
     font-weight: 700;               /* 100-900 or thin/light/normal/bold/black */
     line-height: 1.5;
     letter-spacing: 0.5px;
+    word-spacing: 4px;               /* normal | px | em */
     text-align: center;              /* left | center | right */
     text-decoration: underline;      /* none | underline | line-through */
     text-decoration-color: #ff0000;
@@ -499,6 +500,8 @@ Overflow fade is animatable — combine with transitions for hover-triggered sof
     white-space: nowrap;             /* normal | nowrap | pre | pre-wrap */
 }
 ```
+
+Text takes `letter-spacing` and `word-spacing` from its own rule or from a container around it. A `.letter_spacing(..)` or `.word_spacing(..)` call on the text wins over a container. `rich_text` does not follow these properties yet.
 
 ---
 

@@ -400,6 +400,13 @@ impl RenderTree {
             props.tiers.mark(StyleProp::LetterSpacing, tier);
             props.letter_spacing = Some(ls);
         }
+        // Word spacing
+        if let Some(ws) = style.word_spacing
+            && !skip(StyleProp::WordSpacing)
+        {
+            props.tiers.mark(StyleProp::WordSpacing, tier);
+            props.word_spacing = Some(ws);
+        }
         // SVG properties
         if let Some(fill) = style.fill
             && !skip(StyleProp::Fill)

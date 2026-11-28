@@ -96,6 +96,7 @@ All notable changes to `blinc_layout` will be documented in this file.
 - Touch momentum on iOS decays at 2 per second (`ScrollConfig::deceleration` 1000, UIKit's normal deceleration rate) instead of 3, so a flick glides about 1.5 times as far. Other platforms keep 1500.
 
 ### Fixed
+- A stylesheet's `word-spacing` reaches the text under it, the text that inherits it and editable fields. `RenderProps` and `TextFace` gain `word_spacing`, and `StyleProp` gains `WordSpacing`.
 - A stylesheet's corner radius longhand changes that corner only, and a `padding`, `margin` or corner longhand in a keyframe animates only the side or corner it names.
 - `transform: skewX(..)`, `skewY(..)` and `skew(..)` in a stylesheet skew by the angle given. They skewed twice as far.
 - A rule with `:hover`, `:active` or `:focus` is ordered with the other rules by specificity and position. A checked, hovered element takes a later `:checked` rule's value, a later `:disabled` rule wins over `:hover`, and an `#id` rule is no longer overridden by a class's `:hover` rule.

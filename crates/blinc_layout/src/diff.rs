@@ -909,6 +909,7 @@ fn hash_render_props(props: &RenderProps, hasher: &mut impl Hasher) {
         line_height,
         text_align,
         letter_spacing,
+        word_spacing,
         fill,
         stroke,
         stroke_width,
@@ -1009,6 +1010,7 @@ fn hash_render_props(props: &RenderProps, hasher: &mut impl Hasher) {
     hash_option_f32(line_height, hasher);
     hash_debug(text_align, hasher);
     hash_option_f32(letter_spacing, hasher);
+    hash_option_f32(word_spacing, hasher);
     hash_option_floats(fill, hasher);
     hash_option_floats(stroke, hasher);
     hash_option_f32(stroke_width, hasher);

@@ -61,6 +61,7 @@ impl ElementStyle {
             line_height: other.line_height.or(self.line_height),
             text_align: other.text_align.or(self.text_align),
             letter_spacing: other.letter_spacing.or(self.letter_spacing),
+            word_spacing: other.word_spacing.or(self.word_spacing),
             rotate: other.rotate.or(self.rotate),
             scale_x: other.scale_x.or(self.scale_x),
             scale_y: other.scale_y.or(self.scale_y),

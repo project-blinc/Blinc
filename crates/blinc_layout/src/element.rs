@@ -362,6 +362,8 @@ pub struct RenderProps {
     pub text_align: Option<crate::div::TextAlign>,
     /// Letter spacing override in pixels
     pub letter_spacing: Option<f32>,
+    /// Word spacing override in pixels
+    pub word_spacing: Option<f32>,
     /// SVG fill color override
     pub fill: Option<[f32; 4]>,
     /// SVG stroke color override
@@ -528,6 +530,7 @@ impl Default for RenderProps {
             line_height: None,
             text_align: None,
             letter_spacing: None,
+            word_spacing: None,
             fill: None,
             stroke: None,
             stroke_width: None,

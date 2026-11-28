@@ -2,8 +2,9 @@
 
 #![cfg(feature = "text_measurer")]
 
-use blinc_layout::div::GenericFont;
-use blinc_layout::renderer::RenderTree;
+use blinc_layout::css_parser::Stylesheet;
+use blinc_layout::div::{GenericFont, div};
+use blinc_layout::renderer::{ElementType, RenderTree};
 use blinc_layout::text::text;
 use blinc_layout::text_measure::{TextLayoutOptions, measure_text_with_options};
 use blinc_text::TextRenderer;
@@ -90,6 +91,67 @@ fn a_text_box_that_does_not_wrap_holds_its_spacing() {
     let letters = box_width(0.0, 2.0) - plain;
     let expected = 2.0 * TEXT.chars().count() as f32;
     assert!((letters - expected).abs() <= 1.0, "letters added {letters}");
+}
+
+/// The `word_spacing` the first text under `host` is measured at under `css`,
+/// and the width of its box.
+fn styled(host: &impl blinc_layout::div::ElementBuilder, css: &str) -> (f32, f32) {
+    blinc_layout::text_measurer::init_text_measurer();
+    let mut tree = RenderTree::from_element(host);
+    tree.set_stylesheet(Stylesheet::parse(css).expect("css"));
+    tree.apply_stylesheet_layout_overrides();
+    tree.apply_stylesheet_base_styles();
+    tree.compute_layout(800.0, 200.0);
+    let mut stack = vec![tree.root().unwrap()];
+    while let Some(id) = stack.pop() {
+        if let Some(ElementType::Text(t)) = tree.get_render_node(id).map(|n| &n.element_type) {
+            let spacing = t.word_spacing;
+            return (spacing, tree.get_absolute_bounds(id).unwrap().width);
+        }
+        stack.extend(tree.layout_tree.children(id));
+    }
+    panic!("no text node");
+}
+
+#[test]
+fn a_rule_spaces_the_words_of_a_text_and_of_what_a_container_holds() {
+    for no_wrap in [false, true] {
+        let label = || {
+            let label = text(TEXT).size(SIZE).class("label");
+            if no_wrap { label.no_wrap() } else { label }
+        };
+        let host = || {
+            div()
+                .w(800.0)
+                .flex_row()
+                .items_start()
+                .child(div().class("box").flex_row().child(label()))
+        };
+        let (_, plain) = styled(&host(), "");
+        for css in [
+            ".label { word-spacing: 10px }",
+            ".box { word-spacing: 10px }",
+        ] {
+            let (spacing, width) = styled(&host(), css);
+            assert_eq!(spacing, SPACING, "{css}, no_wrap={no_wrap}");
+            assert!(
+                (width - plain - 2.0 * SPACING).abs() <= 1.0,
+                "{css}, no_wrap={no_wrap}: {width} from {plain}"
+            );
+        }
+        assert_eq!(styled(&host(), ".box { word-spacing: normal }").0, 0.0);
+    }
+}
+
+#[test]
+fn a_call_on_the_text_beats_a_container_and_yields_to_its_own_rule() {
+    let host = div().w(800.0).child(
+        div()
+            .class("box")
+            .child(text(TEXT).class("label").word_spacing(3.0)),
+    );
+    assert_eq!(styled(&host, ".box { word-spacing: 10px }").0, 3.0);
+    assert_eq!(styled(&host, ".label { word-spacing: 10px }").0, SPACING);
 }
 
 mod estimator {

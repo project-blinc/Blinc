@@ -532,6 +532,7 @@ impl Text {
     /// Positive values increase spacing, negative values decrease.
     /// Default is 0.0 (normal spacing).
     pub fn word_spacing(mut self, spacing: f32) -> Self {
+        self.explicit_font |= crate::div::font_field::WORD_SPACING;
         self.word_spacing = spacing;
         self.update_size_estimate();
         self
