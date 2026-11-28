@@ -310,8 +310,8 @@ fn label_bounds(ui: &Headless, label: &str) -> Option<blinc_layout::element::Ele
     None
 }
 
-fn open_label(ui: &mut Headless, log: PathLog, label: &str) {
-    // Scroll the page until the label is in the upper part of the window.
+/// Scroll the page until the label is in the upper part of the window.
+fn scroll_to_label(ui: &mut Headless, label: &str) {
     ui.move_to(4.0, 400.0);
     for _ in 0..200 {
         let y = label_bounds(ui, label).expect("the label").y;
@@ -323,6 +323,65 @@ fn open_label(ui: &mut Headless, log: PathLog, label: &str) {
         let _ = ui.paint_timed(true);
     }
     rest(ui);
+}
+
+fn focus_classes(ui: &Headless) -> String {
+    ui.focused()
+        .and_then(|n| ui.tree().element_registry().get_classes(n))
+        .map_or_else(|| "nothing".into(), |classes| classes.join(" "))
+}
+
+/// Focus the control with `label`, scroll to the menubar and move the pointer along it,
+/// reporting where the menubar is after each move.
+fn hover_menubar(ui: &mut Headless, label: &str) {
+    scroll_to_label(ui, label);
+    let b = label_bounds(ui, label).expect("the label");
+    ui.move_to(b.x + b.width * 0.5, b.y + b.height * 0.5);
+    ui.mouse_down();
+    ui.advance(16);
+    ui.mouse_up();
+    rest(ui);
+    println!("clicked {label:?}, focus on {}", focus_classes(ui));
+    // The menubar's triggers, from the left, where they are in the window.
+    let triggers = |ui: &Headless| {
+        let index = ui.tree().element_registry().class_to_nodes_index();
+        let mut found: Vec<_> = index
+            .get("cn-menubar-trigger")
+            .into_iter()
+            .flatten()
+            .filter_map(|node| ui.tree().get_absolute_bounds(*node))
+            .collect();
+        found.sort_by(|a, b| a.x.total_cmp(&b.x));
+        found
+    };
+    ui.move_to(4.0, 400.0);
+    for _ in 0..200 {
+        let y = triggers(ui)[0].y;
+        if y > 60.0 && y < height() as f32 * 0.6 {
+            break;
+        }
+        ui.scroll(0.0, if y > 60.0 { -120.0 } else { 120.0 });
+        ui.advance(16);
+        let _ = ui.paint_timed(true);
+    }
+    rest(ui);
+    for i in [0, 1, 2, 3, 1, 2] {
+        let b = triggers(ui)[i];
+        ui.move_to(b.x + b.width * 0.5, b.y + b.height * 0.5);
+        rest(ui);
+        let open = blinc_layout::overlay_state::overlay_stack()
+            .lock()
+            .is_ok_and(|s| s.has_visible_overlays());
+        println!(
+            "over trigger {i}: the menubar is at y {:.0}, a menu open {open}, focus on {}",
+            triggers(ui)[0].y,
+            focus_classes(ui)
+        );
+    }
+}
+
+fn open_label(ui: &mut Headless, log: PathLog, label: &str) {
+    scroll_to_label(ui, label);
     let b = label_bounds(ui, label).expect("the label");
     let (x, y) = (b.x + b.width * 0.5, b.y + b.height * 0.5);
     println!("    clicking {label:?} at ({x:.0}, {y:.0})");
@@ -376,6 +435,13 @@ fn main() {
     // `COSTS_OPEN=<label>`: scroll to the text with that label, click it, and time the 40
     // frames after it. `COSTS_SNAP=<file.png>` saves the frame
     // `COSTS_SNAP_AT` frames (4 by default) after the click.
+    // `COSTS_MENUBAR=<label>`: focus the control with that label, then hover along the menubar
+    // and report whether the page moves under the pointer.
+    if let Ok(label) = std::env::var("COSTS_MENUBAR") {
+        hover_menubar(&mut ui, &label);
+        return;
+    }
+
     if let Ok(label) = std::env::var("COSTS_OPEN") {
         open_label(&mut ui, log, &label);
         return;

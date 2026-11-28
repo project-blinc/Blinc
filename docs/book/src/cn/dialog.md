@@ -222,10 +222,11 @@ The stack `OverlayBuilder` and the legacy modal and dialog builders also accept
 `.initial_focus(...)`. `Div::autofocus()` marks a custom control or a container
 with one focusable control.
 
-Tab and Shift+Tab stay inside the topmost dialog or nested popup. If the opening
-control still exists and is enabled, the focus returns to it when the dialog
-closes. Pointer focus uses the same target without a keyboard outline. Keyboard
-navigation uses the shared `:focus-visible` rules.
+Tab and Shift+Tab stay inside the topmost dialog or nested popup. If the
+opening control still exists and is enabled, the focus returns to it when the
+dialog closes, without scrolling to it. Pointer focus uses the same target
+without a keyboard outline. Keyboard navigation uses the shared
+`:focus-visible` rules.
 
 ## Styling and Motion
 

@@ -98,6 +98,7 @@ All notable changes to `blinc_layout` will be documented in this file.
 - Touch momentum on iOS decays at 2 per second (`ScrollConfig::deceleration` 1000, UIKit's normal deceleration rate) instead of 3, so a flick glides about 1.5 times as far. Other platforms keep 1500.
 
 ### Fixed
+- Closing a menu, popover or dialog hands focus back without scrolling to it. Hovering from one menubar menu to the next jumped the page to a control that had focus before.
 - `VisualAnimationConfig::height()` animates the height only, and `width()` the width only. Both animated the two, so a cn tree in a scroll that widened as a folder opened also eased the width of its groups.
 - A tree gives back the memory of its render nodes after a large part of it is removed, such as the content of a tab.
 - A stylesheet's `word-spacing` reaches the text under it, the text that inherits it and editable fields. `RenderProps` and `TextFace` gain `word_spacing`, and `StyleProp` gains `WordSpacing`.
