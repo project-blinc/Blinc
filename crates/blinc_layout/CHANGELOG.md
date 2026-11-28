@@ -32,7 +32,8 @@ All notable changes to `blinc_layout` will be documented in this file.
 - Platform-neutral accessibility snapshots use stable node IDs, expose control names, values and states, and route assistive actions to widget handlers. Text inputs provide reactive accessible names and masked value snapshots.
 
 ### Changed
-- A timed vertical `animate_bounds` animation, such as a cn accordion or collapsible opening or closing, no longer repaints the tree on each frame: `RenderTree::apply_visual_rows` carries it on rows, with any content it draws over, and the renderer resizes the box and cuts its content at the moving edge. A scroll container that holds one is not on scroll rows while it plays. `CompositeBindingMeta` has a new `visual` field.
+- Breaking: `AnimateProperties::size` is now `width` and `height`.
+- A timed vertical `animate_bounds` animation, such as a cn accordion, collapsible or tree opening or closing, no longer repaints the tree on each frame: `RenderTree::apply_visual_rows` carries it on rows, with any content it draws over, and the renderer resizes the box and cuts its content at the moving edge. A scroll container that holds one is not on scroll rows while it plays. `CompositeBindingMeta` has a new `visual` field.
 - Breaking: the audio player and `MediaControls` show the controls of the video player, with a mute button and a volume bar in place of the volume percentage, and a drawn seek bar. A live stream has no seek bar. The `.blinc-media-seek-rail`, `.blinc-media-seek-fill` and `.blinc-media-seek-track` classes are gone: style the seek bar with the `--blinc-media-*` variables.
 - Breaking: `RenderProps` has a `corner_shape_animated` field, set while an animation or a transition writes the corner shape.
 - Breaking: `ImageRenderInfo` and the renderer's `ImageData` have a `placeholder_brush` field, and `placeholder_type` 4 means a brush.
@@ -97,6 +98,7 @@ All notable changes to `blinc_layout` will be documented in this file.
 - Touch momentum on iOS decays at 2 per second (`ScrollConfig::deceleration` 1000, UIKit's normal deceleration rate) instead of 3, so a flick glides about 1.5 times as far. Other platforms keep 1500.
 
 ### Fixed
+- `VisualAnimationConfig::height()` animates the height only, and `width()` the width only. Both animated the two, so a cn tree in a scroll that widened as a folder opened also eased the width of its groups.
 - A tree gives back the memory of its render nodes after a large part of it is removed, such as the content of a tab.
 - A stylesheet's `word-spacing` reaches the text under it, the text that inherits it and editable fields. `RenderProps` and `TextFace` gain `word_spacing`, and `StyleProp` gains `WordSpacing`.
 - A stylesheet's corner radius longhand changes that corner only, and a `padding`, `margin` or corner longhand in a keyframe animates only the side or corner it names.

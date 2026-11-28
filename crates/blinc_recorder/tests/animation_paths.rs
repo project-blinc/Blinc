@@ -3993,6 +3993,31 @@ fn cn_tree_rows_scene(steps: usize, again: Option<usize>) -> Scene {
     }
 }
 
+/// A tree in a scroll that goes both ways, opening a group with a row wider than any shown, so
+/// that every group widens as one of them grows.
+fn cn_tree_widening_scene() -> Scene {
+    cn_scene("cn tree widening in a scroll", 30, |ui| {
+        static SESSIONS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let session = SESSIONS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        ui.css(".cn-tree-row { transition: none; }");
+        ui.mount(move |_| {
+            cn_stage().child(
+                scroll().w(150.0).h(180.0).both_directions().child(
+                    blinc_cn::cn::tree_view()
+                        .node(format!("wide{session}"), "src/", |n| {
+                            n.child("long", "a_file_name_longer_than_the_rest.rs", |n| n)
+                                .child("lib", "lib.rs", |n| n)
+                        })
+                        .node("cargo", "Cargo.toml", |n| n),
+                ),
+            )
+        });
+        Box::new(|ui| {
+            ui.click(".cn-tree-row");
+        })
+    })
+}
+
 /// A section open from the start, closing at the first step.
 fn cn_collapsible_closing_scene() -> Scene {
     cn_scene("cn collapsible closing", 30, |ui| {
@@ -4124,6 +4149,7 @@ fn cn_disclosures_open_on_rows() {
             cn_accordion_switching_scene(4),
             cn_accordion_switching_scene(2),
             cn_tree_rows_scene(30, None),
+            cn_tree_widening_scene(),
         ] {
             let Some((wrong, moving, in_full)) = disclosure_on(&scene, path) else {
                 return;
