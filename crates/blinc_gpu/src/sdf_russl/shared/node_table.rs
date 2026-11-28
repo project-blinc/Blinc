@@ -6,7 +6,8 @@
 //! parent the same way, and a primitive takes its node's delta and then each parent's, up to four.
 //!
 //! A node that changes height has its own box resized by `link.w`, and what is under it is cut
-//! at the bottom edge `link.z` of the first row in a primitive's chain.
+//! at the bottom edge `link.z` of the first row in a primitive's chain, which keeps the bottom
+//! corners of a clip painted open below where `link.y` has 4 added to it.
 //!
 //! The delta is the CSS composition about a pivot: scale, then rotate, then translate. It changes
 //! the bounds, the corner radius, the border widths, the shadow's offset, blur and spread, the
@@ -23,10 +24,18 @@ russl::russl! {
         pub motion: Vec4,
         // pivot x, pivot y (device px), rotation (radians), opacity
         pub pivot: Vec4,
-        // parent slot + 1, snap text to pixels (1, or 2 to round a half up), bottom edge to cut
-        // at (0 for none), height
+        // parent slot + 1; snap text to pixels (1, or 2 to round a half up), plus 4 where the
+        // cut keeps an open clip's bottom corners; bottom edge to cut at (0 for none); height
         // change of the node's own box
         pub link: Vec4,
+    }
+
+    // How text under `node` snaps to pixels, from the `link.y` it shares with the cut.
+    pub fn snap_of(node: NodeRow) -> f32 {
+        if node.link.y > 3.5 {
+            return node.link.y - 4.0;
+        }
+        return node.link.y;
     }
 
     // Whether the delta of `node` scales what it moves by at least half a hundredth, the step a
@@ -54,10 +63,17 @@ russl::russl! {
     }
 
     // `p_in` with nothing of it below `bottom`. A clip left with no height is put where it holds
-    // no pixel, since an empty rect still covers the edge it lies on.
-    pub fn cut_at(p_in: Primitive, bottom: f32) -> Primitive {
+    // no pixel, since an empty rect still covers the edge it lies on. A cut rect clip keeps its
+    // bottom corners only where it was painted open below and `rounded` says the edge is within
+    // reach of the rounded one those radii are of.
+    pub fn cut_at(p_in: Primitive, bottom: f32, rounded: bool) -> Primitive {
         let mut p = p_in;
-        let height = min(p.clip_bounds.y + p.clip_bounds.w, bottom) - p.clip_bounds.y;
+        let end = p.clip_bounds.y + p.clip_bounds.w;
+        if bottom < end && p.type_info.z == 1u32 && !(rounded && end >= 32768.0) {
+            p.clip_radius.z = 0.0;
+            p.clip_radius.w = 0.0;
+        }
+        let height = min(end, bottom) - p.clip_bounds.y;
         if height > 0.0 {
             p.clip_bounds.w = height;
         } else {

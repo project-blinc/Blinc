@@ -32,7 +32,9 @@ fn intersect_rounded(a: [f32; 4], ra: [f32; 4], b: [f32; 4], rb: [f32; 4]) -> ([
             2 => (x1, y1),
             _ => (x0, y1),
         };
-        if near(cx, px) && near(cy, py) {
+        // Two bottoms left open for rows to cut meet wherever the rows cut them.
+        let open = |y: f32| i >= 2 && y >= UNCUT * 0.5;
+        if near(cx, px) && (near(cy, py) || (open(cy) && open(py))) {
             r[i]
         } else {
             0.0

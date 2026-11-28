@@ -849,7 +849,10 @@ impl RenderTree {
         }
 
         // Rows move this node and cut it at the clips above it, so the paint leaves their
-        // bottom edges off.
+        // bottom edges off. The rows round those cuts as the clips round their corners.
+        let ambient_radius = visual_row
+            .and_then(|_| ctx.current_clip_rounded())
+            .map_or(0.0, |(_, radii)| radii[2].max(radii[3]));
         let uncut_began = visual_row.is_some() && ctx.begin_uncut_below();
 
         // Push position transform
@@ -1941,6 +1944,8 @@ impl RenderTree {
         // (padding box) already prevents children from overflowing, and a rounded clip
         // at the same boundary as the border SDF creates visible AA doubling at corners.
         let push_outer_clip = clips_content && !has_border;
+        // The radius of the corners of the clip this node puts on its content.
+        let mut clip_corner = 0.0;
         if push_outer_clip {
             // Set overflow fade before pushing clip — fade distances consumed by push_clip
             if !render_node.props.overflow_fade.is_none() {
@@ -1948,6 +1953,7 @@ impl RenderTree {
             }
             let clip_rect = Rect::new(0.0, 0.0, bounds.width, bounds.height + uncut);
             let clip_shape = if radius.is_uniform() && radius.top_left > 0.0 {
+                clip_corner = radius.top_left;
                 ClipShape::rounded_rect(clip_rect, radius)
             } else {
                 ClipShape::rect(clip_rect)
@@ -2013,6 +2019,7 @@ impl RenderTree {
                 CornerRadius::default()
             };
 
+            clip_corner = inset_radius.top_left;
             let clip_shape = if inset_radius.top_left > 0.0 {
                 // Use the resolved shape so the overflow:clip on a
                 // squircle / scoop / bevel parent follows the same
@@ -2024,7 +2031,8 @@ impl RenderTree {
             ctx.push_clip(clip_shape);
         }
 
-        // Where the clip of a node that changes height ends below, in device pixels.
+        // Where the clip of a node that changes height ends below, and the radius of its
+        // corners there, in device pixels.
         let visual_edge = box_ordinal.and_then(|_| {
             let inset = if push_children_clip {
                 let props = &render_node.props;
@@ -2037,9 +2045,10 @@ impl RenderTree {
                 0.0
             };
             match ctx.current_transform() {
-                Transform::Affine2D(a) => {
-                    Some(a.transform_point(Point::new(0.0, bounds.height - inset)).y)
-                }
+                Transform::Affine2D(a) => Some((
+                    a.transform_point(Point::new(0.0, bounds.height - inset)).y,
+                    clip_corner * a.elements[3].abs(),
+                )),
                 Transform::Mat4(_) => None,
             }
         });
@@ -2552,7 +2561,9 @@ impl RenderTree {
                             scroll_margin: None,
                             visual: visual_row.map(|painted| VisualBinding {
                                 painted,
-                                edge: visual_edge,
+                                edge: visual_edge.map(|(edge, _)| edge),
+                                radius: visual_edge.map_or(0.0, |(_, radius)| radius),
+                                ambient_radius,
                                 box_ordinal,
                             }),
                             last_screen_aabb,

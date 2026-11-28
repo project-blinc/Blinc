@@ -332,6 +332,16 @@ fn open_label(ui: &mut Headless, log: PathLog, label: &str) {
         .unwrap_or(4);
     ui.move_to(x, y);
     rest(ui);
+    // `COSTS_CLOSE=1`: click once first, so that the timed click closes what that one opened.
+    if std::env::var_os("COSTS_CLOSE").is_some() {
+        ui.mouse_down();
+        ui.advance(16);
+        ui.mouse_up();
+        rest(ui);
+        let b = label_bounds(ui, label).expect("the label");
+        ui.move_to(b.x + b.width * 0.5, b.y + b.height * 0.5);
+        rest(ui);
+    }
     ui.mouse_down();
     ui.advance(16);
     ui.mouse_up();

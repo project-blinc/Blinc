@@ -16,6 +16,10 @@ pub(super) struct VisualSlot {
     pub(super) painted: VisualRow,
     /// Where the clip of a node that changes height ended below, in device pixels.
     pub(super) edge: Option<f32>,
+    /// The radius of the bottom corners of that clip.
+    pub(super) radius: f32,
+    /// The radius of the bottom corners of the clip in force above the node.
+    pub(super) ambient_radius: f32,
     /// Whether the slot is the node's own box, which the change of height resizes.
     pub(super) is_box: bool,
 }
@@ -131,17 +135,20 @@ impl NodeRows {
                 .chain(index as u32)
                 .last()
                 .map(|top| &self.slots[top as usize])
-                .filter(|top| top.visual.is_some())
-                .and_then(|top| top.ambient_clip)
-                .map(|[_, y, _, h]| y + h)
-                .filter(|bottom| *bottom < UNCUT * 0.5);
+                .and_then(|top| {
+                    let [_, y, _, h] = top.ambient_clip?;
+                    Some((y + h, top.visual?.ambient_radius))
+                })
+                .filter(|(bottom, _)| *bottom < UNCUT * 0.5);
             // A node's own edge does not cut its own box.
             let start = if slot.is_box() {
                 slot.parent
             } else {
                 Some(index as u32)
             };
-            let bottom = start
+            // The highest edge cutting what is under the node, and the highest any rounded edge
+            // reaches with its corners.
+            let (bottom, reach) = start
                 .into_iter()
                 .flat_map(|start| self.chain(start))
                 .filter_map(|s| {
@@ -149,16 +156,21 @@ impl NodeRows {
                     let edge = visual.edge?;
                     let moved: f32 = self.chain(s).map(|a| rows[a as usize * 2].motion[1]).sum();
                     let grown = (grows[s as usize] - visual.painted.grow) * dpi;
-                    Some(edge + grown + moved)
+                    Some((edge + grown + moved, visual.radius))
                 })
                 .chain(outer)
-                .reduce(f32::min);
+                .fold(
+                    (f32::INFINITY, f32::INFINITY),
+                    |(bottom, reach), (edge, radius)| (bottom.min(edge), reach.min(edge - radius)),
+                );
+            let rounded = reach < bottom;
+            let bottom = (bottom < f32::INFINITY).then_some(bottom);
             let grow = slot
                 .visual
                 .filter(|v| v.is_box)
                 .map_or(0.0, |v| (grows[index] - v.painted.grow) * dpi);
-            rows[index * 2] = rows[index * 2].with_extent(bottom, grow);
-            rows[index * 2 + 1] = rows[index * 2 + 1].with_extent(bottom, 0.0);
+            rows[index * 2] = rows[index * 2].with_extent(bottom, rounded, grow);
+            rows[index * 2 + 1] = rows[index * 2 + 1].with_extent(bottom, rounded, 0.0);
         }
     }
 }

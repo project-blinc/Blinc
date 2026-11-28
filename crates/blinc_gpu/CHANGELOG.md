@@ -20,7 +20,7 @@ All notable changes to `blinc_gpu` will be documented in this file.
 - Circle shadows scale with the display and with transforms, as the circles that cast them do.
 
 ### Added
-- A node table row can resize the boxes that name it and cut what is under it at an edge: `NodeRow::with_extent`, and `node_table::cut_at` for the CPU path.
+- A node table row can resize the boxes that name it and cut what is under it at an edge, keeping the corners of a clip painted open below where that edge is a rounded one: `NodeRow::with_extent`, and `node_table::cut_at` for the CPU path.
 - `GpuRenderer::render_glass_layers` draws a batch's glass, and the glass nested in it, over what a target holds.
 - A batch inserted at a deferred image brings its glass into the groups the image is in.
 - The notch shader reads a peak's apex offset from the last lane of its edge modifier, which a peak did not use.

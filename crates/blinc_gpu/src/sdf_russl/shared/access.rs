@@ -5,7 +5,7 @@
 
 russl::russl! {
     use super::primitive::{Primitive, Uniforms};
-    use super::node_table::{NodeRow, apply_node, cut_at, scales_node, snap_glyph};
+    use super::node_table::{NodeRow, apply_node, cut_at, scales_node, snap_glyph, snap_of};
     use super::clip::{abi_shape_clip_alpha, abi_shape_clip_alpha_back};
 
     #[pipeline] const TIER: u32 = 0;
@@ -105,16 +105,18 @@ russl::russl! {
             let mut bottom = 0.0;
             // Where the first row asks for it, a glyph origin on a half is rounded up.
             let mut bias = 0.001;
+            let mut rounded = false;
             for depth in 0u32..4u32 {
                 if slot != 0u32 {
                     let row = node_row(slot - 1u32);
                     if depth == 0u32 {
                         bottom = row.link.z;
-                        if row.link.y > 1.5 {
+                        rounded = row.link.y > 3.5;
+                        if snap_of(row) > 1.5 {
                             bias = 0.0;
                         }
                     }
-                    if scales_node(row) || (depth == 0u32 && row.link.y > 0.5) {
+                    if scales_node(row) || (depth == 0u32 && snap_of(row) > 0.5) {
                         scaled = true;
                     }
                     p = apply_node(p, row, depth);
@@ -122,7 +124,7 @@ russl::russl! {
                 }
             }
             if bottom != 0.0 {
-                p = cut_at(p, bottom);
+                p = cut_at(p, bottom, rounded);
             }
             if scaled {
                 p = snap_glyph(p, bias);

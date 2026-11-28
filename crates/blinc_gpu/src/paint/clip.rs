@@ -2,6 +2,7 @@
 
 use super::aux_data::PolygonClipData;
 use super::{ClipData, GpuPaintContext};
+use crate::node_table::OPEN_BELOW;
 use crate::primitives::ClipType;
 use blinc_core::{Affine2D, ClipShape, CornerRadius, FillRule, Point, Rect};
 
@@ -390,7 +391,14 @@ impl GpuPaintContext<'_> {
                 let left = intersect_min_x - rect.x();
                 let top = intersect_min_y - rect.y();
                 let right = rect.x() + rect.width() - intersect_max_x;
-                let bottom = rect.y() + rect.height() - intersect_max_y;
+                // Rows give two clips open below their bottom edge later, so how far apart
+                // they were painted says nothing: the radii go with whichever cut they make.
+                let open = intersect_max_y >= OPEN_BELOW && rect.y() + rect.height() >= OPEN_BELOW;
+                let bottom = if open {
+                    0.0
+                } else {
+                    rect.y() + rect.height() - intersect_max_y
+                };
                 let corners = [
                     (corner_radius.top_left, shape.top_left, left, top),
                     (corner_radius.top_right, shape.top_right, right, top),

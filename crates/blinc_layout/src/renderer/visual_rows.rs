@@ -32,6 +32,10 @@ pub struct VisualBinding {
     pub painted: VisualRow,
     /// Where the node's own clip ended below, in device pixels, for a node that changes height.
     pub edge: Option<f32>,
+    /// The radius of the bottom corners of that clip, in device pixels.
+    pub radius: f32,
+    /// The radius of the bottom corners of the clip in force above the node, in device pixels.
+    pub ambient_radius: f32,
     /// The ordinal of the node's own box, painted apart from what is under it so that it alone
     /// is resized.
     pub box_ordinal: Option<u32>,

@@ -4018,6 +4018,52 @@ fn cn_tree_widening_scene() -> Scene {
     })
 }
 
+/// An accordion's last section opening or closing in a scrolled page: the accordion changes
+/// height, and the section's fill reaches its rounded corners.
+fn cn_accordion_last_scene(closing: bool) -> Scene {
+    let name = if closing {
+        "cn accordion last section, closing"
+    } else {
+        "cn accordion last section"
+    };
+    cn_scene(name, 30, move |ui| {
+        let (first, last) = (signal(false), signal(closing));
+        ui.mount(move |_| {
+            cn_stage().child(
+                scroll().w_full().h(220.0).child(
+                    div().w_full().flex_col().child(
+                        blinc_cn::cn::accordion()
+                            .item_with_state("a", "First", first, || lines(2))
+                            .item_with_state("b", "Last", last, || lines(3)),
+                    ),
+                ),
+            )
+        });
+        Box::new(move |_| last.set(!closing))
+    })
+}
+
+/// A filled section growing past the bottom of a rounded card that cuts it.
+fn cn_collapsible_in_a_rounded_card_scene() -> Scene {
+    cn_scene("cn collapsible in a rounded card", 30, |ui| {
+        let open = signal(false);
+        ui.mount(move |_| {
+            cn_stage().child(
+                div()
+                    .w_full()
+                    .h(140.0)
+                    .rounded(24.0)
+                    .overflow_clip()
+                    .bg(Color::rgb(0.2, 0.2, 0.25))
+                    .child(blinc_cn::cn::collapsible_section("Details", open, || {
+                        div().w_full().h(200.0).bg(Color::rgb(0.8, 0.5, 0.2))
+                    })),
+            )
+        });
+        Box::new(move |_| open.set(true))
+    })
+}
+
 /// A section open from the start, closing at the first step.
 fn cn_collapsible_closing_scene() -> Scene {
     cn_scene("cn collapsible closing", 30, |ui| {
@@ -4150,6 +4196,8 @@ fn cn_disclosures_open_on_rows() {
             cn_accordion_switching_scene(2),
             cn_tree_rows_scene(30, None),
             cn_tree_widening_scene(),
+            cn_accordion_last_scene(false),
+            cn_collapsible_in_a_rounded_card_scene(),
         ] {
             let Some((wrong, moving, in_full)) = disclosure_on(&scene, path) else {
                 return;
@@ -4176,6 +4224,7 @@ fn cn_disclosures_close_on_rows() {
             (cn_accordion_closing_scene(), 1),
             (cn_accordion_in_a_scroll_scene(true), 1),
             (cn_tree_rows_scene(50, Some(25)), 2),
+            (cn_accordion_last_scene(true), 1),
         ] {
             let Some((wrong, moving, in_full)) = disclosure_on(&scene, path) else {
                 return;

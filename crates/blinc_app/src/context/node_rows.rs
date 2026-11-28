@@ -365,6 +365,8 @@ impl NodeRows {
             let visual = meta.visual.map(|v| VisualSlot {
                 painted: v.painted,
                 edge: v.edge,
+                radius: v.radius,
+                ambient_radius: v.ambient_radius,
                 is_box: false,
             });
             slots.push(Slot {

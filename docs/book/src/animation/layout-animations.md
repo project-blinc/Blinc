@@ -114,7 +114,7 @@ The key principle: **Taffy owns layout truth** — animations only apply visual 
 
 ### How It Is Painted
 
-On desktop, a timed animation that moves or resizes an element vertically, such as a cn accordion that opens or closes, does not repaint the tree on each frame. The renderer paints the elements once and moves them with rows. A height animation resizes the element's own box and cuts its content at the moving edge. Content that comes after the moving elements and lies under them, such as a card below a closing section, is drawn in the same pass so that it stays on top.
+On desktop, a timed animation that moves or resizes an element vertically, such as a cn accordion that opens or closes, does not repaint the tree on each frame. The renderer paints the elements once and moves them with rows. A height animation resizes the element's own box and cuts its content at the moving edge, which keeps the rounded corners of the box that cuts it. Content that comes after the moving elements and lies under them, such as a card below a closing section, is drawn in the same pass so that it stays on top.
 
 The frames are painted in full in these cases:
 
