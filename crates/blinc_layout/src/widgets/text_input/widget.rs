@@ -516,6 +516,7 @@ impl ElementBuilder for TextInput {
                         let anchor = d.selection_start.unwrap_or(d.cursor);
                         Some([offset(anchor.min(d.cursor)), offset(anchor.max(d.cursor))])
                     },
+                    range: None,
                 }
             }),
             action: Arc::new(move |action| match action {

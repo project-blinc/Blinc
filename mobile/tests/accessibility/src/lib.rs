@@ -107,7 +107,9 @@ fn fixture(ctx: &mut WindowedContext, input: &SharedTextInputData) -> Div {
     let count = ctx.use_signal_keyed("a11y-count", || 0u32);
     let checked = ctx.use_signal_keyed("a11y-checked", || false);
     let volume = ctx.use_signal_keyed("a11y-volume", || 50.0f32);
+    let result = ctx.use_signal_keyed("a11y-result", || "Not submitted".to_string());
     let caption = computed(move |graph| format!("Count: {}", graph.get(count).unwrap_or(0)));
+    let submitted = input.clone();
     div()
         .class("a11y-fixture")
         .child(text("Accessibility fixture").class("a11y-title"))
@@ -134,6 +136,25 @@ fn fixture(ctx: &mut WindowedContext, input: &SharedTextInputData) -> Div {
                 .step(5.0)
                 .label("Volume")
                 .show_value(),
+        )
+        .child(
+            blinc::cn::button("Submit")
+                .on_click(move |_| {
+                    let name = submitted.lock().unwrap().value.clone();
+                    let state = if checked.get() {
+                        "checked"
+                    } else {
+                        "unchecked"
+                    };
+                    result.set(format!("Submitted: {name}, {state}, {:.0}", volume.get()));
+                })
+                .build_component()
+                .id("submit"),
+        )
+        .child(
+            div()
+                .attr("aria-live", "polite")
+                .child(Text::bound(result.into_reactive()).class("a11y-result")),
         )
         .child(blinc::cn::button("Unavailable").disabled(true))
 }

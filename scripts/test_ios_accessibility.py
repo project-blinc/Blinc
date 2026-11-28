@@ -52,7 +52,9 @@ def encode(value):
 
 
 def prepare():
-    shutil.copyfile(ROOT / "Cargo.lock", FIXTURE / "Cargo.lock")
+    # The workspace lock is gitignored; pin the fixture to it only when one exists.
+    if (ROOT / "Cargo.lock").exists():
+        shutil.copyfile(ROOT / "Cargo.lock", FIXTURE / "Cargo.lock")
     project = OUT / "project"
     shutil.copytree(
         ROOT / "mobile/example/platforms/ios", project,

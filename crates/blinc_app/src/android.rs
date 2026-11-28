@@ -24,6 +24,7 @@ use std::sync::{
     atomic::{AtomicBool, AtomicI32, Ordering},
 };
 
+mod accessibility;
 mod ime;
 
 /// Latest soft-keyboard inset reported by the JVM in **logical pixels**.
@@ -476,6 +477,7 @@ impl AndroidApp {
         let mut ctx: Option<WindowedContext> = None;
         let mut render_tree: Option<RenderTree> = None;
         let mut native_ime_snapshot = None;
+        let mut accessibility_published = accessibility::Published::default();
         // The scope each build runs in; see `blinc_core::owner::BuildScope`.
         let mut build_scope = blinc_core::owner::BuildScope::new();
         let mut render_state: Option<blinc_layout::RenderState> = None;
@@ -833,8 +835,24 @@ impl AndroidApp {
                         while input_iter.next(|event| {
                             match event {
                                 AndroidInputEvent::MotionEvent(motion_event) => {
-                                    crate::mobile_paint::request_full_paint();
                                     let action = motion_event.action();
+                                    // Touch exploration arrives as hover through the native input queue,
+                                    // never reaching a Java view, so the provider is told here.
+                                    if matches!(
+                                        action,
+                                        MotionAction::HoverEnter
+                                            | MotionAction::HoverMove
+                                            | MotionAction::HoverExit
+                                    ) && motion_event.pointer_count() > 0
+                                    {
+                                        let pointer = motion_event.pointer_at_index(0);
+                                        let point = (action != MotionAction::HoverExit)
+                                            .then(|| (pointer.x() / scale, pointer.y() / scale));
+                                        if accessibility::hover(point) {
+                                            return InputStatus::Handled;
+                                        }
+                                    }
+                                    crate::mobile_paint::request_full_paint();
                                     let pointer_count = motion_event.pointer_count();
                                     let action_index = motion_event.pointer_index();
 
@@ -1270,7 +1288,18 @@ impl AndroidApp {
                     crate::mobile_paint::request_full_paint();
                 }
             }
+            if let (Some(windowed_ctx), Some(tree)) = (&mut ctx, &mut render_tree) {
+                if accessibility::drain(tree, &mut windowed_ctx.event_router) {
+                    needs_redraw_next_frame = true;
+                    crate::mobile_paint::request_full_paint();
+                }
+            }
             ime::synchronize(render_tree.as_ref(), &mut native_ime_snapshot);
+            accessibility::synchronize(
+                render_tree.as_ref(),
+                ctx.as_ref().map_or(1.0, |c| c.scale_factor as f32),
+                &mut accessibility_published,
+            );
 
             // Grab-to-stop, TAP ONLY: a no-move release on a coasting list
             // halts it (native "tap to stop"). A swipe deliberately does not

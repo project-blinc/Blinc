@@ -1839,6 +1839,10 @@ class MainActivity : NativeActivity() {{
         kotlin_path.join("BlincIme.kt"),
         include_str!("../templates/android/BlincIme.kt"),
     )?;
+    fs::write(
+        kotlin_path.join("BlincAccessibility.kt"),
+        include_str!("../templates/android/BlincAccessibility.kt"),
+    )?;
 
     // gradle.properties
     fs::write(

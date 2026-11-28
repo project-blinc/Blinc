@@ -1,3 +1,4 @@
+use blinc_layout::event_router::EventRouter;
 use blinc_core::reactive::{global_graph, signal};
 use blinc_layout::{
     accessibility::{AccessibilityAction, AccessibilityRole},
@@ -264,11 +265,21 @@ fn checkbox_is_one_named_control_with_live_checked_state() {
     assert_eq!(nodes[0].role, AccessibilityRole::Checkbox);
     assert_eq!(nodes[0].label, "Notifications");
     assert_eq!(nodes[0].checked, Some(false));
-    assert!(tree.perform_accessibility_action(nodes[0].id, AccessibilityAction::Activate));
-    let updates = tree.take_pending_property_updates();
-    tree.apply_partial_property_updates(updates);
-    assert!(checked.get());
-    assert_eq!(tree.accessibility_nodes()[0].checked, Some(true));
+    let id = nodes[0].id;
+    let mut router = EventRouter::new();
+    for expected in [true, false] {
+        assert!(tree.perform_accessibility_action_with_router(
+            &mut router,
+            id,
+            AccessibilityAction::Activate,
+        ));
+        let updates = tree.take_pending_property_updates();
+        tree.apply_partial_property_updates(updates);
+        assert_eq!(checked.get(), expected);
+        let updated = tree.accessibility_nodes();
+        assert_eq!(updated[0].id, id);
+        assert_eq!(updated[0].checked, Some(expected));
+    }
 }
 
 #[test]
