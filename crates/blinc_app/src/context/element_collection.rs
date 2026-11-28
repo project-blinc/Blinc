@@ -156,8 +156,9 @@ impl RenderContext {
                 None, // No composite-promoted ancestor at root
                 None, // No inherited text path at root
                 [0.0; 4],
-                None, // No overflow fade at the root
-                None, // No culling scroll container above the root
+                None,  // No overflow fade at the root
+                None,  // No culling scroll container above the root
+                false, // No rows above the root
             );
         }
 
@@ -231,6 +232,9 @@ impl RenderContext {
         // The on-screen rect of the nearest culling scroll container, in the space of `bounds`;
         // `None` where culling is off.
         cull_view: Option<[f32; 4]>,
+        // `current_clip` is the one in force where a scroll container on rows begins, which the
+        // rows do not move.
+        clip_stays: bool,
     ) {
         // Use animated bounds if this node has layout animation, otherwise use layout bounds
         // This ensures children are positioned correctly during layout animation transitions
@@ -430,6 +434,17 @@ impl RenderContext {
         // When a node clips, we INTERSECT its bounds with any existing clip
         // This ensures nested clipping works correctly (inner clips can't expand outer clips)
         let should_clip = clips_content || has_layout_animation;
+        // Rows move a clip inside their content and leave the ones outside it, so the two never
+        // share the primary clip: the one that stays joins the scroll clip, and the content's
+        // clips start from this node's.
+        let clip_stays_here = clip_stays && should_clip;
+        let (current_clip_here, current_clip_radius_here, current_scroll_clip_here) =
+            match current_clip {
+                Some(clip) if clip_stays_here => {
+                    (None, None, merge_scroll_clip(clip, current_scroll_clip))
+                }
+                _ => (current_clip, current_clip_radius, current_scroll_clip),
+            };
         let (child_clip, child_clip_radius, child_scroll_clip) = if should_clip {
             // For layout animation, use animated bounds for clipping
             // This ensures content is clipped to the animating size during transition
@@ -478,23 +493,23 @@ impl RenderContext {
             // included, goes into the primary clip, which moves with the content around it.
             if !this_has_radius
                 && tree.is_scroll_container(node)
-                && (current_scroll_clip.is_none() || tree.is_scroll_row_node(node))
+                && (current_scroll_clip_here.is_none() || tree.is_scroll_row_node(node))
             {
                 (
-                    current_clip,
-                    current_clip_radius,
-                    merge_scroll_clip(this_clip, current_scroll_clip),
+                    current_clip_here,
+                    current_clip_radius_here,
+                    merge_scroll_clip(this_clip, current_scroll_clip_here),
                 )
-            } else if let Some(parent_clip) = current_clip {
+            } else if let Some(parent_clip) = current_clip_here {
                 let (clip, radius) = intersect_rounded(
                     parent_clip,
-                    current_clip_radius.unwrap_or([0.0; 4]),
+                    current_clip_radius_here.unwrap_or([0.0; 4]),
                     this_clip,
                     this_clip_radius.unwrap_or([0.0; 4]),
                 );
-                (Some(clip), Some(radius), current_scroll_clip)
+                (Some(clip), Some(radius), current_scroll_clip_here)
             } else {
-                (Some(this_clip), this_clip_radius, current_scroll_clip)
+                (Some(this_clip), this_clip_radius, current_scroll_clip_here)
             }
         } else {
             (current_clip, current_clip_radius, current_scroll_clip)
@@ -727,6 +742,7 @@ impl RenderContext {
                 child_fade,
                 child_fade_rect,
                 children_cull_view,
+                tree.is_scroll_row_node(node) || (clip_stays && !should_clip),
             );
         }
 

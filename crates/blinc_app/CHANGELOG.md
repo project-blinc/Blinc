@@ -4,6 +4,8 @@ All notable changes to `blinc_app` will be documented in this file.
 
 ## [Unreleased]
 
+- Code that scrolls into view inside a rounded or `overflow: hidden` panel is drawn at once, where it stayed blank until the scroll stopped. The same holds for any scrolled text with a clip of its own; images and SVGs take the same clips.
+
 - `Text::word_spacing` is drawn.
 
 - The bold and italic runs of a rich text draw on the baseline of the text beside them. An underline on text positioned by its baseline follows the glyphs.
