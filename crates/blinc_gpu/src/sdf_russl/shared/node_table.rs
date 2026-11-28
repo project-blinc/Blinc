@@ -5,6 +5,9 @@
 //! A primitive names its node in `node_slot` (`slot + 1`, zero for none). A row's `link` names its
 //! parent the same way, and a primitive takes its node's delta and then each parent's, up to four.
 //!
+//! A node that changes height has its own box resized by `link.w`, and what is under it is cut
+//! at the bottom edge `link.z` of the first row in a primitive's chain.
+//!
 //! The delta is the CSS composition about a pivot: scale, then rotate, then translate. It changes
 //! the bounds, the corner radius, the border widths, the shadow's offset, blur and spread, the
 //! rotation and the local affine, and the alpha of the fill, the gradient end, the border, the
@@ -20,7 +23,9 @@ russl::russl! {
         pub motion: Vec4,
         // pivot x, pivot y (device px), rotation (radians), opacity
         pub pivot: Vec4,
-        // parent slot + 1, snap text to pixels, two reserved values
+        // parent slot + 1, snap text to pixels (1, or 2 to round a half up), bottom edge to cut
+        // at (0 for none), height
+        // change of the node's own box
         pub link: Vec4,
     }
 
@@ -33,16 +38,30 @@ russl::russl! {
     // A glyph under a scaling row is put on a whole device pixel, the corner of its quad (which is
     // drawn scaled about its centre by its own affine), so a bitmap drawn at its own size is
     // sampled texel for texel as static text is. A glyph that is turned is left as it is.
-    pub fn snap_glyph(p_in: Primitive) -> Primitive {
+    // An origin within `bias` of a half is rounded down.
+    pub fn snap_glyph(p_in: Primitive, bias: f32) -> Primitive {
         let mut p = p_in;
         if p.type_info.x == 7u32 && abs(p.rotation.x) < 0.0001 && abs(p.local_affine.y) < 0.0001 && abs(p.local_affine.z) < 0.0001 {
             let w = p.bounds.z;
             let h = p.bounds.w;
             let left = p.bounds.x + w * 0.5 - w * p.local_affine.x * 0.5;
             let top = p.bounds.y + h * 0.5 - h * p.local_affine.w * 0.5;
-            let dx = floor(left - 0.001 + 0.5) - left;
-            let dy = floor(top - 0.001 + 0.5) - top;
+            let dx = floor(left - bias + 0.5) - left;
+            let dy = floor(top - bias + 0.5) - top;
             p.bounds = Vec4::new(p.bounds.x + dx, p.bounds.y + dy, w, h);
+        }
+        return p;
+    }
+
+    // `p_in` with nothing of it below `bottom`. A clip left with no height is put where it holds
+    // no pixel, since an empty rect still covers the edge it lies on.
+    pub fn cut_at(p_in: Primitive, bottom: f32) -> Primitive {
+        let mut p = p_in;
+        let height = min(p.clip_bounds.y + p.clip_bounds.w, bottom) - p.clip_bounds.y;
+        if height > 0.0 {
+            p.clip_bounds.w = height;
+        } else {
+            p.clip_bounds = Vec4::new(10000000.0, 10000000.0, 0.0, 0.0);
         }
         return p;
     }
@@ -58,6 +77,11 @@ russl::russl! {
         let sin_d = sin(node.pivot.z);
         let cos_d = cos(node.pivot.z);
         let opacity = node.pivot.w;
+
+        // A node that changes height resizes the boxes of its own row.
+        if depth == 0u32 {
+            p.bounds.w = p.bounds.w + node.link.w;
+        }
 
         let w = p.bounds.z;
         let h = p.bounds.w;

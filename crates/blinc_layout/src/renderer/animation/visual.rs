@@ -78,6 +78,15 @@ impl RenderTree {
         node_id: LayoutNodeId,
         parent_offset: (f32, f32),
     ) -> Option<ElementBounds> {
+        // A node rows carry is painted at the largest it gets, at the offset it has now.
+        if let Some(row) = self.visual_row(node_id) {
+            let layout = self.layout_tree.get_bounds(node_id, parent_offset)?;
+            return Some(ElementBounds {
+                y: layout.y + row.offset,
+                height: (layout.height + row.grow).max(0.0),
+                ..layout
+            });
+        }
         // Check if this node has an ACTIVE visual animation
         // Apply animation offsets to layout bounds (keeps parent-relative coordinates)
         if let Some(key) = self

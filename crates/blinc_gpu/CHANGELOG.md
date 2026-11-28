@@ -5,6 +5,7 @@ All notable changes to `blinc_gpu` will be documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- Glyphs drawn as primitives, such as moving text, are cut at a square clip edge exactly as still text is.
 - The staging buffers a burst of uploads makes, such as a long scroll, are freed: the renderer starts a new staging belt every 600 frames, and `release_idle_memory` starts one too.
 - A `MaskImage` layer effect fades what it masks by the mask. The color under the mask no longer darkens as well.
 - Translucent content in an opacity or effect layer is no longer faded twice by the direct, static and overlay render paths, and a blend mode over a layer with effects keeps its colors. `GpuRenderer::blit_premultiplied_texture_to_target` is new.
@@ -18,6 +19,7 @@ All notable changes to `blinc_gpu` will be documented in this file.
 - Circle shadows scale with the display and with transforms, as the circles that cast them do.
 
 ### Added
+- A node table row can resize the boxes that name it and cut what is under it at an edge: `NodeRow::with_extent`, and `node_table::cut_at` for the CPU path.
 - `GpuRenderer::render_glass_layers` draws a batch's glass, and the glass nested in it, over what a target holds.
 - A batch inserted at a deferred image brings its glass into the groups the image is in.
 - The notch shader reads a peak's apex offset from the last lane of its edge modifier, which a peak did not use.

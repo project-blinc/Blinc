@@ -213,11 +213,19 @@ fn session() -> Option<(Headless, PathLog)> {
         .unwrap_or(1.0);
     let mut ui = Headless::with_motion_paint_at(W, height(), scale, paint).ok()?;
     ui.gate_state_styles().gate_animation_apply();
+    // `COSTS_VISUAL_FULL=1`: paint visual (`animate_bounds`) animations in full, without rows.
+    if std::env::var_os("COSTS_VISUAL_FULL").is_some() {
+        ui.paint_visual_animations_in_full();
+    }
     ui.theme(cn_demo::theme_bundle(), blinc_theme::ColorScheme::Dark);
     if std::env::var("COSTS_CALENDAR_HOVER").as_deref() == Ok("0") {
         ui.context().add_css(
             ".cn-calendar-day { transition: none; } .cn-calendar-day:hover { background: transparent; }",
         );
+    }
+    // `COSTS_CSS=<rules>`: extra CSS over the demo's, to see what a rule costs. Safe to run with.
+    if let Ok(css) = std::env::var("COSTS_CSS") {
+        ui.context().add_css(&css);
     }
     ui.mount(|ctx| {
         ROOT_BUILDS.fetch_add(1, Ordering::Relaxed);
@@ -286,6 +294,60 @@ fn rest(ui: &mut Headless) {
     }
 }
 
+/// Where the text with that label is in the window.
+fn label_bounds(ui: &Headless, label: &str) -> Option<blinc_layout::element::ElementBounds> {
+    let tree = ui.tree();
+    let mut stack: Vec<_> = tree.root().into_iter().collect();
+    while let Some(node) = stack.pop() {
+        stack.extend(tree.layout_tree.children(node));
+        if let Some(render) = tree.get_render_node(node)
+            && let blinc_layout::renderer::ElementType::Text(ref d) = render.element_type
+            && d.content == label
+        {
+            return tree.get_absolute_bounds(node);
+        }
+    }
+    None
+}
+
+fn open_label(ui: &mut Headless, log: PathLog, label: &str) {
+    // Scroll the page until the label is in the upper part of the window.
+    ui.move_to(4.0, 400.0);
+    for _ in 0..200 {
+        let y = label_bounds(ui, label).expect("the label").y;
+        if y > 60.0 && y < height() as f32 * 0.6 {
+            break;
+        }
+        ui.scroll(0.0, if y > 60.0 { -120.0 } else { 120.0 });
+        ui.advance(16);
+        let _ = ui.paint_timed(true);
+    }
+    rest(ui);
+    let b = label_bounds(ui, label).expect("the label");
+    let (x, y) = (b.x + b.width * 0.5, b.y + b.height * 0.5);
+    println!("    clicking {label:?} at ({x:.0}, {y:.0})");
+    let snap_at = std::env::var("COSTS_SNAP_AT")
+        .ok()
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(4);
+    ui.move_to(x, y);
+    rest(ui);
+    ui.mouse_down();
+    ui.advance(16);
+    ui.mouse_up();
+    let mut scene = Scene::new(ui, log);
+    for i in 0..40 {
+        scene.step();
+        if i == snap_at
+            && let Ok(file) = std::env::var("COSTS_SNAP")
+        {
+            let frame = scene.ui.snapshot_fast().expect("a frame");
+            blinc_recorder::ScreenshotExporter::save_png(&frame, &file).expect("saved");
+        }
+    }
+    scene.report(&format!("40 frames after clicking {label:?}"));
+}
+
 fn main() {
     let Some((mut ui, log)) = session() else {
         eprintln!("no GPU adapter");
@@ -300,6 +362,14 @@ fn main() {
     std::thread::sleep(std::time::Duration::from_millis(300));
     ui.settle();
     rest(&mut ui);
+
+    // `COSTS_OPEN=<label>`: scroll to the text with that label, click it, and time the 40
+    // frames after it. `COSTS_SNAP=<file.png>` saves the frame
+    // `COSTS_SNAP_AT` frames (4 by default) after the click.
+    if let Ok(label) = std::env::var("COSTS_OPEN") {
+        open_label(&mut ui, log, &label);
+        return;
+    }
 
     if let Some(cycles) = std::env::var("COSTS_CALENDAR")
         .ok()

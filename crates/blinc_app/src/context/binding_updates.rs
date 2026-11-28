@@ -39,8 +39,11 @@ impl RenderContext {
             }
             None => {}
         }
-        // The legacy patcher cannot carry scroll or reactive translations.
-        if tree.scroll_rows_moved() || tree.has_property_translation_rows() {
+        // The legacy patcher cannot carry scroll, reactive translations or visual animations.
+        if tree.scroll_rows_moved()
+            || tree.has_property_translation_rows()
+            || tree.has_visual_rows()
+        {
             return false;
         }
         // Shared captures rebase native ranges and retain moving output at its paint anchor.
@@ -422,6 +425,7 @@ impl RenderContext {
             &|source| self.image_cache.contains(source),
             &|node| tree.scroll_row_pose(node),
             &|node| tree.property_row_translation(node),
+            &|node| tree.visual_row_pose(node),
             dpi,
             adopt,
         );

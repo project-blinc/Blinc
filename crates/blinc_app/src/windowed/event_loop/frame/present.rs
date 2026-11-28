@@ -109,6 +109,11 @@ pub(super) fn render_and_schedule(
         }
     }
 
+    // Choose the visual animations rows carry, from the layout this frame paints.
+    if let Some(ref mut tree) = ws.render_tree {
+        tree.apply_visual_rows();
+    }
+
     // Apply CSS animation/transition values AFTER state styles
     // (state styles reset to base, animations must override)
     if css_active
@@ -202,7 +207,7 @@ pub(super) fn render_and_schedule(
         // invalidated the cache. Same posture as
         // `scroll_animating` above.
         let bounds_anim_active = ws.render_tree.as_ref().is_some_and(|t| {
-            t.has_active_visual_animations()
+            t.has_visual_animations_off_rows()
                 || t.has_active_layout_animations()
                 || t.has_flip_animations_off_rows()
         });

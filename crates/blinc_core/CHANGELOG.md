@@ -7,6 +7,7 @@ All notable changes to `blinc_core` will be documented in this file.
 - Focus requests enter a queue for the runtime to apply after layout. Resolved focus updates do not create another request.
 
 ### Added
+- `DrawContext::begin_uncut_below` and `end_uncut_below` leave the bottoms of the clips in force off what is drawn between them, for content that a renderer moves and cuts itself. Contexts that do not support it return `false`.
 - `draw::is_word_separator` says whether CSS `word-spacing` applies after a character.
 - `DrawContext::tag_background_color` optionally identifies an owning solid fill and reports its baked opacity for retained colour updates. Contexts that do not support it keep the full-paint path.
 - `DrawContext::begin_row_clips`, `end_row_clips` and `current_row_clip_aabb`: mark the clips pushed inside content that rows move, and read the clip around that content.

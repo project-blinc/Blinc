@@ -390,6 +390,19 @@ impl VisualAnimation {
         self.offset.is_animating() || self.size_delta.is_animating()
     }
 
+    /// Whether every property eases over a duration rather than on a spring.
+    pub(crate) fn is_timed(&self) -> bool {
+        [
+            &self.offset.x,
+            &self.offset.y,
+            &self.size_delta.width,
+            &self.size_delta.height,
+        ]
+        .into_iter()
+        .flatten()
+        .all(|delta| matches!(delta, Delta::Timed(_)))
+    }
+
     /// Check if this is a collapsing animation
     pub fn is_collapsing(&self) -> bool {
         matches!(self.direction, AnimationDirection::Collapsing)

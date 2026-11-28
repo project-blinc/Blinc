@@ -32,6 +32,7 @@ All notable changes to `blinc_layout` will be documented in this file.
 - Platform-neutral accessibility snapshots use stable node IDs, expose control names, values and states, and route assistive actions to widget handlers. Text inputs provide reactive accessible names and masked value snapshots.
 
 ### Changed
+- A timed vertical `animate_bounds` animation, such as a cn accordion or collapsible opening or closing, no longer repaints the tree on each frame: `RenderTree::apply_visual_rows` carries it on rows, with any content it draws over, and the renderer resizes the box and cuts its content at the moving edge. A scroll container that holds one is not on scroll rows while it plays. `CompositeBindingMeta` has a new `visual` field.
 - Breaking: the audio player and `MediaControls` show the controls of the video player, with a mute button and a volume bar in place of the volume percentage, and a drawn seek bar. A live stream has no seek bar. The `.blinc-media-seek-rail`, `.blinc-media-seek-fill` and `.blinc-media-seek-track` classes are gone: style the seek bar with the `--blinc-media-*` variables.
 - Breaking: `RenderProps` has a `corner_shape_animated` field, set while an animation or a transition writes the corner shape.
 - Breaking: `ImageRenderInfo` and the renderer's `ImageData` have a `placeholder_brush` field, and `placeholder_type` 4 means a brush.

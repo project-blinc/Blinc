@@ -7,6 +7,7 @@ use super::{
 };
 use blinc_core::Affine2D;
 use blinc_layout::NodeMap;
+use blinc_layout::renderer::UNCUT;
 
 /// The intersection of two rounded clips (x, y, width, height and corner radii tl, tr, br, bl):
 /// a corner of the result keeps a radius only from a clip whose corner it is, so a sharp clip
@@ -242,6 +243,19 @@ impl RenderContext {
             return;
         };
 
+        // Rows move a node of a visual animation and cut it at the clips above it, so it is
+        // collected without their bottom edges, as it is painted.
+        let topmost_visual = tree.visual_row(node).is_some()
+            && !tree
+                .layout()
+                .ancestors(node)
+                .into_iter()
+                .any(|above| tree.visual_row(above).is_some());
+        let current_clip = match current_clip {
+            Some([x, y, w, h]) if topmost_visual => Some([x, y, w, h + UNCUT]),
+            clip => clip,
+        };
+
         let abs_x = bounds.x;
         let abs_y = bounds.y;
 
@@ -467,7 +481,7 @@ impl RenderContext {
                 clip_bounds[0] + bw,
                 clip_bounds[1] + bw,
                 (clip_bounds[2] - bw * 2.0).max(0.0),
-                (clip_bounds[3] - bw * 2.0).max(0.0),
+                (clip_bounds[3] - bw * 2.0).max(0.0) + tree.visual_clip_extension(node),
             ];
 
             // Extract border radius from this node for rounded clipping.

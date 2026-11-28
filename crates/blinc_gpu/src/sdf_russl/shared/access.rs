@@ -5,7 +5,7 @@
 
 russl::russl! {
     use super::primitive::{Primitive, Uniforms};
-    use super::node_table::{NodeRow, apply_node, scales_node, snap_glyph};
+    use super::node_table::{NodeRow, apply_node, cut_at, scales_node, snap_glyph};
     use super::clip::{abi_shape_clip_alpha, abi_shape_clip_alpha_back};
 
     #[pipeline] const TIER: u32 = 0;
@@ -101,9 +101,19 @@ russl::russl! {
             let mut p = prim_rest(index);
             let mut slot = p.node_slot.x as u32;
             let mut scaled = false;
+            // The edge the first row cuts at, applied once the whole chain has moved the clip.
+            let mut bottom = 0.0;
+            // Where the first row asks for it, a glyph origin on a half is rounded up.
+            let mut bias = 0.001;
             for depth in 0u32..4u32 {
                 if slot != 0u32 {
                     let row = node_row(slot - 1u32);
+                    if depth == 0u32 {
+                        bottom = row.link.z;
+                        if row.link.y > 1.5 {
+                            bias = 0.0;
+                        }
+                    }
                     if scales_node(row) || (depth == 0u32 && row.link.y > 0.5) {
                         scaled = true;
                     }
@@ -111,8 +121,11 @@ russl::russl! {
                     slot = row.link.x as u32;
                 }
             }
+            if bottom != 0.0 {
+                p = cut_at(p, bottom);
+            }
             if scaled {
-                p = snap_glyph(p);
+                p = snap_glyph(p, bias);
             }
             return p;
         }

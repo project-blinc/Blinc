@@ -24,8 +24,12 @@ use super::cached_text::TextBatch;
 use super::{ImageElement, SvgElement};
 use blinc_layout::NodeMap;
 use blinc_layout::motion::MotionBindings;
-use blinc_layout::renderer::CompositeBindingMeta;
+use blinc_layout::renderer::{BOX_ORDINAL, CompositeBindingMeta};
 use blinc_layout::tree::LayoutNodeId;
+
+mod visual;
+
+use visual::VisualSlot;
 
 const EPS: f32 = 1e-4;
 
@@ -123,6 +127,8 @@ struct Slot {
     /// How far the node may move from where it was painted, in logical pixels: a scroll container
     /// has content painted only so far past its viewport.
     limit: Option<f32>,
+    /// For a node of a visual animation, or its box.
+    visual: Option<VisualSlot>,
 }
 
 /// Whether a binding is the dynamic batch's to move: its primitives, or its text alone, are in
@@ -318,7 +324,22 @@ impl NodeRows {
             .map(|(node, _)| *node)
             .collect();
         nodes.sort_by_key(|node| ordinals.get(node).copied().unwrap_or(u32::MAX));
-        if nodes.len() * 2 > NODE_TABLE_CAPACITY {
+        // The rows of a visual animation move the dynamic batch only.
+        if bindings.values().any(|m| m.visual.is_some() && !owned(m)) {
+            return None;
+        }
+        // A node that changes height has a second slot, for its own box.
+        let boxes: Vec<LayoutNodeId> = nodes
+            .iter()
+            .filter(|node| {
+                bindings
+                    .get(node)
+                    .and_then(|m| m.visual)
+                    .is_some_and(|v| v.box_ordinal.is_some())
+            })
+            .copied()
+            .collect();
+        if (nodes.len() + boxes.len()) * 2 > NODE_TABLE_CAPACITY {
             return None;
         }
         let index: NodeMap<u32> = nodes
@@ -341,17 +362,46 @@ impl NodeRows {
                 Some(config) => Some(find_group(batch, config)?),
                 None => None,
             };
+            let visual = meta.visual.map(|v| VisualSlot {
+                painted: v.painted,
+                edge: v.edge,
+                is_box: false,
+            });
             slots.push(Slot {
                 node,
                 ordinal,
                 parent,
-                baseline: Pose::of_meta(meta),
+                baseline: match visual {
+                    Some(v) => Pose::translated((0.0, v.painted.offset), meta.last_opacity),
+                    None => Pose::of_meta(meta),
+                },
                 centre: meta.centre,
                 layer,
                 ambient_clip: meta.ambient_clip,
                 ambient_path: meta.ambient_path,
                 clip_moves: false,
                 limit: meta.scroll_margin,
+                visual,
+            });
+        }
+        for node in boxes {
+            let own = &slots[*index.get(&node)? as usize];
+            let visual = own.visual?;
+            slots.push(Slot {
+                node,
+                ordinal: bindings.get(&node)?.visual?.box_ordinal?,
+                parent: own.parent,
+                baseline: own.baseline,
+                centre: own.centre,
+                layer: None,
+                ambient_clip: own.ambient_clip,
+                ambient_path: own.ambient_path,
+                clip_moves: false,
+                limit: None,
+                visual: Some(VisualSlot {
+                    is_box: true,
+                    ..visual
+                }),
             });
         }
         // The shaders follow a chain of NODE_CHAIN_DEPTH rows, and a turned ancestor puts a node's
@@ -380,11 +430,17 @@ impl NodeRows {
     ) -> bool {
         self.epoch != 0
             && self.epoch == batch.node_slots_epoch
-            && bindings.values().filter(|m| owned(m)).count() == self.slots.len()
-            && self
-                .slots
-                .iter()
-                .all(|s| ordinals.get(&s.node) == Some(&s.ordinal))
+            && bindings.values().filter(|m| owned(m)).count()
+                == self.slots.iter().filter(|s| !s.is_box()).count()
+            && self.slots.iter().all(|s| {
+                let ordinal = ordinals.get(&s.node).copied();
+                let own = if s.is_box() {
+                    ordinal.map(|o| o | BOX_ORDINAL)
+                } else {
+                    ordinal
+                };
+                own == Some(s.ordinal)
+            })
     }
 
     /// Take the slots off `batch` and put the bindings' recorded values back to the baseline the
@@ -412,7 +468,7 @@ impl NodeRows {
                 image.node_slot = None;
                 image.shape_from = None;
             }
-            for slot in &self.slots {
+            for slot in self.slots.iter().filter(|s| s.visual.is_none()) {
                 if let Some(meta) = bindings.get_mut(&slot.node) {
                     meta.last_translate = slot.baseline.translate;
                     meta.last_scale = slot.baseline.scale;
@@ -451,6 +507,9 @@ impl NodeRows {
     /// node whose own painting introduced a clip it does not share with the clip in force when it
     /// began. `Err` for a clip that must move and is not a rectangle, which a row cannot move.
     fn clip_from(&self, slot: u32, prim: &GpuPrimitive) -> Result<Follow, ()> {
+        if self.chain_has_visual(slot) {
+            return self.visual_clip_from(slot, prim);
+        }
         if prim.type_info[2] == 0 {
             return Ok(Follow::Stays);
         }
@@ -675,7 +734,9 @@ impl NodeRows {
         while let Some(r) = next.and_then(|r| self.rows.get(r as usize)) {
             let [tx, ty, sx, sy] = r.motion;
             let [_, _, turn, opacity] = r.pivot;
-            let rest = tx.abs() < 1e-3
+            let rest = r.link[2] == 0.0
+                && r.link[3] == 0.0
+                && tx.abs() < 1e-3
                 && ty.abs() < 1e-3
                 && (sx - 1.0).abs() < 1e-4
                 && (sy - 1.0).abs() < 1e-4
@@ -711,7 +772,7 @@ impl NodeRows {
         node: LayoutNodeId,
         ancestors: &dyn Fn(LayoutNodeId) -> Vec<LayoutNodeId>,
     ) -> Option<u32> {
-        let slot_of = |n: LayoutNodeId| self.slots.iter().position(|s| s.node == n);
+        let slot_of = |n: LayoutNodeId| self.slots.iter().position(|s| s.node == n && !s.is_box());
         slot_of(node)
             .or_else(|| ancestors(node).into_iter().find_map(slot_of))
             .map(|i| i as u32)
@@ -764,6 +825,10 @@ impl NodeRows {
             let Some(&slot) = by_ordinal.get(&image.node_ordinal) else {
                 continue;
             };
+            // An ordered image is not cut at a visual node's moving edge.
+            if self.chain_has_visual(slot) {
+                return false;
+            }
             let [x, y, w, h] = image.clip_bounds;
             let proxy = GpuPrimitive::rect(image.dest.x(), image.dest.y(), 1.0, 1.0)
                 .with_clip_rect(x, y, w, h);
@@ -1001,7 +1066,7 @@ impl NodeRows {
             proxy.set_node_slot(Some(row));
             proxy.set_node_clip_from(svg.clip_from);
             let proxy = blinc_gpu::node_table::resolve_primitive(&self.rows, &proxy);
-            out.clip_bounds = Some(proxy.clip_bounds);
+            out.clip_bounds = Some(self.once(row, proxy.clip_bounds, svg.scroll_clip));
         }
         // The fade's clip goes with the rows as the clip does.
         if let Some((rect, _)) = &mut out.fade {
@@ -1095,7 +1160,7 @@ impl NodeRows {
             proxy.set_node_slot(Some(row));
             proxy.set_node_clip_from(image.clip_from);
             let proxy = blinc_gpu::node_table::resolve_primitive(&self.rows, &proxy);
-            let [fx, fy, fw, fh] = proxy.clip_bounds;
+            let [fx, fy, fw, fh] = self.once(row, proxy.clip_bounds, image.scroll_clip);
             let [ma, mb, mc, md, mtx, mty] = all;
             let det = ma * md - mb * mc;
             let s = det.abs().sqrt().max(1e-6);
@@ -1131,6 +1196,7 @@ impl NodeRows {
         loaded: &dyn Fn(&str) -> bool,
         scroll: &dyn Fn(LayoutNodeId) -> Option<(f32, f32)>,
         property: &dyn Fn(LayoutNodeId) -> Option<(f32, f32)>,
+        visual: &dyn Fn(LayoutNodeId) -> Option<(f32, f32)>,
         dpi: f32,
         adopt: bool,
     ) -> Outcome {
@@ -1205,9 +1271,16 @@ impl NodeRows {
         }
 
         let mut rows = Vec::with_capacity(self.slots.len() * 2);
+        let mut grows = vec![0.0; self.slots.len()];
         for (index, slot) in self.slots.iter().enumerate() {
             // A node's pose is its bound values, or for a scroll container its offset.
-            let now = if let Some(translate) = property(slot.node) {
+            let now = if slot.visual.is_some() {
+                let Some((offset, grow)) = visual(slot.node) else {
+                    return self.decline(true, batch, text, bindings);
+                };
+                grows[index] = grow;
+                Pose::translated((0.0, offset), slot.baseline.opacity)
+            } else if let Some(translate) = property(slot.node) {
                 Pose::translated(translate, slot.baseline.opacity)
             } else {
                 match motion.get(&slot.node) {
@@ -1232,23 +1305,28 @@ impl NodeRows {
             // Keep raw glyph positions in the cache and snap after the complete translation.
             // A playing animation keeps its existing smooth-placement rule.
             let mut translated = false;
+            let mut visual = false;
             let mut animating = false;
             let mut up = Some(index as u32);
             while let Some(i) = up {
                 let ancestor = &self.slots[i as usize];
                 translated |= property(ancestor.node).is_some();
+                visual |= ancestor.visual.is_some();
                 animating |= motion
                     .get(&ancestor.node)
                     .is_some_and(|b| b.is_any_animating());
                 up = ancestor.parent;
             }
-            if translated && !animating {
-                batch_row.link[1] = 1.0;
-                text_row.link[1] = 1.0;
+            // Text of a visual animation is placed as still text is, a half pixel rounded up.
+            if (translated || visual) && !animating {
+                let snap = if visual { 2.0 } else { 1.0 };
+                batch_row.link[1] = snap;
+                text_row.link[1] = snap;
             }
             rows.push(batch_row);
             rows.push(text_row);
         }
+        self.set_extents(&mut rows, &grows, dpi);
         let on_gpu = renderer.node_table_enabled();
         if rows != self.rows {
             if on_gpu && !renderer.set_node_rows(&rows) {
@@ -1274,8 +1352,12 @@ impl NodeRows {
 
         // Record each binding's values as the patcher does, so a settled binding reads as settled
         // and the redraw signal clears.
-        let mut active = false;
-        for (node, meta) in bindings.iter_mut().filter(|(_, m)| owned(m)) {
+        // A visual animation is under way for as long as it has rows.
+        let mut active = self.slots.iter().any(|s| s.visual.is_some());
+        for (node, meta) in bindings
+            .iter_mut()
+            .filter(|(_, m)| owned(m) && m.visual.is_none())
+        {
             let Some(b) = motion.get(node) else { continue };
             active |= b.is_any_animating();
             let now = property(*node)
@@ -1324,6 +1406,7 @@ mod tests {
             ambient_path: 0.0,
             clip_moves: false,
             limit: None,
+            visual: None,
         }
     }
 
@@ -1417,6 +1500,7 @@ mod tests {
             ambient_clip: None,
             ambient_path: 0.0,
             scroll_margin: None,
+            visual: None,
             last_screen_aabb: None,
         }
     }

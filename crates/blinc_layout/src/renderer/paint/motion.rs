@@ -9,7 +9,7 @@ use crate::canvas::CanvasBounds;
 use crate::element::RenderLayer;
 use crate::tree::LayoutNodeId;
 
-use super::super::{ElementType, RenderTree};
+use super::super::{BOX_ORDINAL, ElementType, RenderTree, VisualBinding};
 
 /// Nodes recorded as painted only because their absolute bounds could
 /// not be resolved — the conservative branch in the viewport gate.
@@ -96,6 +96,7 @@ impl RenderTree {
         // reads this between full paints to patch the cached
         // primitive buffer in place.
         self.composite_bindings.borrow_mut().clear();
+        self.note_visual_rows_painted();
         self.binding_clip_bounds.borrow_mut().clear();
         self.binding_ordinals.borrow_mut().clear();
         self.clear_scroll_rows_record();
@@ -523,6 +524,13 @@ impl RenderTree {
             drop(ordinals);
             ctx.set_motion_node_ordinal(ordinal)
         });
+        // A node whose height a row changes has its own box painted apart from what is under it.
+        let visual_row = motion_bindings_ref.and_then(|_| self.visual_row(node));
+        let box_ordinal = visual_row.filter(|row| row.resizes).and_then(|_| {
+            let boxed = *self.binding_ordinals.borrow().get(&node)? | BOX_ORDINAL;
+            ctx.set_motion_node_ordinal(boxed);
+            Some(boxed)
+        });
         // Nested dynamic groups keep their shared paint order. A new scope retains its static
         // anchor when later content overlaps it or an image needs a separate dispatch.
         let bound_image = motion_bindings_ref.is_some() && self.subtree_has_image(node);
@@ -839,6 +847,10 @@ impl RenderTree {
             }
             return;
         }
+
+        // Rows move this node and cut it at the clips above it, so the paint leaves their
+        // bottom edges off.
+        let uncut_began = visual_row.is_some() && ctx.begin_uncut_below();
 
         // Push position transform
         ctx.push_transform(Transform::translate(bounds.x, bounds.y));
@@ -1911,6 +1923,16 @@ impl RenderTree {
         let has_border =
             render_node.props.border_width > 0.0 || render_node.props.border_sides.has_any();
 
+        // The node's box is done: what follows is under it.
+        if box_ordinal.is_some()
+            && let Some(&ordinal) = self.binding_ordinals.borrow().get(&node)
+        {
+            ctx.set_motion_node_ordinal(ordinal);
+        }
+
+        // Below a node whose height rows change, nothing is cut here: the rows cut it.
+        let uncut = self.visual_clip_extension(node);
+
         // Push overflow clip for children. This is deferred from before the render block
         // so that the border/outline SDF doesn't get double-AA'd by an overlapping clip.
         // Background and borders are SDF-constrained; only children need the overflow clip.
@@ -1924,7 +1946,7 @@ impl RenderTree {
             if !render_node.props.overflow_fade.is_none() {
                 ctx.set_overflow_fade(render_node.props.overflow_fade.to_array());
             }
-            let clip_rect = Rect::new(0.0, 0.0, bounds.width, bounds.height);
+            let clip_rect = Rect::new(0.0, 0.0, bounds.width, bounds.height + uncut);
             let clip_shape = if radius.is_uniform() && radius.top_left > 0.0 {
                 ClipShape::rounded_rect(clip_rect, radius)
             } else {
@@ -1976,7 +1998,7 @@ impl RenderTree {
                 border_left,
                 border_top,
                 (bounds.width - border_left - border_right).max(0.0),
-                (bounds.height - border_top - border_bottom).max(0.0),
+                (bounds.height - border_top - border_bottom).max(0.0) + uncut,
             );
 
             // Adjust corner radius for border inset
@@ -2002,6 +2024,26 @@ impl RenderTree {
             ctx.push_clip(clip_shape);
         }
 
+        // Where the clip of a node that changes height ends below, in device pixels.
+        let visual_edge = box_ordinal.and_then(|_| {
+            let inset = if push_children_clip {
+                let props = &render_node.props;
+                props
+                    .border_sides
+                    .bottom
+                    .as_ref()
+                    .map_or(props.border_width, |side| side.width)
+            } else {
+                0.0
+            };
+            match ctx.current_transform() {
+                Transform::Affine2D(a) => {
+                    Some(a.transform_point(Point::new(0.0, bounds.height - inset)).y)
+                }
+                Transform::Mat4(_) => None,
+            }
+        });
+
         // Apply scroll offset (AFTER children inset clip so clip stays fixed)
         let scroll_offset = self.get_scroll_offset(node);
         let has_scroll = scroll_offset.0.abs() > 0.001 || scroll_offset.1.abs() > 0.001;
@@ -2018,7 +2060,9 @@ impl RenderTree {
             && !ctx.bg_batch_is_dynamic()
             && !ctx.bg_batch_is_composite()
             && self.scroll_content_qualifies(node)
-            && self.scroll_moved_recently(node))
+            && self.scroll_moved_recently(node)
+            // Visual rows do not nest with scroll rows.
+            && !self.nests_visual_animation(node))
         .then(|| {
             // The window of content painted reaches as far past the viewport as the viewport is
             // long; a container that does not cull paints all of it.
@@ -2224,6 +2268,7 @@ impl RenderTree {
                         ambient_clip,
                         ambient_path,
                         scroll_margin: Some(margin),
+                        visual: None,
                         last_screen_aabb: None,
                     },
                 );
@@ -2505,6 +2550,11 @@ impl RenderTree {
                             ambient_clip,
                             ambient_path,
                             scroll_margin: None,
+                            visual: visual_row.map(|painted| VisualBinding {
+                                painted,
+                                edge: visual_edge,
+                                box_ordinal,
+                            }),
                             last_screen_aabb,
                         },
                     );
@@ -2897,6 +2947,7 @@ impl RenderTree {
 
         // Pop position transform
         ctx.pop_transform();
+        ctx.end_uncut_below(uncut_began);
 
         // Balance the motion-subtree push from earlier so the
         // dynamic-batch emit gate returns to depth-0 at this node's

@@ -7,7 +7,7 @@ russl::russl! {
     use super::common::{sd_circle, sd_ellipse, sd_shaped_rect, quarter_ellipse_sdf, erf, apply_css_filter, border_side_color};
     use super::access::{UNIFORMS, GLYPH_ATLAS, GLYPH_SAMPLER, COLOR_GLYPH_ATLAS, prim, path_clip_alpha};
     use super::aux_data::aux;
-    use super::clip::{calculate_clip_alpha, calculate_polygon_clip_alpha, gradient_table_color, abi_shape_clip_alpha};
+    use super::clip::{calculate_clip_alpha, calculate_polygon_clip_alpha, gradient_table_color, abi_shape_clip_alpha, linear_rect_coverage};
 
     // The device tier: 0 reads storage buffers and draws mesh triangles through the vertex stage;
     // 1 and 2 have no storage buffer in the vertex stage (instance fields come from a vertex
@@ -294,6 +294,13 @@ russl::russl! {
         // be tested in the same frame the SDF evaluates — which means clips
         // rotate with motion-binding / CSS rotation automatically.
         let mut clip_alpha = calculate_clip_alpha(p, prim.clip_bounds, prim.clip_radius, prim.clip_corner_shape, clip_type, prim.clip_fade, prim.clip_fade_bounds);
+        // A glyph under a square rect clip is cut as the text pipeline cuts it, so text looks the
+        // same whichever draws it.
+        let radius = prim.clip_radius;
+        if prim_type == 7u32 && clip_type == 1u32 && max(max(radius.x, radius.y), max(radius.z, radius.w)) <= 0.0 {
+            let fade = calculate_clip_alpha(p, prim.clip_bounds, radius, prim.clip_corner_shape, 0u32, prim.clip_fade, prim.clip_fade_bounds);
+            clip_alpha = linear_rect_coverage(p, prim.clip_bounds) * fade;
+        }
         if FEAT_CLIP_SHAPE {
             clip_alpha = clip_alpha * path_clip_alpha(prim, p);
         }

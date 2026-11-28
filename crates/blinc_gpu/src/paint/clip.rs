@@ -5,6 +5,9 @@ use super::{ClipData, GpuPaintContext};
 use crate::primitives::ClipType;
 use blinc_core::{Affine2D, ClipShape, CornerRadius, FillRule, Point, Rect};
 
+/// How far down, in screen pixels, a rect clip whose bottom is left off reaches instead.
+const UNCUT: f32 = 65536.0;
+
 /// Set in a polygon clip's packed vertex count when it is filled even-odd.
 const POLYGON_EVEN_ODD: u32 = 1 << 31;
 
@@ -292,12 +295,21 @@ impl GpuPaintContext<'_> {
         // Track whether the topmost clip is a plain Rect (not rounded)
         let mut topmost_is_plain_rect = false;
 
-        for (clip, meta, _fade) in active_clips {
+        // The rect of the clip at `index` of the active ones, reaching far down where its bottom
+        // is left off.
+        let uncut = self.uncut_base.map_or(0, |base| base.saturating_sub(start));
+        let reach = |index: usize, rect: &Rect| {
+            let extra = if index < uncut { UNCUT } else { 0.0 };
+            Rect::new(rect.x(), rect.y(), rect.width(), rect.height() + extra)
+        };
+
+        for (index, (clip, meta, _fade)) in active_clips.iter().enumerate() {
             if skip_inner && matches!(meta, Some(ClipData::Inner(_))) {
                 continue;
             }
             match clip {
                 ClipShape::Rect(rect) => {
+                    let rect = reach(index, rect);
                     // Intersect with this rect
                     intersect_min_x = intersect_min_x.max(rect.x());
                     intersect_min_y = intersect_min_y.max(rect.y());
@@ -307,6 +319,7 @@ impl GpuPaintContext<'_> {
                     topmost_is_plain_rect = true;
                 }
                 ClipShape::RoundedRect { rect, .. } => {
+                    let rect = reach(index, rect);
                     // Intersect with this rect
                     intersect_min_x = intersect_min_x.max(rect.x());
                     intersect_min_y = intersect_min_y.max(rect.y());
@@ -360,7 +373,7 @@ impl GpuPaintContext<'_> {
             // superellipse `n` comes from the clip the radius came from.
             let mut radii = [0.0f32; 4];
             let mut corner_shape = [1.0f32; 4];
-            for (clip, meta, _fade) in active_clips {
+            for (index, (clip, meta, _fade)) in active_clips.iter().enumerate() {
                 if skip_inner && matches!(meta, Some(ClipData::Inner(_))) {
                     continue;
                 }
@@ -372,6 +385,7 @@ impl GpuPaintContext<'_> {
                 else {
                     continue;
                 };
+                let rect = reach(index, rect);
                 // How far the intersection's edges lie inside this clip's.
                 let left = intersect_min_x - rect.x();
                 let top = intersect_min_y - rect.y();
@@ -428,18 +442,26 @@ impl GpuPaintContext<'_> {
         let shape_idx = topmost_non_rect_idx.unwrap_or(active_clips.len() - 1);
         let (clip, poly_meta, _fade) = &active_clips[shape_idx];
         match clip {
-            ClipShape::Rect(rect) => (
-                [rect.x(), rect.y(), rect.width(), rect.height()],
-                [0.0; 4],
-                [1.0; 4],
-                ClipType::Rect,
-            ),
+            ClipShape::Rect(rect) => {
+                let rect = reach(shape_idx, rect);
+                (
+                    [rect.x(), rect.y(), rect.width(), rect.height()],
+                    [0.0; 4],
+                    [1.0; 4],
+                    ClipType::Rect,
+                )
+            }
             ClipShape::RoundedRect {
                 rect,
                 corner_radius,
                 corner_shape,
             } => (
-                [rect.x(), rect.y(), rect.width(), rect.height()],
+                [
+                    rect.x(),
+                    rect.y(),
+                    rect.width(),
+                    reach(shape_idx, rect).height(),
+                ],
                 [
                     corner_radius.top_left,
                     corner_radius.top_right,

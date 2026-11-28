@@ -161,6 +161,7 @@ pub struct Headless {
     scroll_physics: bool,
     /// Apply CSS and FLIP animation values only on a frame a tick found one active.
     gate_animation_apply: bool,
+    paint_visual_in_full: bool,
     state_fingerprint: Option<u64>,
     /// The scroll offsets and layout the pointer was last tested against; see `refresh_hover`.
     hover_stamp: Option<(u64, u64)>,
@@ -308,6 +309,7 @@ impl Headless {
             gate_state_styles: false,
             scroll_physics: false,
             gate_animation_apply: false,
+            paint_visual_in_full: false,
             state_fingerprint: None,
             hover_stamp: None,
             painted_epoch: None,
@@ -335,6 +337,13 @@ impl Headless {
     /// on every frame, which hides an animation whose last step is never applied.
     pub fn gate_animation_apply(&mut self) -> &mut Self {
         self.gate_animation_apply = true;
+        self
+    }
+
+    /// Paint visual (`animate_bounds`) animations in full every frame rather than move them on
+    /// rows, for a frame to compare the rows against.
+    pub fn paint_visual_animations_in_full(&mut self) -> &mut Self {
+        self.paint_visual_in_full = true;
         self
     }
 
@@ -498,6 +507,9 @@ impl Headless {
                     tree.compute_layout(w, h);
                     tree.update_flip_bounds();
                 }
+            }
+            if !self.paint_visual_in_full {
+                tree.apply_visual_rows();
             }
             if !self.gate_animation_apply || animation_active || !tree.css_transitions_empty() {
                 tree.apply_all_css_animation_props();

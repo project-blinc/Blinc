@@ -75,6 +75,8 @@ pub use scroll_gesture::ScrollGesturePhase;
 pub(crate) mod stylesheet;
 mod transfers;
 mod types;
+mod visual_rows;
+pub use visual_rows::{BOX_ORDINAL, UNCUT, VisualBinding, VisualRow};
 
 // Re-export the type surface so existing `crate::renderer::TextData`
 // / `::ElementType` / `::RenderNode` paths keep resolving without
@@ -598,6 +600,8 @@ pub struct CompositeBindingMeta {
     /// from the one it was painted at, in logical pixels, before it is painted again. `None` for
     /// every other binding.
     pub scroll_margin: Option<f32>,
+    /// For a node whose visual animation rows carry, how it was painted.
+    pub visual: Option<visual_rows::VisualBinding>,
     /// Union AABB of every primitive in `primitive_range` at last
     /// paint, in screen pixels (post-DPI). `None` if the range was
     /// empty or the context didn't track primitive bounds.
@@ -1208,6 +1212,14 @@ pub struct RenderTree {
     /// of the animation: the node is painted where layout put it and the binding carries the
     /// offset, so a frame of the slide changes a value and not what is painted.
     flip_bound: NodeMap<String>,
+    /// Nodes whose visual animation rows carry, with what the next paint draws them with.
+    visual_rows: NodeMap<visual_rows::VisualRow>,
+    /// Set when the renderer could not move what was painted, until the animations end.
+    visual_rows_refused: Cell<bool>,
+    /// Set when rows let a node go and the cached paint has not been made again.
+    visual_rows_stale: Cell<bool>,
+    /// What rows carry along with the visual animations, kept while it stays the same.
+    visual_carried: Option<visual_rows::Carried>,
     /// The nodes a CSS animation moves through a motion binding of its own, with the stable id of
     /// the animation's node: the node is painted at its base and the binding carries the
     /// animation, so a frame of it changes a value and not what is painted.
@@ -1397,6 +1409,10 @@ impl RenderTree {
             flip_previous_bounds: HashMap::new(),
             flip_animations: HashMap::new(),
             flip_bound: HashMap::default(),
+            visual_rows: HashMap::default(),
+            visual_rows_refused: Cell::new(false),
+            visual_rows_stale: Cell::new(false),
+            visual_carried: None,
             css_bound: HashMap::default(),
             css_trans_bound: HashSet::default(),
             mouse_move_pipeline_cache: std::sync::atomic::AtomicI8::new(0),

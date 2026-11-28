@@ -21,7 +21,9 @@ pub struct NodeRow {
     pub motion: [f32; 4],
     /// Pivot x and y (device px), rotation (radians), opacity.
     pub pivot: [f32; 4],
-    /// Parent slot + 1, snap text to pixels, then two reserved values.
+    /// Parent slot + 1, snap text to pixels (1, or 2 to round a half up as still text does), the
+    /// bottom edge content under the node is cut at (device px, zero for none), and the height
+    /// change of the node's own box (device px).
     pub link: [f32; 4],
 }
 
@@ -48,6 +50,15 @@ impl NodeRow {
             pivot: [pivot[0], pivot[1], rotation, opacity],
             link: [parent.map_or(0.0, |slot| (slot + 1) as f32), 0.0, 0.0, 0.0],
         }
+    }
+
+    /// This row cutting what is under it at `bottom`, and changing the height of the boxes
+    /// that name it directly by `grow`. Both in device pixels.
+    pub fn with_extent(mut self, bottom: Option<f32>, grow: f32) -> Self {
+        // Zero means no edge, so an edge at the very top is kept just off it.
+        self.link[2] = bottom.map_or(0.0, |y| if y == 0.0 { f32::MIN_POSITIVE } else { y });
+        self.link[3] = grow;
+        self
     }
 
     /// Whether the row scales what it moves by at least half a hundredth, the step a glyph's raster
@@ -162,6 +173,10 @@ impl NodeRow {
         let [tx, ty, sx, sy] = self.motion;
         let [px, py, turn, opacity] = self.pivot;
         let (sin_d, cos_d) = turn.sin_cos();
+        // A node that changes height resizes the boxes of its own row.
+        if depth == 0 {
+            p.bounds[3] += self.link[3];
+        }
         let (w, h) = (p.bounds[2], p.bounds[3]);
         let (cx, cy) = (p.bounds[0] + w * 0.5, p.bounds[1] + h * 0.5);
         let (rx, ry) = ((cx - px) * sx, (cy - py) * sy);
@@ -230,18 +245,51 @@ pub fn resolve_primitive(rows: &[NodeRow], p: &GpuPrimitive) -> GpuPrimitive {
         out = row.apply_to_primitive(out, depth);
         next = row.parent();
     }
+    if let Some(first) = p.node_slot().and_then(|s| rows.get(s as usize))
+        && first.link[2] != 0.0
+    {
+        out.clip_bounds = cut_at(out.clip_bounds, first.link[2]);
+    }
+    let still = p
+        .node_slot()
+        .and_then(|s| rows.get(s as usize))
+        .is_some_and(|r| r.link[1] > 1.5);
     out.set_node_slot(None);
     if snap {
-        snap_glyph(&mut out);
+        snap_glyph_rounding(&mut out, if still { 0.0 } else { SNAP_BIAS });
     }
     out
 }
+
+/// How far below a half a glyph origin is rounded down, so that origins computed either way
+/// round to one pixel.
+const SNAP_BIAS: f32 = 1e-3;
+
+/// The clip rect `clip` (x, y, width, height) with nothing below `bottom`. A rect left with no
+/// height is put where it holds no pixel, since an empty one still covers the edge it lies on.
+pub fn cut_at(clip: [f32; 4], bottom: f32) -> [f32; 4] {
+    let [x, y, w, h] = clip;
+    let height = (y + h).min(bottom) - y;
+    if height > 0.0 {
+        [x, y, w, height]
+    } else {
+        [NOWHERE, NOWHERE, 0.0, 0.0]
+    }
+}
+
+/// A position far outside any target.
+const NOWHERE: f32 = 1.0e7;
 
 /// A glyph under a scaling row is put on a whole device pixel, so a bitmap drawn at its own size
 /// is sampled texel for texel as static text is. The quad is drawn scaled about its centre by the
 /// glyph's own affine, so it is the corner of that quad that lands on the pixel. Only an upright
 /// glyph moves: a turned one is resampled whatever its origin is.
 pub fn snap_glyph(p: &mut GpuPrimitive) {
+    snap_glyph_rounding(p, SNAP_BIAS);
+}
+
+/// [`snap_glyph`], rounding an origin within `bias` of a half down.
+fn snap_glyph_rounding(p: &mut GpuPrimitive, bias: f32) {
     let [a, b, c, d] = p.local_affine;
     if p.type_info[0] != PrimitiveType::Text as u32
         || p.rotation[0].abs() > 1e-4
@@ -252,8 +300,8 @@ pub fn snap_glyph(p: &mut GpuPrimitive) {
     }
     let [x, y, w, h] = p.bounds;
     let (left, top) = (x + w * 0.5 - w * a * 0.5, y + h * 0.5 - h * d * 0.5);
-    p.bounds[0] += (left - 1e-3 + 0.5).floor() - left;
-    p.bounds[1] += (top - 1e-3 + 0.5).floor() - top;
+    p.bounds[0] += (left - bias + 0.5).floor() - left;
+    p.bounds[1] += (top - bias + 0.5).floor() - top;
 }
 
 /// Where a primitive with bounds `b` and slot `slot` is drawn under `rows`: the rect after its
@@ -435,6 +483,19 @@ impl Default for NodeRow {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_row_rounds_a_half_pixel_the_way_it_says() {
+        let mut glyph = GpuPrimitive::rect(10.5, 20.5, 8.0, 8.0);
+        glyph.type_info[0] = PrimitiveType::Text as u32;
+        glyph.set_node_slot(Some(0));
+        for (snap, at) in [(1.0, [10.0, 20.0]), (2.0, [11.0, 21.0])] {
+            let mut row = NodeRow::REST;
+            row.link[1] = snap;
+            let placed = resolve_primitive(&[row], &glyph);
+            assert_eq!([placed.bounds[0], placed.bounds[1]], at, "snap {snap}");
+        }
+    }
+
     use super::*;
 
     #[test]
