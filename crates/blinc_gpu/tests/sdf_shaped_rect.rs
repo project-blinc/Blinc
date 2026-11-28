@@ -69,6 +69,10 @@ pub fn sd_shaped_rect(pt: V2, origin: V2, size: V2, radius: [f32; 4], shape: [f3
     };
     let r = r.min(half.0.min(half.1));
     let box_d = sd_box(q);
+    // A corner of no radius is the box's own, whatever its shape.
+    if r <= 0.0 {
+        return box_d;
+    }
     let qa = (q.0 + r, q.1 + r);
     let rr = r.max(0.001);
 
@@ -130,6 +134,22 @@ fn shapes() -> Vec<(&'static str, f32)> {
 
 fn d_at(n: f32, pt: V2) -> f32 {
     sd_shaped_rect(pt, ORIGIN, SIZE, [R; 4], [n; 4])
+}
+
+/// A corner of no radius is a square one, whatever shape it is given.
+#[test]
+fn a_corner_of_no_radius_is_the_box() {
+    for (name, n) in shapes() {
+        for pt in [(60.0, 40.0), (100.0, 70.0), (10.0, 10.0), (118.0, 40.0)] {
+            let d = sd_shaped_rect(pt, ORIGIN, SIZE, [0.0; 4], [n; 4]);
+            let (x, y) = ((pt.0 - 60.0f32).abs() - 60.0, (pt.1 - 40.0f32).abs() - 40.0);
+            let square = sd_box((x, y));
+            assert!(
+                (d - square).abs() < 1e-3,
+                "{name} at {pt:?}: {d} against {square}"
+            );
+        }
+    }
 }
 
 /// Central-difference gradient.

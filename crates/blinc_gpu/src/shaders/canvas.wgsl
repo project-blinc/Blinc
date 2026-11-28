@@ -83,6 +83,10 @@ fn sd_shaped_rect(p: vec2<f32>, origin: vec2<f32>, size: vec2<f32>, radius: vec4
     // Sharp box, exact. Bounds every corner shape below, which is what
     // keeps the interior continuous without a region gate.
     let box_d = length(max(q, vec2<f32>(0.0))) + min(max(q.x, q.y), 0.0);
+    // A corner of no radius is the box's own, whatever its shape.
+    if r <= 0.0 {
+        return box_d;
+    }
     let qa = q + vec2<f32>(r);
     let rr = max(r, 0.001);
 

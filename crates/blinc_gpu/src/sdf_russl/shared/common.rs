@@ -235,6 +235,10 @@ russl::russl! {
         // Sharp box, exact. Bounds every corner shape below, which is what
         // keeps the interior continuous without a region gate.
         let box_d = length(max(q, Vec2::splat(0.0))) + min(max(q.x, q.y), 0.0);
+        // A corner of no radius is the box's own, whatever its shape.
+        if r <= 0.0 {
+            return box_d;
+        }
         let qa = q + Vec2::splat(r);
         let rr = max(r, 0.001);
 
