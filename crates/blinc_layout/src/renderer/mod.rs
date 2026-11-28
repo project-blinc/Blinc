@@ -2666,6 +2666,8 @@ impl RenderTree {
     /// Compute layout for the given viewport size
     pub fn compute_layout(&mut self, width: f32, height: f32) {
         self.accessibility_viewport = (width, height);
+        // A large subtree that left (a tab, a page) leaves its room in the map.
+        self.render_nodes.shrink_if_sparse();
         // Before measuring: CSS text properties that affect measurement
         // reach the contexts here, not at build time. A text node's font is part of what the
         // revision of the nodes counts, so with none changed there is nothing to bring up to date.
