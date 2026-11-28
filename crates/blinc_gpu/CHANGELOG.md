@@ -5,6 +5,7 @@ All notable changes to `blinc_gpu` will be documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- The staging buffers a burst of uploads makes, such as a long scroll, are freed: the renderer starts a new staging belt every 600 frames, and `release_idle_memory` starts one too.
 - A `MaskImage` layer effect fades what it masks by the mask. The color under the mask no longer darkens as well.
 - Translucent content in an opacity or effect layer is no longer faded twice by the direct, static and overlay render paths, and a blend mode over a layer with effects keeps its colors. `GpuRenderer::blit_premultiplied_texture_to_target` is new.
 - A newly loaded mesh no longer draws with the buffers or textures of one that was dropped, and two meshes that share vertices keep their own indices.

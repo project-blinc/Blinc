@@ -31,8 +31,8 @@ impl GpuRenderer {
     }
 
     /// Frees what the renderer keeps between frames to draw the next one faster: the static
-    /// layer, the overlay targets, the pooled layer textures, the flow scene copy and the mesh
-    /// pass's window-sized targets. Call it when the app has gone
+    /// layer, the overlay targets, the pooled layer textures, the flow scene copy, the mesh
+    /// pass's window-sized targets and the upload buffers. Call it when the app has gone
     /// idle; the next frame allocates what it needs again and paints in full.
     pub fn release_idle_memory(&mut self) {
         self.static_layer = None;
@@ -42,6 +42,7 @@ impl GpuRenderer {
         if let Some(mesh) = self.mesh_pipeline.as_mut() {
             mesh.release_targets();
         }
+        self.uploads.release(&self.queue);
         // wgpu destroys dropped resources when the device is next maintained, which an idle
         // app does not otherwise do.
         let _ = self.device.poll(wgpu::PollType::Wait);
