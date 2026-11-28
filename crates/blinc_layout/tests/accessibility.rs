@@ -1,5 +1,5 @@
-use blinc_layout::event_router::EventRouter;
 use blinc_core::reactive::{global_graph, signal};
+use blinc_layout::event_router::EventRouter;
 use blinc_layout::{
     accessibility::{AccessibilityAction, AccessibilityRole},
     div::div,
