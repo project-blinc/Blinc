@@ -1,1 +1,1 @@
-{"author":{"id":"dec876858d28babbadcead4137861bf586626b8518cbce9c5f4fc52ac3b424b8"},"ops":[{"type":5,"timestamp":1795897564,"nonce":"HdgwrP2AAqjFwQMJZ+86a42hEYk=","added":["bug","area:gpu"],"removed":null}]}
+{"author":{"id":"dec876858d28babbadcead4137861bf586626b8518cbce9c5f4fc52ac3b424b8"},"ops":[{"type":3,"timestamp":1795897571,"nonce":"QcDYFgutyBDyu66Pu79YXrihPHU=","message":"Fixed in 9d8740a. Covered by sdf_shaped_rect::a_corner_of_no_radius_is_the_box.","files":null}]}
