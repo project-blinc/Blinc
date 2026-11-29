@@ -71,6 +71,14 @@ russl::russl! {
         return alpha;
     }
 
+    // A rect clip's coverage with the pixel of linear soft edge the text pipeline gives it.
+    pub fn linear_rect_coverage(p: Vec2, clip_bounds: Vec4) -> f32 {
+        let from_min = p - clip_bounds.xy;
+        let from_max = clip_bounds.xy + clip_bounds.zw - p;
+        let d = min(min(from_min.x, from_min.y), min(from_max.x, from_max.y));
+        return clamp(d + 0.5, 0.0, 1.0);
+    }
+
     // Polygon clip using winding number test with edge-distance anti-aliasing.
     // Vertices packed in AUX_DATA as Vec4::new(x0, y0, x1, y1) — 2 vertices per vec4.
     pub fn calculate_polygon_clip_alpha(p: Vec2, vertex_count: u32, aux_offset: u32, even_odd: bool) -> f32 {

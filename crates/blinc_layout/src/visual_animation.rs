@@ -276,14 +276,15 @@ impl VisualAnimation {
         // Calculate deltas (FLIP "Invert" step)
         let dx = from_bounds.x - to_bounds.x;
         let dy = from_bounds.y - to_bounds.y;
-        let dw = from_bounds.width - to_bounds.width;
-        let dh = from_bounds.height - to_bounds.height;
+        // A side the config does not animate is at its layout length throughout.
+        let animated = |on: bool, delta: f32| if on { delta } else { 0.0 };
+        let dw = animated(config.animate.width, from_bounds.width - to_bounds.width);
+        let dh = animated(config.animate.height, from_bounds.height - to_bounds.height);
 
         // Check if any property has significant change
         let has_position_change =
             config.animate.position && (dx.abs() > config.threshold || dy.abs() > config.threshold);
-        let has_size_change =
-            config.animate.size && (dw.abs() > config.threshold || dh.abs() > config.threshold);
+        let has_size_change = dw.abs() > config.threshold || dh.abs() > config.threshold;
 
         if !has_position_change && !has_size_change {
             return None;
@@ -313,12 +314,12 @@ impl VisualAnimation {
         };
 
         let size_delta = AnimatedSizeDelta {
-            width: if config.animate.size && dw.abs() > config.threshold {
+            width: if dw.abs() > config.threshold {
                 Some(Delta::start(dw, config, &scheduler))
             } else {
                 None
             },
-            height: if config.animate.size && dh.abs() > config.threshold {
+            height: if dh.abs() > config.threshold {
                 Some(Delta::start(dh, config, &scheduler))
             } else {
                 None
@@ -347,8 +348,18 @@ impl VisualAnimation {
         // Calculate new deltas from current visual to new layout
         let dx = current_visual.x - new_to_bounds.x;
         let dy = current_visual.y - new_to_bounds.y;
-        let dw = current_visual.width - new_to_bounds.width;
-        let dh = current_visual.height - new_to_bounds.height;
+        let animated = |delta: &Option<Delta>, change: f32| match delta {
+            Some(_) => change,
+            None => 0.0,
+        };
+        let dw = animated(
+            &self.size_delta.width,
+            current_visual.width - new_to_bounds.width,
+        );
+        let dh = animated(
+            &self.size_delta.height,
+            current_visual.height - new_to_bounds.height,
+        );
 
         // Update direction based on new change
         if dh > 1.0 || dw > 1.0 {
@@ -388,6 +399,19 @@ impl VisualAnimation {
     /// Check if any animation is still running
     pub fn is_animating(&self) -> bool {
         self.offset.is_animating() || self.size_delta.is_animating()
+    }
+
+    /// Whether every property eases over a duration rather than on a spring.
+    pub(crate) fn is_timed(&self) -> bool {
+        [
+            &self.offset.x,
+            &self.offset.y,
+            &self.size_delta.width,
+            &self.size_delta.height,
+        ]
+        .into_iter()
+        .flatten()
+        .all(|delta| matches!(delta, Delta::Timed(_)))
     }
 
     /// Check if this is a collapsing animation
@@ -457,8 +481,10 @@ impl AnimatedRenderBounds {
 pub struct AnimateProperties {
     /// Animate x, y position
     pub position: bool,
-    /// Animate width, height
-    pub size: bool,
+    /// Animate width
+    pub width: bool,
+    /// Animate height
+    pub height: bool,
 }
 
 /// Clipping behavior during animation
@@ -513,7 +539,8 @@ impl VisualAnimationConfig {
             key: None,
             animate: AnimateProperties {
                 position: false,
-                size: true,
+                width: false,
+                height: true,
             },
             spring: SpringConfig::snappy(),
             timed: None,
@@ -529,7 +556,8 @@ impl VisualAnimationConfig {
             key: None,
             animate: AnimateProperties {
                 position: false,
-                size: true,
+                width: true,
+                height: false,
             },
             spring: SpringConfig::snappy(),
             timed: None,
@@ -545,7 +573,8 @@ impl VisualAnimationConfig {
             key: None,
             animate: AnimateProperties {
                 position: false,
-                size: true,
+                width: true,
+                height: true,
             },
             spring: SpringConfig::snappy(),
             timed: None,
@@ -561,7 +590,8 @@ impl VisualAnimationConfig {
             key: None,
             animate: AnimateProperties {
                 position: true,
-                size: false,
+                width: false,
+                height: false,
             },
             spring: SpringConfig::snappy(),
             timed: None,
@@ -577,7 +607,8 @@ impl VisualAnimationConfig {
             key: None,
             animate: AnimateProperties {
                 position: true,
-                size: true,
+                width: true,
+                height: true,
             },
             spring: SpringConfig::snappy(),
             timed: None,
@@ -677,17 +708,53 @@ mod tests {
 
     #[test]
     fn test_config_builders() {
-        let config = VisualAnimationConfig::height();
-        assert!(!config.animate.position);
-        assert!(config.animate.size);
+        for (config, animates) in [
+            (VisualAnimationConfig::height(), [false, false, true]),
+            (VisualAnimationConfig::width(), [false, true, false]),
+            (VisualAnimationConfig::size(), [false, true, true]),
+            (VisualAnimationConfig::position(), [true, false, false]),
+            (VisualAnimationConfig::all(), [true, true, true]),
+        ] {
+            let on = config.animate;
+            assert_eq!([on.position, on.width, on.height], animates);
+        }
+    }
 
-        let config = VisualAnimationConfig::all();
-        assert!(config.animate.position);
-        assert!(config.animate.size);
-
-        let config = VisualAnimationConfig::position();
-        assert!(config.animate.position);
-        assert!(!config.animate.size);
+    #[test]
+    fn a_side_that_is_not_animated_stays_at_its_layout_length() {
+        let scheduler = blinc_animation::AnimationScheduler::new();
+        let from = ElementBounds {
+            x: 0.0,
+            y: 0.0,
+            width: 100.0,
+            height: 40.0,
+        };
+        let wider = ElementBounds {
+            width: 140.0,
+            ..from
+        };
+        let height = VisualAnimationConfig::height();
+        let play = |to| {
+            VisualAnimation::from_bounds_change("k".into(), from, to, &height, scheduler.handle())
+        };
+        assert!(play(wider).is_none());
+        let mut anim = play(ElementBounds {
+            height: 80.0,
+            ..wider
+        })
+        .expect("the height changed");
+        assert!(anim.size_delta.width.is_none());
+        assert_eq!(anim.current_visual_bounds().width, 140.0);
+        // Narrower under way, still growing: the width follows layout.
+        anim.update_target(
+            ElementBounds {
+                height: 90.0,
+                ..from
+            },
+            scheduler.handle(),
+        );
+        assert_eq!(anim.current_visual_bounds().width, 100.0);
+        assert!(anim.is_expanding());
     }
 
     #[test]

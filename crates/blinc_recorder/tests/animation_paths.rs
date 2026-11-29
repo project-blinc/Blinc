@@ -92,6 +92,10 @@ fn session(path: Path) -> Option<Headless> {
     ui.gate_state_styles();
     // Animation values are applied on the frames a tick finds one running, as in a window.
     ui.gate_animation_apply();
+    // The full paints the rows are held to draw visual animations without rows.
+    if matches!(path, Path::Full | Path::Vector) {
+        ui.paint_visual_animations_in_full();
+    }
     ui.load_font_data(
         include_bytes!("../../../examples/blinc_component_demos/assets/NotoSans-Regular.ttf")
             .to_vec(),
@@ -3843,10 +3847,13 @@ fn cn_accordion_scene() -> Scene {
 /// A tree expanding its first group over a second.
 fn cn_tree_scene() -> Scene {
     cn_scene("cn tree", 30, |ui| {
+        // A tree keeps what it has open under its node keys, so each session has its own.
+        static SESSIONS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let session = SESSIONS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         ui.mount(move |_| {
             cn_stage().child(
                 blinc_cn::cn::tree_view()
-                    .node("src", "src/", |n| {
+                    .node(format!("src{session}"), "src/", |n| {
                         n.child("main", "main.rs", |n| n)
                             .child("lib", "lib.rs", |n| n)
                             .child("util", "util.rs", |n| n)
@@ -3963,6 +3970,274 @@ fn the_cn_disclosure_scenes_animate() {
             scene.name
         );
     }
+}
+
+/// A tree opening its first group, then closing it again, with the clicked row's colour set at
+/// once: rows do not carry a colour transition.
+fn cn_tree_rows_scene(steps: usize, again: Option<usize>) -> Scene {
+    let build = cn_tree_scene().build;
+    Scene {
+        name: "cn tree",
+        steps,
+        step_ms: 16,
+        build: Box::new(move |ui| {
+            ui.css(".cn-tree-row { transition: none; }");
+            let mut open = build(ui);
+            Box::new(move |ui, step| {
+                open(ui, step);
+                if Some(step) == again {
+                    ui.click(".cn-tree-row");
+                }
+            })
+        }),
+    }
+}
+
+/// A tree in a scroll that goes both ways, opening a group with a row wider than any shown, so
+/// that every group widens as one of them grows.
+fn cn_tree_widening_scene() -> Scene {
+    cn_scene("cn tree widening in a scroll", 30, |ui| {
+        static SESSIONS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let session = SESSIONS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        ui.css(".cn-tree-row { transition: none; }");
+        ui.mount(move |_| {
+            cn_stage().child(
+                scroll().w(150.0).h(180.0).both_directions().child(
+                    blinc_cn::cn::tree_view()
+                        .node(format!("wide{session}"), "src/", |n| {
+                            n.child("long", "a_file_name_longer_than_the_rest.rs", |n| n)
+                                .child("lib", "lib.rs", |n| n)
+                        })
+                        .node("cargo", "Cargo.toml", |n| n),
+                ),
+            )
+        });
+        Box::new(|ui| {
+            ui.click(".cn-tree-row");
+        })
+    })
+}
+
+/// An accordion's last section opening or closing in a scrolled page: the accordion changes
+/// height, and the section's fill reaches its rounded corners.
+fn cn_accordion_last_scene(closing: bool) -> Scene {
+    let name = if closing {
+        "cn accordion last section, closing"
+    } else {
+        "cn accordion last section"
+    };
+    cn_scene(name, 30, move |ui| {
+        let (first, last) = (signal(false), signal(closing));
+        ui.mount(move |_| {
+            cn_stage().child(
+                scroll().w_full().h(220.0).child(
+                    div().w_full().flex_col().child(
+                        blinc_cn::cn::accordion()
+                            .item_with_state("a", "First", first, || lines(2))
+                            .item_with_state("b", "Last", last, || lines(3)),
+                    ),
+                ),
+            )
+        });
+        Box::new(move |_| last.set(!closing))
+    })
+}
+
+/// A filled section growing past the bottom of a rounded card that cuts it.
+fn cn_collapsible_in_a_rounded_card_scene() -> Scene {
+    cn_scene("cn collapsible in a rounded card", 30, |ui| {
+        let open = signal(false);
+        ui.mount(move |_| {
+            cn_stage().child(
+                div()
+                    .w_full()
+                    .h(140.0)
+                    .rounded(24.0)
+                    .overflow_clip()
+                    .bg(Color::rgb(0.2, 0.2, 0.25))
+                    .child(blinc_cn::cn::collapsible_section("Details", open, || {
+                        div().w_full().h(200.0).bg(Color::rgb(0.8, 0.5, 0.2))
+                    })),
+            )
+        });
+        Box::new(move |_| open.set(true))
+    })
+}
+
+/// A section open from the start, closing at the first step.
+fn cn_collapsible_closing_scene() -> Scene {
+    cn_scene("cn collapsible closing", 30, |ui| {
+        let open = signal(true);
+        ui.mount(move |_| {
+            cn_stage()
+                .child(blinc_cn::cn::collapsible_section("Details", open, || {
+                    lines(5)
+                }))
+                .child(card(true))
+        });
+        Box::new(move |_| open.set(false))
+    })
+}
+
+/// An accordion's first section closing, with the second section and a card below it.
+fn cn_accordion_closing_scene() -> Scene {
+    cn_scene("cn accordion closing", 30, |ui| {
+        let first = signal(true);
+        let second = signal(false);
+        ui.mount(move |_| {
+            cn_stage()
+                .child(
+                    blinc_cn::cn::accordion()
+                        .item_with_state("a", "First", first, || lines(4))
+                        .item_with_state("b", "Second", second, || lines(3)),
+                )
+                .child(card(true))
+        });
+        Box::new(move |_| first.set(false))
+    })
+}
+
+/// An accordion in a scroll container that cuts the page short, with cards below it, its first
+/// section opening, or closing when `open` is set.
+fn cn_accordion_in_a_scroll_scene(open: bool) -> Scene {
+    let name = if open {
+        "cn accordion in a scroll, closing"
+    } else {
+        "cn accordion in a scroll"
+    };
+    cn_scene(name, 30, move |ui| {
+        let first = signal(open);
+        let second = signal(false);
+        ui.mount(move |_| {
+            cn_stage().child(
+                scroll().w_full().h(150.0).child(
+                    div()
+                        .w_full()
+                        .flex_col()
+                        .gap(8.0)
+                        .child(
+                            blinc_cn::cn::accordion()
+                                .item_with_state("a", "First", first, || lines(4))
+                                .item_with_state("b", "Second", second, || lines(3)),
+                        )
+                        .child(card(true))
+                        .child(card(true)),
+                ),
+            )
+        });
+        Box::new(move |_| first.set(!open))
+    })
+}
+
+/// An accordion switching from its first section to its last, which moves up as it opens. With
+/// the two the same height the accordion itself does not change size, yet still cuts what moves.
+fn cn_accordion_switching_scene(first_lines: usize) -> Scene {
+    let name = if first_lines == 2 {
+        "cn accordion switching, same height"
+    } else {
+        "cn accordion switching"
+    };
+    cn_scene(name, 30, move |ui| {
+        let (first, second, third) = (signal(true), signal(false), signal(false));
+        ui.mount(move |_| {
+            cn_stage().child(
+                blinc_cn::cn::accordion()
+                    .item_with_state("a", "First", first, move || lines(first_lines))
+                    .item_with_state("b", "Second", second, || lines(1))
+                    .item_with_state("c", "Third", third, || lines(2)),
+            )
+        });
+        Box::new(move |_| {
+            first.set(false);
+            third.set(true);
+        })
+    })
+}
+
+/// The first frame of `scene` that differs from the full paint on `path`, then how many frames
+/// the picture moves in and how many of those were painted in full.
+#[allow(clippy::type_complexity)]
+fn disclosure_on(
+    scene: &Scene,
+    path: Path,
+) -> Option<(Option<(usize, (usize, u8))>, usize, usize)> {
+    let (report, reference, painted, paths) = compare(scene, path)?;
+    if let Ok(dir) = std::env::var("BLINC_ANIM_PATHS_OUT") {
+        let folder = format!("{dir}/{}", format!("{path:?}").to_lowercase());
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = format!("{folder}/{}.png", report.name.replace([' ', ','], "_"));
+        let steps = sheet_steps(&report);
+        ScreenshotExporter::save_png(&sheet(&reference, &painted, &steps), file).unwrap();
+    }
+    // The frames after an animation ends are cached on any path, so only moving ones count.
+    let moving: Vec<usize> = (1..reference.len())
+        .filter(|&i| reference[i].data != reference[i - 1].data)
+        .collect();
+    let in_full = moving
+        .iter()
+        .filter(|&&i| paths[i].starts_with("full"))
+        .count();
+    eprintln!("  {in_full} of {} moving frames in full", moving.len());
+    Some((report.first_mismatch(), moving.len(), in_full))
+}
+
+/// A collapsible section, an accordion and a tree open on rows, their boxes and clips growing and
+/// what is below them moving: no more than the first and last frames are painted in full, and
+/// every frame matches a full paint.
+#[test]
+fn cn_disclosures_open_on_rows() {
+    let mut off = Vec::new();
+    for path in [Path::Rows, Path::Table] {
+        for scene in [
+            cn_collapsible_scene(),
+            cn_accordion_scene(),
+            cn_accordion_in_a_scroll_scene(false),
+            cn_accordion_switching_scene(4),
+            cn_accordion_switching_scene(2),
+            cn_tree_rows_scene(30, None),
+            cn_tree_widening_scene(),
+            cn_accordion_last_scene(false),
+            cn_collapsible_in_a_rounded_card_scene(),
+        ] {
+            let Some((wrong, moving, in_full)) = disclosure_on(&scene, path) else {
+                return;
+            };
+            if moving < 10 || in_full > 2 || wrong.is_some() {
+                off.push(format!(
+                    "{} on {path:?}: {in_full} of {moving} moving frames in full, first difference {wrong:?}",
+                    scene.name
+                ));
+            }
+        }
+    }
+    assert!(off.is_empty(), "{}", off.join("\n"));
+}
+
+/// They close on rows too, a card below them carried along so that it stays above what closes,
+/// and every frame matches a full paint.
+#[test]
+fn cn_disclosures_close_on_rows() {
+    let mut off = Vec::new();
+    for path in [Path::Rows, Path::Table] {
+        for (scene, animations) in [
+            (cn_collapsible_closing_scene(), 1),
+            (cn_accordion_closing_scene(), 1),
+            (cn_accordion_in_a_scroll_scene(true), 1),
+            (cn_tree_rows_scene(50, Some(25)), 2),
+            (cn_accordion_last_scene(true), 1),
+        ] {
+            let Some((wrong, moving, in_full)) = disclosure_on(&scene, path) else {
+                return;
+            };
+            if moving < 10 * animations || in_full > 2 * animations || wrong.is_some() {
+                off.push(format!(
+                    "{} on {path:?}: {in_full} of {moving} moving frames in full, first difference {wrong:?}",
+                    scene.name
+                ));
+            }
+        }
+    }
+    assert!(off.is_empty(), "{}", off.join("\n"));
 }
 
 /// Not a check: how each cn disclosure scene is painted and what its moving frames cost, painted

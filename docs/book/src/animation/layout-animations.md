@@ -112,6 +112,20 @@ Unlike CSS animations that modify render properties, `animate_bounds` operates a
 
 The key principle: **Taffy owns layout truth** — animations only apply visual offsets on top of layout. This means layout is always correct and animations are purely cosmetic.
 
+### How It Is Painted
+
+On desktop, a timed animation that moves or resizes an element vertically, such as a cn accordion that opens or closes, does not repaint the tree on each frame. The renderer paints the elements once and moves them with rows. A height animation resizes the element's own box and cuts its content at the moving edge, which keeps the rounded corners of the box that cuts it. Content that comes after the moving elements and lies under them, such as a card below a closing section, is drawn in the same pass so that it stays on top.
+
+The frames are painted in full in these cases:
+
+- The animation uses a spring.
+- It changes the width or the horizontal position.
+- The element that changes height has a gradient, image or glass background, an opacity below 1, a filter, a `clip-path` or an overflow fade.
+- An element above it scales or turns, or a CSS animation or transition plays on it.
+- The content that comes after it holds a canvas, glass or a 3D shape.
+
+A CSS transition of a color on another element, such as a tree row under a click, also paints the frames in full while it plays.
+
 ### Example: Accordion (Height Animation)
 
 An accordion animates the height of collapsible content panels. When a section opens, the content grows from 0 to its natural height. When it closes, it shrinks back.
@@ -306,7 +320,7 @@ FLIP computes dx/dy from bounding boxes, so horizontal and vertical movement are
 | Animates position | Yes | Yes |
 | Animates size | Yes | No |
 | Clip during animation | Yes (`clip_to_animated`) | No |
-| Painting while it plays | Whole tree, every frame | Moved as a row over the cached layer |
+| Painting while it plays | Moved as rows when [possible](#how-it-is-painted), else the whole tree | Moved as a row over the cached layer |
 | Configuration | Rust builder API | CSS `transition` property |
 | Best for | Accordions, sidebars, panels | Sortable lists, grid reorder |
 | Identity tracking | `.with_key("...")` | `.id("...")` |

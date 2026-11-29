@@ -468,9 +468,10 @@ struct TextElement {
     is_foreground: bool,
     /// Defer motion-subtree text until its dynamic geometry has been dispatched.
     in_motion_subtree: bool,
-    /// Whether the text is inside a scroll container whose content is painted as a window wider
-    /// than its clip: outside the clip is not outside what is shown once it scrolls.
-    in_scroll_window: bool,
+    /// Whether rows can move the text into view: it is inside a scroll container whose content is
+    /// painted as a window wider than its clip, or inside a moving node of a visual animation.
+    /// Outside its clip is then not outside what is shown.
+    moves_into_view: bool,
     /// Nearest promoted ancestor whose live opacity is applied at dispatch instead of
     /// collect time.
     composite_ancestor: Option<blinc_layout::tree::StableNodeId>,

@@ -78,10 +78,11 @@ pub(super) fn affine_scale(affine: Option<[f32; 6]>) -> f32 {
     affine.map_or(1.0, |[a, b, c, d, ..]| a.hypot(b).max(c.hypot(d)))
 }
 
-/// Whether rows carry a reactive translation of `node`: it has one, and its content was painted
-/// into the dynamic batch. Content in the static batch is painted again when it moves.
+/// Whether rows carry a reactive translation or a visual animation of `node`: it has one, and its
+/// content was painted into the dynamic batch. Content in the static batch is painted again when
+/// it moves.
 fn translated_by_rows(tree: &blinc_layout::RenderTree, node: super::LayoutNodeId) -> bool {
-    tree.property_row_translation(node).is_some()
+    (tree.property_row_translation(node).is_some() || tree.visual_row(node).is_some())
         && tree
             .composite_bindings()
             .get(&node)
@@ -555,7 +556,7 @@ impl RenderContext {
     ) -> Option<PrimitiveBatch> {
         let (width, height) = viewport;
         if let Some([clip_x, clip_y, clip_w, clip_h]) = text.clip_bounds
-            && !text.in_scroll_window
+            && !text.moves_into_view
         {
             let text_right = text.x + text.width;
             let text_bottom = text.y + text.height;

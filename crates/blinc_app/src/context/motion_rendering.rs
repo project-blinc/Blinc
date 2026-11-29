@@ -4,7 +4,7 @@ use super::composite_replay::{ALL_Z, LayerScope, MotionBand};
 use super::frame_dispatch::FrameContent;
 use super::frame_text::{self, PreparedFrameText};
 use super::image_rendering::{blurs_in_the_frame, has_backdrop_placeholder, is_near_view};
-use super::node_rows;
+use super::node_rows::{self, Outcome};
 use super::{
     DebugMode, DrawContext, GpuPaintContext, ImageElement, LayoutNodeId, PrimitiveBatch,
     RenderContext, RenderTree, Result, SvgElement, TextElement, Transform3DLayerInfo,
@@ -527,7 +527,21 @@ impl RenderContext {
         // The batch and the glyphs of motion subtrees were just painted at one pose: the node
         // table takes both, and later frames only write its rows.
         if !used_fast_paint {
-            let _ = self.try_node_rows(tree, scale_factor, true);
+            let adopted = self.try_node_rows(tree, scale_factor, true);
+            // Nodes of a visual animation were painted at their largest, which only rows can
+            // show as they are. Without rows the frame is painted again as they are now.
+            if tree.has_visual_rows() && !matches!(adopted, Some(Outcome::Applied { .. })) {
+                tree.refuse_visual_rows();
+                return self.render_tree_frame(
+                    tree,
+                    render_state,
+                    width,
+                    height,
+                    target,
+                    target_texture,
+                    false,
+                );
+            }
         }
 
         // SVGs are rendered as rasterized images (not tessellated paths) for better anti-aliasing

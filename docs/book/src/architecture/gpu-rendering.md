@@ -318,8 +318,10 @@ A few cases bypass the cache and require a full repaint:
 
 - Layout-affecting CSS changes (width, padding, gap, flex direction).
 - Scroll physics that move the visible window.
-- Bounds, clip, or size animations (`animate_bounds`, `animate_layout`). A CSS
-  FLIP slide is not one of these: it moves as a row.
+- Layout animations (`animate_layout`), and the `animate_bounds` animations
+  that rows cannot draw, such as a spring or a width change. A timed vertical
+  `animate_bounds`, such as an accordion opening, moves as rows, as a CSS FLIP
+  slide does. See [Layout Animations](../animation/layout-animations.md#how-it-is-painted).
 - Overlay open / close transitions.
 - Canvas closures (called every frame by contract).
 - Structural rebuilds from stateful flips or signal-driven subtree changes.

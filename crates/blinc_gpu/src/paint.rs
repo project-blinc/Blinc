@@ -254,6 +254,9 @@ pub struct GpuPaintContext<'a> {
     clip_stack: Vec<ClipStackEntry>,
     /// The clip stack depth where the content that rows move began, if painting is inside it.
     row_clip_base: Option<usize>,
+    /// The clip stack depth under which the bottoms of rect clips are left off primitives, for
+    /// content that rows move and cut at those edges.
+    uncut_base: Option<usize>,
     /// Viewport size
     viewport: Size,
     /// Whether we're in a 3D context
@@ -519,6 +522,20 @@ impl<'a> DrawContext for GpuPaintContext<'a> {
     fn end_row_clips(&mut self, began: bool) {
         if began {
             self.row_clip_base = None;
+        }
+    }
+
+    fn begin_uncut_below(&mut self) -> bool {
+        if self.uncut_base.is_some() {
+            return false;
+        }
+        self.uncut_base = Some(self.clip_stack.len());
+        true
+    }
+
+    fn end_uncut_below(&mut self, began: bool) {
+        if began {
+            self.uncut_base = None;
         }
     }
 

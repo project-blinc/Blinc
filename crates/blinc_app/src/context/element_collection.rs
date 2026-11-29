@@ -7,6 +7,7 @@ use super::{
 };
 use blinc_core::Affine2D;
 use blinc_layout::NodeMap;
+use blinc_layout::renderer::UNCUT;
 
 /// The intersection of two rounded clips (x, y, width, height and corner radii tl, tr, br, bl):
 /// a corner of the result keeps a radius only from a clip whose corner it is, so a sharp clip
@@ -31,7 +32,9 @@ fn intersect_rounded(a: [f32; 4], ra: [f32; 4], b: [f32; 4], rb: [f32; 4]) -> ([
             2 => (x1, y1),
             _ => (x0, y1),
         };
-        if near(cx, px) && near(cy, py) {
+        // Two bottoms left open for rows to cut meet wherever the rows cut them.
+        let open = |y: f32| i >= 2 && y >= UNCUT * 0.5;
+        if near(cx, px) && (near(cy, py) || (open(cy) && open(py))) {
             r[i]
         } else {
             0.0
@@ -240,6 +243,19 @@ impl RenderContext {
         // This ensures children are positioned correctly during layout animation transitions
         let Some(bounds) = tree.get_render_bounds(node, parent_offset) else {
             return;
+        };
+
+        // Rows move a node of a visual animation and cut it at the clips above it, so it is
+        // collected without their bottom edges, as it is painted.
+        let topmost_visual = tree.visual_row(node).is_some()
+            && !tree
+                .layout()
+                .ancestors(node)
+                .into_iter()
+                .any(|above| tree.visual_row(above).is_some());
+        let current_clip = match current_clip {
+            Some([x, y, w, h]) if topmost_visual => Some([x, y, w, h + UNCUT]),
+            clip => clip,
         };
 
         let abs_x = bounds.x;
@@ -467,7 +483,7 @@ impl RenderContext {
                 clip_bounds[0] + bw,
                 clip_bounds[1] + bw,
                 (clip_bounds[2] - bw * 2.0).max(0.0),
-                (clip_bounds[3] - bw * 2.0).max(0.0),
+                (clip_bounds[3] - bw * 2.0).max(0.0) + tree.visual_clip_extension(node),
             ];
 
             // Extract border radius from this node for rounded clipping.

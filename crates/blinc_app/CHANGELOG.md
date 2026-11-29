@@ -4,6 +4,8 @@ All notable changes to `blinc_app` will be documented in this file.
 
 ## [Unreleased]
 
+- A cn accordion, collapsible or tree that opens or closes now redraws only what moves, on desktop, instead of the whole window on each frame. While a color fade plays, such as that of a tree row under the pointer, the frames are still painted in full.
+
 - Code that scrolls into view inside a rounded or `overflow: hidden` panel is drawn at once, where it stayed blank until the scroll stopped. The same holds for any scrolled text with a clip of its own; images and SVGs take the same clips.
 
 - `Text::word_spacing` is drawn.

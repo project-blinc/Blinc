@@ -99,6 +99,8 @@ impl RenderContext {
             })
         };
         let bindings_animating = direct_write_drift
+            // A visual animation's rows are written every frame it plays.
+            || tree.has_visual_rows()
             || tree
                 .motion_bindings_map()
                 .values()
@@ -117,7 +119,7 @@ impl RenderContext {
         // Motion FSM, visual, layout and FLIP changes require the full walker. CSS may use
         // its own patch or region replay path.
         let other_animations_active = render_state.has_active_motions()
-            || tree.has_active_visual_animations()
+            || tree.has_visual_animations_off_rows()
             || tree.has_active_layout_animations()
             || tree.has_flip_animations_off_rows();
         // Use CSS-only replay when other animation systems do not require a fresh walk.
@@ -739,7 +741,7 @@ impl RenderContext {
         // Binding-only frames can patch cached geometry. Other animated content requires
         // the walker.
         let needs_walker = render_state.has_active_motions()
-            || tree.has_active_visual_animations()
+            || tree.has_visual_animations_off_rows()
             || tree.has_active_layout_animations()
             || tree.has_flip_animations_off_rows()
             // Animated scroll offsets change cached geometry without input events.

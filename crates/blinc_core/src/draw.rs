@@ -1967,6 +1967,16 @@ pub trait DrawContext {
     /// End what `begin_row_clips` began, when it returned `true`.
     fn end_row_clips(&mut self, _began: bool) {}
 
+    /// Leave the bottoms of the rect clips now in force off what is drawn from here on, for
+    /// content that a renderer moves and cuts at those edges itself. `false` when painting is
+    /// already inside such content; pass the result to `end_uncut_below`.
+    fn begin_uncut_below(&mut self) -> bool {
+        false
+    }
+
+    /// End what `begin_uncut_below` began, when it returned `true`.
+    fn end_uncut_below(&mut self, _began: bool) {}
+
     /// [`current_clip_aabb`](Self::current_clip_aabb) without the clips pushed inside content
     /// that rows move: the clip that stays while that content moves.
     fn current_row_clip_aabb(&self) -> Option<[f32; 4]> {

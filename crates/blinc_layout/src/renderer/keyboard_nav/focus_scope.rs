@@ -91,9 +91,14 @@ impl RenderTree {
     }
 
     pub(crate) fn move_focus(&mut self, router: &mut EventRouter, node: LayoutNodeId) {
+        self.scroll_into_view(node);
+        self.focus_in_place(router, node);
+    }
+
+    /// Focus `node` and leave every scroll container as it is.
+    fn focus_in_place(&mut self, router: &mut EventRouter, node: LayoutNodeId) {
         let keyboard = router.keyboard_focus();
         crate::widgets::text_input::blur_all_text_inputs();
-        self.scroll_into_view(node);
         router.set_focus_with_ancestors(Some(node), self.layout_tree.ancestors(node));
         if keyboard {
             router.focus_via_keyboard(node);
@@ -235,7 +240,9 @@ impl RenderTree {
                 .and_then(|id| self.layout_id(id))
                 .filter(|&n| self.is_focusable(n))
             {
-                self.move_focus(router, node);
+                // As the web does when a popup closes: the reader may have scrolled away from
+                // what had focus before it opened.
+                self.focus_in_place(router, node);
             } else {
                 router.set_focus(None);
             }

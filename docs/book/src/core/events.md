@@ -301,11 +301,12 @@ use. The `cn` buttons, checkboxes, switches, toggles, radios, tabs, selects,
 menu triggers, accordion and collapsible triggers, links, sliders and text
 fields are tab stops already.
 
-Overlay focus scopes nest: Tab stays inside the topmost active popup or
-modal. Closing it restores focus to its trigger by stable identity, including
-when a subtree was rebuilt. An outside click on another control keeps focus
-on that control. Disabled or removed triggers are not focused. Exiting
-popups release focus before their exit animation finishes.
+Overlay focus scopes nest: Tab stays inside the topmost active popup or modal.
+Closing it restores focus to its trigger by stable identity, including when a
+subtree was rebuilt, and nothing scrolls to show it, so a page keeps the place
+the reader scrolled it to. An outside click on another control keeps focus on
+that control. Disabled or removed triggers are not focused. Exiting popups
+release focus before their exit animation finishes.
 
 Menus use one Tab stop per panel or menubar. Their rows carry
 `role=menuitem` and `tabindex=-1`; arrows move actual focus between enabled
