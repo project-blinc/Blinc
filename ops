@@ -1,1 +1,1 @@
-{"author":{"id":"dec876858d28babbadcead4137861bf586626b8518cbce9c5f4fc52ac3b424b8"},"ops":[{"type":5,"timestamp":1795898684,"nonce":"Zd/2a2dF19N3b65kgioHID+8om0=","added":["bug","area:layout"],"removed":null}]}
+{"author":{"id":"dec876858d28babbadcead4137861bf586626b8518cbce9c5f4fc52ac3b424b8"},"ops":[{"type":3,"timestamp":1795947588,"nonce":"oQLQWiy5kd/EkSMbsAkj8V6mcWo=","message":"Fixed in e7ff720751e3174869b62582a3a51004846c73fe; covered by blinc_layout tests/scroll_into_view_ref.rs.","files":null}]}
