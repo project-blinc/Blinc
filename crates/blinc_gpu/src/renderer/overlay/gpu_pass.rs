@@ -120,7 +120,7 @@ impl GpuRenderer {
         self.ensure_overlay_alpha();
         self.overlay_alpha.as_ref().unwrap().capture(
             &self.device,
-            &|commands| self.uploads.submit(&self.queue, [commands]),
+            (&self.uploads, &self.queue),
             &self.bind_group_layouts.composite,
             &self.path_image_sampler,
             target,
@@ -130,7 +130,7 @@ impl GpuRenderer {
         edit_draw(self, &edit.view);
         self.overlay_alpha.as_ref().unwrap().straighten(
             &self.device,
-            &|commands| self.uploads.submit(&self.queue, [commands]),
+            (&self.uploads, &self.queue),
             &self.bind_group_layouts.composite,
             &self.path_image_sampler,
             &edit,

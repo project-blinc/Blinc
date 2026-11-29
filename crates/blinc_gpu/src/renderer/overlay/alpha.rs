@@ -1,5 +1,6 @@
 //! MSAA resolves contain premultiplied colour; native effects read straight colour.
 use crate::renderer::LayerTexture;
+use crate::renderer::uploads::Uploads;
 use wgpu::util::DeviceExt;
 
 pub(super) const SHADER: &str = r#"
@@ -98,19 +99,19 @@ impl AlphaPass {
     pub(crate) fn straighten(
         &self,
         device: &wgpu::Device,
-        submit: &dyn Fn(wgpu::CommandBuffer),
+        frame: (&Uploads, &wgpu::Queue),
         layout: &wgpu::BindGroupLayout,
         sampler: &wgpu::Sampler,
         input: &LayerTexture,
         output: &LayerTexture,
     ) {
-        self.straighten_view(device, submit, layout, sampler, &input.view, output);
+        self.straighten_view(device, frame, layout, sampler, &input.view, output);
     }
 
     pub(crate) fn straighten_view(
         &self,
         device: &wgpu::Device,
-        submit: &dyn Fn(wgpu::CommandBuffer),
+        frame: (&Uploads, &wgpu::Queue),
         layout: &wgpu::BindGroupLayout,
         sampler: &wgpu::Sampler,
         input: &wgpu::TextureView,
@@ -118,7 +119,7 @@ impl AlphaPass {
     ) {
         self.draw(
             device,
-            submit,
+            frame,
             layout,
             sampler,
             input,
@@ -133,7 +134,7 @@ impl AlphaPass {
     pub(crate) fn capture(
         &self,
         device: &wgpu::Device,
-        submit: &dyn Fn(wgpu::CommandBuffer),
+        frame: (&Uploads, &wgpu::Queue),
         layout: &wgpu::BindGroupLayout,
         sampler: &wgpu::Sampler,
         input: &wgpu::TextureView,
@@ -147,7 +148,7 @@ impl AlphaPass {
         });
         self.draw(
             device,
-            submit,
+            frame,
             layout,
             sampler,
             input,
@@ -161,7 +162,7 @@ impl AlphaPass {
     fn draw(
         &self,
         device: &wgpu::Device,
-        submit: &dyn Fn(wgpu::CommandBuffer),
+        frame: (&Uploads, &wgpu::Queue),
         layout: &wgpu::BindGroupLayout,
         sampler: &wgpu::Sampler,
         input: &wgpu::TextureView,
@@ -187,9 +188,8 @@ impl AlphaPass {
                 },
             ],
         });
-        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("Overlay straight alpha"),
-        });
+        let (uploads, queue) = frame;
+        let mut encoder = uploads.lend(device);
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("Overlay straight alpha"),
@@ -210,6 +210,6 @@ impl AlphaPass {
             pass.set_bind_group(0, &bindings, &[]);
             pass.draw(0..3, 0..1);
         }
-        submit(encoder.finish());
+        uploads.give_back(queue, encoder);
     }
 }

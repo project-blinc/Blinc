@@ -8,7 +8,7 @@ use blinc_app::{
     windowed::{WindowedApp, WindowedContext},
 };
 use blinc_cn::{cn, cn_bundle};
-use blinc_core::{Color, reactive::Signal};
+use blinc_core::{Color, Transform, reactive::Signal};
 use blinc_layout::prelude::NoState;
 
 const WIDTH: f32 = 880.0;
@@ -203,9 +203,9 @@ fn range_stage() -> Div {
 }
 
 fn lens_stage(lens: Lens, grabbed: Signal<(f32, f32)>) -> Div {
+    // The dials rebuild the lens; its place is bound, so a drag only moves it.
     let layer = stateful::<NoState>()
         .deps([
-            lens.at.id(),
             lens.aberration.id(),
             lens.bevel.id(),
             lens.blur.id(),
@@ -214,12 +214,12 @@ fn lens_stage(lens: Lens, grabbed: Signal<(f32, f32)>) -> Div {
         ])
         .on_state(move |_| {
             let (width, height, radius) = lens.shape();
-            let (x, y) = lens.at.get();
             div().w(WIDTH).h(LENS_HEIGHT).child(
                 div()
                     .absolute()
-                    .left(x)
-                    .top(y)
+                    .left(0.0)
+                    .top(0.0)
+                    .bind_transform_from(lens.at, |(x, y)| Transform::translate(x, y))
                     .w(width)
                     .h(height)
                     .rounded(radius)

@@ -723,9 +723,9 @@ impl RenderContext {
                 // Static layer not allocated (zero-size viewport?) —
                 // fall through to the non-compositor path so the
                 // frame still presents.
-                return self.render_tree_with_motion_opt(
+                return self.render_tree_frame(
                     tree,
-                    render_state,
+                    Some(render_state),
                     width,
                     height,
                     target_view,
@@ -750,9 +750,11 @@ impl RenderContext {
         // A caller that asked for a full paint gets one: the inner call may reuse the cache only
         // when this frame was allowed to.
         let inner_try_fast = try_fast_paint && self.cached_bg_batch.is_some() && !needs_walker;
-        let result = self.render_tree_with_motion_opt(
+        // The walker alone: the frame's submission, which the passes after this one share, is
+        // already open.
+        let result = self.render_tree_frame(
             tree,
-            render_state,
+            Some(render_state),
             width,
             height,
             &static_view,

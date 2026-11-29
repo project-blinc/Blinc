@@ -73,11 +73,7 @@ impl GpuRenderer {
         );
 
         // Create command encoder
-        let mut encoder = self
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                label: Some("Blinc Glass Render Encoder"),
-            });
+        let mut encoder = self.uploads.lend(&self.device);
 
         // Begin render pass (load existing content)
         {
@@ -101,8 +97,7 @@ impl GpuRenderer {
         }
 
         // Submit commands
-        self.uploads
-            .submit(&self.queue, std::iter::once(encoder.finish()));
+        self.uploads.give_back(&self.queue, encoder);
         self.release_glass(glass);
     }
 
@@ -149,11 +144,7 @@ impl GpuRenderer {
         let sdf_ranges = self.upload_sorted_primitives(&batch.primitives);
 
         // Create command encoder
-        let mut encoder = self
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                label: Some("Backdrop Render Encoder"),
-            });
+        let mut encoder = self.uploads.lend(&self.device);
 
         // Render to backdrop texture
         {
@@ -189,8 +180,7 @@ impl GpuRenderer {
         }
 
         // Submit commands
-        self.uploads
-            .submit(&self.queue, std::iter::once(encoder.finish()));
+        self.uploads.give_back(&self.queue, encoder);
         // Note: No need to restore uniforms since we're already using main_uniforms
     }
 
@@ -202,11 +192,7 @@ impl GpuRenderer {
         primitives: &[GpuGlassPrimitive],
     ) {
         let glass = self.prepare_glass_draw(backdrop, primitives);
-        let mut encoder = self
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                label: Some("Blinc Glass Encoder"),
-            });
+        let mut encoder = self.uploads.lend(&self.device);
         {
             let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("Glass Render Pass"),
@@ -225,8 +211,7 @@ impl GpuRenderer {
             });
             self.draw_glass(&mut render_pass, &glass);
         }
-        self.uploads
-            .submit(&self.queue, std::iter::once(encoder.finish()));
+        self.uploads.give_back(&self.queue, encoder);
         self.release_glass(glass);
     }
 
@@ -285,26 +270,22 @@ impl GpuRenderer {
         let mut ordered_glass_primitives = simple_primitives;
         ordered_glass_primitives.extend(liquid_primitives);
 
+        self.uploads.write(
+            &self.device,
+            &self.queue,
+            &self.buffers.uniforms,
+            0,
+            bytemuck::bytes_of(&main_uniforms),
+        );
+
         // The background, into the backdrop and the target
-        let mut encoder = self
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                label: Some("Blinc Glass Frame Encoder"),
-            });
+        let mut encoder = self.uploads.lend(&self.device);
 
         // Pass 1: Render background primitives to the backdrop texture.
         // NOTE: main_uniforms (full viewport size) map the coordinates whatever the
         // size of the texture: NDC space covers it, so primitives keep their relative
         // positions for glass sampling.
         {
-            self.uploads.write(
-                &self.device,
-                &self.queue,
-                &self.buffers.uniforms,
-                0,
-                bytemuck::bytes_of(&main_uniforms),
-            );
-
             let backdrop_load = if has_backdrop_content {
                 wgpu::LoadOp::Load
             } else {
@@ -340,14 +321,6 @@ impl GpuRenderer {
 
         // Pass 2: Render background primitives to target (at full resolution)
         {
-            self.uploads.write(
-                &self.device,
-                &self.queue,
-                &self.buffers.uniforms,
-                0,
-                bytemuck::bytes_of(&main_uniforms),
-            );
-
             let target_load = if has_backdrop_content {
                 wgpu::LoadOp::Load
             } else {
@@ -382,8 +355,7 @@ impl GpuRenderer {
         }
 
         // The backdrop is complete: glass blurs it as it is now.
-        self.uploads
-            .submit(&self.queue, std::iter::once(encoder.finish()));
+        self.uploads.give_back(&self.queue, encoder);
 
         // Pass 3: Render glass primitives with backdrop blur
         if simple_count > 0 || liquid_count > 0 {
@@ -413,11 +385,7 @@ impl GpuRenderer {
             // Render paths
             if let (Some(vb), Some(ib)) = (&self.buffers.path_vertices, &self.buffers.path_indices)
             {
-                let mut encoder =
-                    self.device
-                        .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                            label: Some("Blinc Glass Path Encoder"),
-                        });
+                let mut encoder = self.uploads.lend(&self.device);
 
                 let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some("Glass Path Render Pass"),
@@ -443,8 +411,7 @@ impl GpuRenderer {
                 render_pass.draw_indexed(0..batch.paths.indices.len() as u32, 0, 0..1);
 
                 drop(render_pass);
-                self.uploads
-                    .submit(&self.queue, std::iter::once(encoder.finish()));
+                self.uploads.give_back(&self.queue, encoder);
             }
         }
     }

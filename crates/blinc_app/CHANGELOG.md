@@ -10,6 +10,8 @@ All notable changes to `blinc_app` will be documented in this file.
 
 - A glass with a blur under 2 device pixels samples a copy of the background at the frame's size, so what is behind clear glass stays sharp. That copy takes four times the memory of the half-size one that other glass uses.
 
+- A window sends each frame to the GPU in one command buffer. The inner paint of its compositor ended the batching of the frame, so every later pass, such as those of grouped glass, was a command buffer of its own. A frame also counted twice toward freeing idle GPU resources.
+
 - A toast, hover card or other overlay with a timer now closes on time in an idle desktop window. Before, it stayed until something else drew a frame, such as a moving pointer.
 
 - A pressed button, or any element whose CSS transition moves it and changes its solid background together, now moves what it painted and writes the new fill into it, instead of repainting the window on each frame. A CSS transition of `transform` also no longer repaints the window on every frame.

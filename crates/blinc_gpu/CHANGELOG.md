@@ -17,6 +17,8 @@ All notable changes to `blinc_gpu` will be documented in this file.
 - Glass and `backdrop-filter` blur by a Gaussian of the radius: the renderer blurs a copy of the backdrop for each radius, quality and clip, and glass samples it once, in place of 73 samples a pixel that left copies of fine detail.
 - A glass blur and the rim of liquid glass scale with the display and with transforms, as the glass shadow does. They were taken in device pixels, half the size on a 2x display.
 - `filter: blur()` and `LayerEffect::Blur` blur by a Gaussian of the radius, as CSS does. A wide blur spread several times too far and left a comb pattern. `BlurQuality`, which nothing read, now sets how far the content is shrunk before it is blurred.
+- Glass in a clipped or rounded container draws in one render pass when the clip cuts none of it, where it took four. This lowers the CPU time and GPU memory of a frame with such glass.
+- Glass passes record into the command encoder of the frame, as other passes do.
 - Translucent shapes and paths drawn through a multisampled overlay are blended once. Their alpha was applied twice, so a stacked layer's 20% background showed at 4%.
 - A corner of no radius with a squircle, superellipse or scoop shape is square. It drew its quarter of the box, or of a clip, half transparent.
 - Glyphs drawn as primitives, such as moving text, are cut at a square clip edge exactly as still text is.
