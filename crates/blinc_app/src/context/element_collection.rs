@@ -358,10 +358,12 @@ impl RenderContext {
             || (binding_scale_values.0 - 1.0).abs() > 1e-6
             || (binding_scale_values.1 - 1.0).abs() > 1e-6;
 
+        // Where the node's binding scales and turns it, its centre unless its rules say otherwise.
+        let pivot = tree.binding_pivot(node, bounds.width, bounds.height);
         let effective_motion_scale_center = if this_node_has_scale {
-            // This node has motion scale - compute its center in absolute layout coordinates
-            let center_x = abs_x + own_translate.0 + bounds.width / 2.0;
-            let center_y = abs_y + own_translate.1 + bounds.height / 2.0;
+            // This node has motion scale - compute its pivot in absolute layout coordinates
+            let center_x = abs_x + own_translate.0 + pivot.0;
+            let center_y = abs_y + own_translate.1 + pivot.1;
             Some((center_x, center_y))
         } else {
             // No scale on this node - inherit the parent's scale center
@@ -533,19 +535,14 @@ impl RenderContext {
 
         // Compose the node's transform (CSS transform, then binding rotation) before collecting
         // its own content. Descendants are placed with the node's binding translate applied, so
-        // their copy pivots about the translated centre.
+        // their copy pivots about the translated point.
         let compose_transform = |shift: (f32, f32)| -> Option<[f32; 6]> {
             let (x, y) = (abs_x + shift.0, abs_y + shift.1);
             let css = tree
                 .get_render_node(node)
                 .and_then(|rn| css_transform_affine(&rn.props, x, y, bounds.width, bounds.height));
-            let rotation = binding_rotation.map(|deg| {
-                rotation_about(
-                    deg.to_radians(),
-                    x + bounds.width / 2.0,
-                    y + bounds.height / 2.0,
-                )
-            });
+            let rotation = binding_rotation
+                .map(|deg| rotation_about(deg.to_radians(), x + pivot.0, y + pivot.1));
             let own = match (rotation, css) {
                 (Some(r), Some(c)) => Some(r.then(&c)),
                 (r, c) => r.or(c),

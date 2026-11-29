@@ -834,10 +834,10 @@ impl RenderTree {
 
     /// Whether the CSS animation of `node` can be carried by a motion binding: the renderer moves
     /// bound nodes by rows (not baked into textures), the animation only moves, scales or turns
-    /// the node about its centre, and nothing else owns a binding on it. The animation replaces
-    /// the node's transform, and a binding is applied over it, so a node that has its own is left
-    /// to the props. Opacity keeps the native group when one is needed; rows update its layer
-    /// command and move the captured content together. Unsupported output still repaints.
+    /// the node, and nothing else owns a binding on it. The animation replaces the node's
+    /// transform, and a binding is applied over it, so a node that has its own is left to the
+    /// props. Opacity keeps the native group when one is needed; rows update its layer command
+    /// and move the captured content together. Unsupported output still repaints.
     fn css_can_bind(
         &self,
         node: LayoutNodeId,
@@ -874,8 +874,7 @@ impl RenderTree {
                     if matrix.elements == blinc_core::Affine2D::IDENTITY.elements)
             });
             // CSS opacity replaces the base value; a binding multiplies it.
-            (!fades || render.props.opacity == 1.0)
-                && (!moves || (identity && render.props.transform_origin.is_none()))
+            (!fades || render.props.opacity == 1.0) && (!moves || identity)
         })
     }
 

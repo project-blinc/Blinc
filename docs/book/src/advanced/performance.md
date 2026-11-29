@@ -174,7 +174,8 @@ let (x, y, scale) = timeline.lock().unwrap().configure(|t| {
 ```
 
 A CSS keyframe animation of `transform` alone (translate, scale, rotate) on
-an element with no `transform` of its own is the cheapest kind: the element
+an element with no `transform` of its own is the cheapest kind, whatever its
+`transform-origin`: the element
 is painted once and the renderer moves it each frame, its text, images, SVG
 icons and nested animations included, with no texture held for it. An element
 with a `clip-path` polygon or path is moved the same way, its clip turning and
@@ -199,11 +200,11 @@ grid does not grow by a few render passes per card. Cards against the edge of
 the window are in the atlas too, and a grid of equal cards that each fade by a
 motion binding is moved by rows like any other bound node.
 
-The same holds inside an overlay. A dialog, sheet, drawer or toast that enters
-or leaves by its CSS rules is painted once, with its backdrop, and then moved
-and faded, apart from a full frame where one of its animations ends. A popup
-whose rules set a `transform-origin`, such as a cn dropdown menu, popover or
-tooltip, is still painted again on every frame while it animates.
+The same holds inside an overlay. A dialog, sheet, drawer, toast, popover,
+tooltip, hover card or context menu that enters or leaves by its CSS rules is
+painted once, with its backdrop, and then moved and faded, apart from a full
+frame where one of its animations ends. A list drawn inline in the page, such as
+an open cn select, is still painted again on every frame while it animates.
 
 While the only thing moving is a CSS animation of opacity or colour that repeats, an
 indeterminate progress bar or a skeleton, the window draws 30 frames a second, not

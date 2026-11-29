@@ -100,16 +100,24 @@ fn a_tooltip_fades_in_with_its_text_and_settles_opaque() {
         let (mut tree, node) = hover_open(TooltipSide::Top);
         let fast = blinc_theme::ThemeState::get().animations().duration_fast as f32;
 
+        // The tooltip's opacity: its own, times its binding's where one carries the animation.
+        let opacity = |tree: &RenderTree| {
+            let bound = tree
+                .motion_bindings_map()
+                .get(&node)
+                .and_then(|b| b.get_opacity());
+            tree.get_render_node(node).unwrap().props.opacity * bound.unwrap_or(1.0)
+        };
+
         tree.css_anim_store().lock().unwrap().tick(fast / 2.0);
         tree.apply_all_css_animation_props();
-        let props = &tree.get_render_node(node).unwrap().props;
+        let half = opacity(&tree);
         assert!(
-            props.opacity > 0.0 && props.opacity < 1.0,
-            "half way in, the tooltip's opacity is {}",
-            props.opacity
+            half > 0.0 && half < 1.0,
+            "half way in, the tooltip's opacity is {half}"
         );
         assert!(
-            !tree.css_active_patchable(),
+            tree.css_carried(node) || !tree.css_active_patchable(),
             "the tooltip's text would keep the alpha of the frame it was first painted in"
         );
 
@@ -117,7 +125,7 @@ fn a_tooltip_fades_in_with_its_text_and_settles_opaque() {
             tree.css_anim_store().lock().unwrap().tick(fast / 4.0);
         }
         tree.apply_all_css_animation_props();
-        assert_eq!(tree.get_render_node(node).unwrap().props.opacity, 1.0);
+        assert_eq!(opacity(&tree), 1.0);
         assert!(!tree.css_has_active());
     })
 }

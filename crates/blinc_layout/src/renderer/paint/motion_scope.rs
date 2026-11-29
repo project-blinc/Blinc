@@ -4,6 +4,19 @@ use crate::renderer::{ElementType, RenderTree};
 use crate::tree::LayoutNodeId;
 
 impl RenderTree {
+    /// The point, in the box of `node` of `width` by `height`, that its motion binding scales
+    /// and turns it about: the `transform-origin` where the binding carries a CSS animation or
+    /// transition, which takes the place of the node's transform, and the centre otherwise.
+    pub fn binding_pivot(&self, node: LayoutNodeId, width: f32, height: f32) -> (f32, f32) {
+        let [x, y] = self
+            .render_nodes
+            .get(&node)
+            .and_then(|render| render.props.transform_origin)
+            .filter(|_| self.css_bound.contains_key(&node))
+            .unwrap_or([50.0, 50.0]);
+        (width * x / 100.0, height * y / 100.0)
+    }
+
     pub(super) fn shared_motion_scope(&self, node: LayoutNodeId) -> bool {
         if self.motion_promotion.get() {
             return false;

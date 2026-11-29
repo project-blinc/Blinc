@@ -92,26 +92,24 @@ impl RenderTree {
             ctx.push_transform(transform.clone());
         }
 
-        // Apply motion binding scale if present (centered around element)
+        let (pivot_x, pivot_y) = self.binding_pivot(node, bounds.width, bounds.height);
+
+        // Apply motion binding scale if present, about the pivot
         let motion_scale = self.get_motion_scale(node);
         let has_motion_scale = motion_scale.is_some();
         if let Some((sx, sy)) = motion_scale {
-            let center_x = bounds.width / 2.0;
-            let center_y = bounds.height / 2.0;
-            ctx.push_transform(Transform::translate(center_x, center_y));
+            ctx.push_transform(Transform::translate(pivot_x, pivot_y));
             ctx.push_transform(Transform::scale(sx, sy));
-            ctx.push_transform(Transform::translate(-center_x, -center_y));
+            ctx.push_transform(Transform::translate(-pivot_x, -pivot_y));
         }
 
-        // Apply motion binding rotation if present (centered around element)
+        // Apply motion binding rotation if present, about the pivot
         let motion_rotation = self.get_motion_rotation(node);
         let has_motion_rotation = motion_rotation.is_some();
         if let Some(deg) = motion_rotation {
-            let center_x = bounds.width / 2.0;
-            let center_y = bounds.height / 2.0;
-            ctx.push_transform(Transform::translate(center_x, center_y));
+            ctx.push_transform(Transform::translate(pivot_x, pivot_y));
             ctx.push_transform(Transform::rotate(deg.to_radians()));
-            ctx.push_transform(Transform::translate(-center_x, -center_y));
+            ctx.push_transform(Transform::translate(-pivot_x, -pivot_y));
         }
 
         let rect = Rect::new(0.0, 0.0, bounds.width, bounds.height);

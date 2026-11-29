@@ -898,37 +898,38 @@ impl RenderTree {
             ctx.push_transform(transform.clone());
         }
 
-        // Apply motion binding scale if present (centered around element).
+        // The point of the node's box a binding scales and turns it about.
+        let pivot = motion_bindings_ref.map_or((0.0, 0.0), |_| {
+            self.binding_pivot(node, bounds.width, bounds.height)
+        });
+
+        // Apply motion binding scale if present, about the pivot.
         // Reuses the bindings reference fetched above — no extra HashMap lookup.
         let binding_scale = motion_bindings_ref.and_then(|b| b.get_scale());
         let has_binding_scale = binding_scale.is_some() && !bake_skip;
         if let Some((sx, sy)) = binding_scale
             && has_binding_scale
         {
-            let center_x = bounds.width / 2.0;
-            let center_y = bounds.height / 2.0;
-            ctx.push_transform(Transform::translate(center_x, center_y));
+            ctx.push_transform(Transform::translate(pivot.0, pivot.1));
             ctx.push_transform(Transform::scale(sx, sy));
-            ctx.push_transform(Transform::translate(-center_x, -center_y));
+            ctx.push_transform(Transform::translate(-pivot.0, -pivot.1));
         }
 
-        // Apply motion binding rotation if present (centered around element).
+        // Apply motion binding rotation if present, about the pivot.
         // Reuses the bindings reference fetched above — no extra HashMap lookup.
         let binding_rotation = motion_bindings_ref.and_then(|b| b.get_rotation());
         let has_binding_rotation = binding_rotation.is_some() && !bake_skip;
         if let Some(deg) = binding_rotation
             && has_binding_rotation
         {
-            let center_x = bounds.width / 2.0;
-            let center_y = bounds.height / 2.0;
-            ctx.push_transform(Transform::translate(center_x, center_y));
+            ctx.push_transform(Transform::translate(pivot.0, pivot.1));
             ctx.push_transform(Transform::rotate(deg.to_radians()));
-            ctx.push_transform(Transform::translate(-center_x, -center_y));
+            ctx.push_transform(Transform::translate(-pivot.0, -pivot.1));
         }
 
         // The stack the binding's scale and turn pivot in: they were pushed above, before the
-        // node's own transform, so the pivot is the centre the binding leaves fixed, not the
-        // centre the node's own transform moves it to.
+        // node's own transform, so the pivot is the point the binding leaves fixed, not where
+        // the node's own transform moves it.
         let binding_pivot = ctx.current_transform();
 
         // Apply element-specific transform if present
@@ -2427,8 +2428,8 @@ impl RenderTree {
                     .map(|deg| deg.to_radians())
                     .unwrap_or(0.0);
                 let last_opacity = node_motion_opacity;
-                // Centre MUST be in absolute logical-pixel coords (the
-                // consumer in `apply_binding_deltas` multiplies by DPI
+                // The pivot, `centre`, MUST be in absolute logical-pixel
+                // coords (the consumer in `apply_binding_deltas` multiplies by DPI
                 // to get a physical-pixel pivot for rotating primitive
                 // centres). For a binding with no ancestor motion
                 // bindings, `get_absolute_bounds(node).centre +
@@ -2446,20 +2447,15 @@ impl RenderTree {
                 // Fix: apply the current transform stack — which
                 // already includes every ancestor's position translate,
                 // motion translate, motion binding translate, and any
-                // scroll — to the node's local centre
-                // `(bounds.width/2, bounds.height/2)`. The result is
-                // the world-space pivot at bake time. Subsequent
+                // scroll — to the pivot in the node's own box. The result
+                // is the world-space pivot at bake time. Subsequent
                 // ancestor-translate changes are handled by the
                 // `inherited_shifts` pre-pass in `apply_binding_deltas`,
                 // which advances `meta.centre` by the per-frame
                 // ancestor delta to keep it tracking world space.
                 //
-                // Note: even though the binding's own scale + rotation
-                // around the same centre have already been pushed by
-                // this point, they leave the centre point fixed
-                // (`T(c)*S*T(-c)` fixes `c`), so `transform_point`
-                // gives the right answer regardless of where this sits
-                // in the sequence above.
+                // The binding's own scale and rotation about the same
+                // point leave it fixed (`T(c)*S*T(-c)` fixes `c`).
                 // `meta.centre` is stored in LOGICAL pixels — the
                 // patcher (`apply_binding_deltas`) multiplies by the
                 // DPI scale factor when it needs physical-pixel pivot
@@ -2483,12 +2479,10 @@ impl RenderTree {
                 // — it correctly includes the ancestor translate that
                 // `get_absolute_bounds` doesn't know about.
                 let centre = {
-                    let local_cx = bounds.width / 2.0;
-                    let local_cy = bounds.height / 2.0;
                     let scale_factor = self.scale_factor.max(f32::EPSILON);
                     match &binding_pivot {
                         Transform::Affine2D(a) => {
-                            let p = a.transform_point(Point::new(local_cx, local_cy));
+                            let p = a.transform_point(Point::new(pivot.0, pivot.1));
                             (p.x / scale_factor, p.y / scale_factor)
                         }
                         // 3D path — no current consumer hits this for
