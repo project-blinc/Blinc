@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the README banner: every component preview in a grid, with the logo at the top left.
+"""Build the README banner: every component preview in a grid around the logo.
 
     python3 scripts/readme_banner.py --record   # record without the pointer, then build
     python3 scripts/readme_banner.py            # build from target/banner-captures
@@ -22,7 +22,7 @@ OUTPUT = ROOT / "docs" / "images" / "blinc-components.gif"
 COLUMNS = 11
 CELL_W, CELL_H = 154, 88
 GAP = 8
-# The cells the logo takes at the top left.
+# The cells the logo takes at the middle of the grid.
 LOGO_COLUMNS, LOGO_ROWS = 3, 2
 # One loop; `capture-banner` records as many frames at the same rate.
 FRAMES = 96
@@ -123,30 +123,42 @@ def shown_region(width, height, box, tile_w):
 
 
 def lay_out(spans):
-    """Each tile's left, top and width, row by row around the logo, and the banner's size.
+    """Each tile's left, top and width, row by row around the logo, the logo's box, and the
+    banner's size.
 
     `spans` is the number of cells each tile takes.
     """
     rows = math.ceil((sum(spans) + LOGO_COLUMNS * LOGO_ROWS) / COLUMNS)
+    # Whole cells: dead centre when the spare rows and columns are both even.
+    logo_rows = range((rows - LOGO_ROWS) // 2, (rows - LOGO_ROWS) // 2 + LOGO_ROWS)
+    first = (COLUMNS - LOGO_COLUMNS) // 2
+    logo_columns = range(first, first + LOGO_COLUMNS)
     free = [
         (row, column)
         for row in range(rows)
         for column in range(COLUMNS)
-        if not (row < LOGO_ROWS and column < LOGO_COLUMNS)
+        if not (row in logo_rows and column in logo_columns)
     ]
     tiles, used = [], 0
     for span in spans:
         row, column = free[used]
-        if column + span > COLUMNS:
+        # A wide tile needs its cells side by side, clear of the logo and the row's end.
+        if free[used + span - 1] != (row, column + span - 1):
             raise SystemExit("a wide tile does not fit in its row")
         left, top = GAP + column * (CELL_W + GAP), GAP + row * (CELL_H + GAP)
         tiles.append((left, top, span * (CELL_W + GAP) - GAP))
         used += span
+    logo = (
+        GAP + logo_columns.start * (CELL_W + GAP),
+        GAP + logo_rows.start * (CELL_H + GAP),
+        LOGO_COLUMNS * (CELL_W + GAP) - GAP,
+        LOGO_ROWS * (CELL_H + GAP) - GAP,
+    )
     size = (GAP + COLUMNS * (CELL_W + GAP), GAP + rows * (CELL_H + GAP))
-    return tiles, size
+    return tiles, logo, size
 
 
-def frame_overlay(tiles, size, directory):
+def frame_overlay(tiles, logo_box, size, directory):
     """The picture laid over the grid: rounded tile edges and the logo."""
     width, height = size
 
@@ -162,8 +174,7 @@ def frame_overlay(tiles, size, directory):
     view = re.search(r'viewBox="([^"]+)"', logo).group(1)
     paths = logo[logo.index(">", logo.index("<svg")) + 1 : logo.rindex("</svg>")]
     _, _, view_w, view_h = map(float, view.split())
-    block_w = LOGO_COLUMNS * (CELL_W + GAP) - GAP
-    block_h = LOGO_ROWS * (CELL_H + GAP) - GAP
+    block_x, block_y, block_w, block_h = logo_box
     logo_w = block_w * 0.74
     logo_h = logo_w * view_h / view_w
     svg = (
@@ -171,7 +182,7 @@ def frame_overlay(tiles, size, directory):
         f'<path fill="#{BACKGROUND}" fill-rule="evenodd" '
         f'd="M0,0H{width}V{height}H0z{outlines}"/>'
         f'<path fill="none" stroke="#ffffff" stroke-opacity="0.10" d="{outlines}"/>'
-        f'<svg x="{GAP + (block_w - logo_w) / 2}" y="{GAP + (block_h - logo_h) / 2}" '
+        f'<svg x="{block_x + (block_w - logo_w) / 2}" y="{block_y + (block_h - logo_h) / 2}" '
         f'width="{logo_w}" height="{logo_h}" viewBox="{view}">{paths}</svg></svg>'
     )
     (directory / "frame.svg").write_text(svg)
@@ -182,7 +193,7 @@ def frame_overlay(tiles, size, directory):
 def build(output):
     slugs = [slug for slug in fixtures() if slug not in EXCLUDED]
     slugs.sort(key=lambda slug: slug == WIDE)
-    tiles, (width, height) = lay_out([2 if slug == WIDE else 1 for slug in slugs])
+    tiles, logo, (width, height) = lay_out([2 if slug == WIDE else 1 for slug in slugs])
     inputs, chains = [], []
     for index, slug in enumerate(slugs):
         path = CAPTURES / slug / "preview.gif"
@@ -212,7 +223,7 @@ def build(output):
         chains.append(chain + f"setpts=PTS-STARTPTS[v{index}]")
 
     output.parent.mkdir(parents=True, exist_ok=True)
-    overlay = frame_overlay(tiles, (width, height), CAPTURES)
+    overlay = frame_overlay(tiles, logo, (width, height), CAPTURES)
     inputs += ["-i", str(overlay)]
     layout = "|".join(f"{x}_{y}" for x, y, _ in tiles)
     streams = "".join(f"[v{i}]" for i in range(len(slugs)))
