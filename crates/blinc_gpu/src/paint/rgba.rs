@@ -147,6 +147,7 @@ impl GpuPaintContext<'_> {
             node_ordinal: self.motion_node_ordinal,
             node_slot: None,
             shape_from: None,
+            clip_from: None,
         })
     }
 

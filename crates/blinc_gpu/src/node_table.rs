@@ -449,8 +449,9 @@ pub fn follow_path_clip(rows: &[NodeRow], p: &mut GpuPrimitive, aux: &mut Vec<[f
 }
 
 /// `image` as the rows draw it: its quad moved, scaled and turned by the chain from its row, its
-/// opacity multiplied, and its shape clip taken back through the rows it follows. Its clip rect
-/// stays. The image as it is when it names no row.
+/// opacity multiplied, its shape clip taken back through the rows it follows, and its clip rect
+/// moved by those it follows, which neither turn nor shear. The image as it is when it names no
+/// row.
 pub fn place_dynamic_image(
     rows: &[NodeRow],
     image: &crate::primitives::DynamicImage,
@@ -461,6 +462,7 @@ pub fn place_dynamic_image(
     };
     out.node_slot = None;
     out.shape_from = None;
+    out.clip_from = None;
     let moved = chain(rows, slot);
     let [a, b, c, d, tx, ty] = moved.affine;
     let (cx, cy) = (
@@ -482,6 +484,16 @@ pub fn place_dynamic_image(
         b * tc + d * td,
     ];
     out.opacity *= moved.opacity;
+    if let Some([sx, _, _, sy, tx, ty]) = image
+        .clip_from
+        .and_then(|from| chain_from(rows, slot, from))
+    {
+        let [x, y, w, h] = image.clip_bounds;
+        out.clip_bounds = [sx * x + tx, sy * y + ty, sx * w, sy * h];
+        for radius in &mut out.clip_radius {
+            *radius *= (sx * sy).abs().sqrt();
+        }
+    }
     // The shape is tested at `frame * pixel + info.xy`; the pixel is taken back first.
     if let Some(from) = image.shape_from
         && let Some([ia, ib, ic, id, ux, uy]) = chain_from(rows, slot, from).and_then(invert)

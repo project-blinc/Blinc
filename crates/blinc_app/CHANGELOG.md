@@ -4,6 +4,10 @@ All notable changes to `blinc_app` will be documented in this file.
 
 ## [Unreleased]
 
+- A cn dialog, sheet, drawer or toast that opens or closes now moves what it painted instead of repainting the whole window on each frame of its animation. Text in a dialog stays sharp and in place as it scales.
+
+- An SVG icon in content that is animating is placed between pixels, as the text beside it is, instead of stepping a pixel at a time. At rest it is on whole pixels as before.
+
 - A cn accordion, collapsible or tree that opens or closes now redraws only what moves, on desktop, instead of the whole window on each frame. While a color fade plays, such as that of a tree row under the pointer, the frames are still painted in full.
 
 - Code that scrolls into view inside a rounded or `overflow: hidden` panel is drawn at once, where it stayed blank until the scroll stopped. The same holds for any scrolled text with a clip of its own; images and SVGs take the same clips.

@@ -4,13 +4,15 @@ use blinc_core::{Affine2D, ClipShape, Transform};
 
 impl RenderContext {
     /// `ordinal` is that of the motion-bound node the SVG is painted under, which rows read
-    /// to move it.
+    /// to move it. An SVG that is `moving` is placed between pixels, as text beside it is, and
+    /// one at rest on whole pixels.
     pub(super) fn prepare_captured_svg(
         &mut self,
         svg: &SvgElement,
         viewport: (u32, u32),
         dpi: f32,
         ordinal: u32,
+        moving: bool,
     ) -> PrimitiveBatch {
         let Some((key, tintable)) = self.prepare_svg_raster(svg) else {
             return PrimitiveBatch::new();
@@ -48,10 +50,12 @@ impl RenderContext {
             paint.push_clip(ClipShape::rect(Rect::new(x, y, w, h)));
         }
         paint.set_motion_node_ordinal(ordinal);
-        let (x, y) = if let Some([a, b, c, d, tx, ty]) = svg.css_affine {
+        if let Some([a, b, c, d, tx, ty]) = svg.css_affine {
             paint.push_transform(Transform::Affine2D(Affine2D {
                 elements: [a, b, c, d, tx * dpi, ty * dpi],
             }));
+        }
+        let (x, y) = if moving || svg.css_affine.is_some() {
             (svg.x, svg.y)
         } else {
             (svg.x.round(), svg.y.round())

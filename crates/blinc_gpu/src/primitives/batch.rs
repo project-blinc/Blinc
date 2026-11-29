@@ -129,6 +129,9 @@ pub struct DynamicImage {
     pub node_slot: Option<u32>,
     /// From which row of its chain the shape clip in `clip_aux` follows the rows.
     pub shape_from: Option<u32>,
+    /// From which row of its chain the rect clip follows the rows, as a clip introduced by a
+    /// moving node does. It stays where it is otherwise.
+    pub clip_from: Option<u32>,
 }
 
 impl PrimitiveBatch {

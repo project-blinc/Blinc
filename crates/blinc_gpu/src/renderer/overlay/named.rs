@@ -78,6 +78,7 @@ impl Sample {
                 node_ordinal: 0,
                 node_slot: None,
                 shape_from: None,
+                clip_from: None,
             }),
         }
     }

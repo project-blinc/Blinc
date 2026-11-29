@@ -22,6 +22,8 @@ mod css_backgrounds;
 mod css_groups;
 #[path = "animation_paths/edge_noise.rs"]
 mod edge_noise;
+#[path = "animation_paths/overlays.rs"]
+mod overlays;
 
 use blinc_animation::AnimatedValue;
 use blinc_core::reactive::signal;

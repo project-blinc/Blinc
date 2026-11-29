@@ -21,6 +21,7 @@ All notable changes to `blinc_gpu` will be documented in this file.
 - Circle shadows scale with the display and with transforms, as the circles that cast them do.
 
 ### Added
+- `DynamicImage::clip_from` names the row from which an ordered image's rect clip follows the rows, and `node_table::place_dynamic_image` moves the clip. Code that builds a `DynamicImage` by hand sets the new field.
 - A node table row can resize the boxes that name it and cut what is under it at an edge, keeping the corners of a clip painted open below where that edge is a rounded one: `NodeRow::with_extent`, and `node_table::cut_at` for the CPU path.
 - `GpuRenderer::render_glass_layers` draws a batch's glass, and the glass nested in it, over what a target holds.
 - A batch inserted at a deferred image brings its glass into the groups the image is in.

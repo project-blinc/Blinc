@@ -107,6 +107,17 @@ pub(super) fn chain_moving(tree: &blinc_layout::RenderTree, node: super::LayoutN
         })
 }
 
+/// Whether a binding of `node` or an ancestor is animating.
+pub(super) fn binding_animating(
+    tree: &blinc_layout::RenderTree,
+    node: super::LayoutNodeId,
+) -> bool {
+    let bindings = tree.motion_bindings_map();
+    std::iter::once(node)
+        .chain(tree.layout_tree.ancestors(node))
+        .any(|n| bindings.get(&n).is_some_and(|b| b.is_any_animating()))
+}
+
 /// Whether an ancestor translates its content directly through rows.
 pub(super) fn under_scroll_row(tree: &blinc_layout::RenderTree, node: super::LayoutNodeId) -> bool {
     tree.layout_tree

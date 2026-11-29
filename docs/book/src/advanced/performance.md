@@ -199,6 +199,12 @@ grid does not grow by a few render passes per card. Cards against the edge of
 the window are in the atlas too, and a grid of equal cards that each fade by a
 motion binding is moved by rows like any other bound node.
 
+The same holds inside an overlay. A dialog, sheet, drawer or toast that enters
+or leaves by its CSS rules is painted once, with its backdrop, and then moved
+and faded, apart from a full frame where one of its animations ends. A popup
+whose rules set a `transform-origin`, such as a cn dropdown menu, popover or
+tooltip, is still painted again on every frame while it animates.
+
 While the only thing moving is a CSS animation of opacity or colour that repeats, an
 indeterminate progress bar or a skeleton, the window draws 30 frames a second, not
 the display's rate, and an idle window with one on screen costs about half what it
@@ -319,7 +325,7 @@ These changes trip the compositor fast path and require a full walker run:
 | Animating `clip-path` inset / circle radius             | Damage-rect path can't patch in place     |
 | Animating `filter: blur(…)` or `backdrop-filter`        | Out of scope for `apply_css_deltas`       |
 | Scrolling a container that is not moved by rows         | Cache invalidated by scroll offset        |
-| Overlay / dialog / sheet open or close                  | Layer composition changes                 |
+| Overlay / dialog / sheet open or close                  | Its content is added or removed, one frame |
 | Stateful flips that change child structure              | Subtree rebuild                           |
 | CSS animation on a subtree with text, SVG or canvas     | Painted every frame instead of baked      |
 

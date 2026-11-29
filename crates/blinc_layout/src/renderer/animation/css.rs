@@ -862,7 +862,6 @@ impl RenderTree {
             || !without_turn.is_composite_promotable()
             || self.motion_promotion.get()
             || blinc_animation::try_get_scheduler().is_none()
-            || self.inside_overlay_root(node)
             || (self.motion_bindings.contains_key(&node) && !self.css_bound.contains_key(&node))
             || self.css_trans_bound.contains(&node)
         {

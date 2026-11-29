@@ -369,6 +369,7 @@ impl RenderContext {
                             (width, height),
                             scale_factor,
                             super::node_rows::ordinal_of(tree, svg.node),
+                            frame_text::binding_animating(tree, svg.node),
                         ),
                     );
                 }

@@ -469,6 +469,7 @@ impl NodeRows {
             for image in &mut batch.dynamic_images {
                 image.node_slot = None;
                 image.shape_from = None;
+                image.clip_from = None;
             }
             for slot in self.slots.iter().filter(|s| s.visual.is_none()) {
                 if let Some(meta) = bindings.get_mut(&slot.node) {
@@ -834,9 +835,21 @@ impl NodeRows {
             let [x, y, w, h] = image.clip_bounds;
             let proxy = GpuPrimitive::rect(image.dest.x(), image.dest.y(), 1.0, 1.0)
                 .with_clip_rect(x, y, w, h);
-            if x > -9999.0 && !matches!(self.clip_from(slot, &proxy), Ok(Follow::Stays)) {
-                return false;
-            }
+            let clip_from = if x > -9999.0 {
+                match self.clip_from(slot, &proxy) {
+                    Ok(Follow::Stays) => None,
+                    // A fade is measured from a screen rect of its own, which would stay.
+                    Ok(Follow::Moves(depth))
+                        if image.clip_aux.get(3).is_none_or(|fade| *fade == [0.0; 4]) =>
+                    {
+                        self.clip_rect_moves(slot, depth);
+                        Some(depth)
+                    }
+                    _ => return false,
+                }
+            } else {
+                None
+            };
             // The shape, when there is one: its info row's type is at its pointer.
             let shape = image
                 .clip_aux
@@ -864,11 +877,12 @@ impl NodeRows {
                 }
                 Some(_) => return false,
             };
-            given.push((index, slot * 2, from));
+            given.push((index, slot * 2, from, clip_from));
         }
-        for (index, row, from) in given {
+        for (index, row, from, clip_from) in given {
             batch.dynamic_images[index].node_slot = Some(row);
             batch.dynamic_images[index].shape_from = from;
+            batch.dynamic_images[index].clip_from = clip_from;
         }
         true
     }
