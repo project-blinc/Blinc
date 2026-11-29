@@ -101,6 +101,19 @@ Reduced motion uses the poster by default. Preview can be paused explicitly.
 Inactive/hidden panels show the poster rather than an animating GIF. Visible grid
 cards autoplay their recordings, with pause and reduced-motion support.
 
+## README banner
+
+`scripts/readme_banner.py` builds `docs/images/blinc-components.gif`, the grid at the top of the
+root README:
+
+```sh
+python3 scripts/readme_banner.py --record
+```
+
+`--record` records every fixture without the pointer into `target/banner-captures`. It also runs
+`capture-banner`, which gives each still fixture a looping entrance. The checked-in previews stay as
+they are. Building the GIF needs `ffmpeg` and `rsvg-convert`.
+
 ## Worker lifecycle
 
 Page entry starts the selected worker in the background. The host transfers a

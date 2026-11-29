@@ -9,7 +9,7 @@
 [![Live Demos](https://img.shields.io/badge/Live_Demos-WebGPU-orange.svg)](https://project-blinc.github.io/Blinc/web/example-gallery.html)
 [![Discord](https://img.shields.io/badge/Discord-Join-5865F2.svg?logo=discord&logoColor=white)](https://discord.gg/WXADUBBgzP)
 
-![Blinc UI](glass_music_player.png)
+![Blinc components, each one playing](https://raw.githubusercontent.com/project-blinc/Blinc/main/docs/images/blinc-components.gif)
 
 **A GPU-accelerated, cross-platform UI framework** for building desktop, mobile, and web applications from a single Rust codebase.
 
