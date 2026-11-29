@@ -232,7 +232,7 @@ pub use web::WebApp;
 mod tests;
 
 pub use app::{BlincApp, BlincConfig};
-pub use context::{DebugMode, RenderContext};
+pub use context::{DebugMode, PaintBlockers, RenderContext};
 pub use error::{BlincError, Result};
 // The measurer moved to blinc_layout so a host driving a LayoutTree
 // without blinc_app can still measure with real fonts. Re-exported

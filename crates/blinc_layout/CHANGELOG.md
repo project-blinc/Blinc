@@ -11,6 +11,7 @@ All notable changes to `blinc_layout` will be documented in this file.
 - A CSS keyframe animation inside an overlay is carried by a motion binding, as one in the page is, so that rows can move it. So is one that moves an element with a `transform-origin`: the binding scales and turns about that point.
 
 ### Added
+- `OverlayStack::needs_walk` and `ToastTray::needs_walk` say whether an entry the motion FSM animates needs a full paint, and `RenderTree::css_bindings_need_paint` whether a CSS binding has begun or turned since the last full paint.
 - `RenderTree::binding_pivot` gives the point a node's motion binding scales and turns it about, for a painter that places content of its own.
 - `RenderTree::backdrop_placeholder_images` lists the images with a glass or blur placeholder, and `set_pending_backdrop_images` says which have not loaded. The next paint groups those as it groups glass elements.
 - Code editors take `.read_only(true)`, `.tab_size(n)` and `.placeholder(text)`, and can be driven from outside: `set_code_value`, `refresh_code_editor`, `focus_code_editor`, `replace_code_match`, `replace_all_code_matches`, `CodeEditorData::set_value` and `find_open`, which marks the search matches while a find bar of your own is open and keeps Esc from taking the focus off the editor. `CodeEditorData::take_search_seed` gives such a bar the selection to search for, and `focus_code_editor_deferred` hands the editor the focus once the event being handled is over.

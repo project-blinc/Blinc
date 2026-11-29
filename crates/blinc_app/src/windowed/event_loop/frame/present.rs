@@ -195,79 +195,14 @@ pub(super) fn render_and_schedule(
         // Property writes are classified when drained. Rows carry eligible scroll and
         // transform changes; structural, layout and unsupported animation work repaints.
         let css_blocks_fast = css_active && !css_only_composite_promotable;
-        // Visual / FLIP / layout animations resize / reposition
-        // bounds each frame — the cached primitive batch
-        // can't reflect the new clip rect, so we must
-        // take the walker route while any of them are
-        // mid-flight. Pre-fix, the tree-view expand
-        // animation froze at whatever partial state the
-        // first slow-path frame painted into the cache;
-        // subsequent fast-path frames just blitted that
-        // stale partial state until an input event
-        // invalidated the cache. Same posture as
-        // `scroll_animating` above.
-        let bounds_anim_active = ws.render_tree.as_ref().is_some_and(|t| {
-            t.has_visual_animations_off_rows()
-                || t.has_active_layout_animations()
-                || t.has_flip_animations_off_rows()
-        });
-        // Block the fast path while an overlay /
-        // toast is structurally changing or animating.
-        //
-        //  - `is_dirty()`: a new entry was just pushed
-        //    (or the layer was rebuilt). The cached
-        //    bg-batch from the previous frame doesn't
-        //    include the new layer content yet, so we
-        //    need a full slow-walker pass to repopulate
-        //    the static cache.
-        //  - `has_animating_overlays()` / `has_animating()`:
-        //    motion springs are still ticking. Animation
-        //    state is per-frame; the cached batch would
-        //    freeze at the moment the spring last
-        //    crossed a frame boundary, so we walk every
-        //    frame to re-emit primitives at the current
-        //    spring state.
-        //
-        // Settled, idle overlays do NOT block fast
-        // path. Pre-fix this branch also OR-d
-        // `has_visible_overlays()` / `!t.is_empty()`,
-        // which forced slow walker every frame for the
-        // entire duration any overlay was open. Combined
-        // with the cursor-blink continuous_redraw an
-        // auto-focused input emits, that's a slow-walker
-        // pass per vsync from the moment a popover with
-        // an input appears until it closes — visible as
-        // "canvas re-paints in a rapid zoom-flicker" on
-        // a canvas-backed host (node_editor_demo) because
-        // each pass re-bakes the static cache and re-
-        // collects the canvas overlay back-to-back.
-        // `is_dirty()` + `has_animating_overlays()` cover
-        // the real correctness needs (cache-stale-after-
-        // push, motion-needs-re-emit); the visible-only
-        // case is now allowed to fast-path.
-        let new_overlay_active = {
-            use blinc_layout::overlay_state::{overlay_stack, toast_tray};
-            let s = overlay_stack()
-                .lock()
-                .map(|s| s.is_dirty() || s.has_animating_overlays())
-                .unwrap_or(false);
-            let t = toast_tray()
-                .lock()
-                .map(|t| t.is_dirty() || t.has_animating())
-                .unwrap_or(false);
-            s || t
-        };
-        // A scroll container the rows move needs no paint as it scrolls; any other does, while it
-        // glides or bounces and when its offset has changed since it was painted.
-        let scroll_blocks_fast = ws.render_tree.as_ref().map_or(scroll_animating, |t| {
-            t.scroll_paint_stale() || (scroll_animating && t.scroll_off_rows_animating())
-        });
+        // What animates, by the gate headless sessions share: a visual, layout or FLIP
+        // animation off the rows changes bounds the cached batch cannot show, and an overlay or
+        // toast that is new, or moved by the motion FSM, is not in it. One that is settled, or that
+        // CSS enters and leaves, does not hold the frame to the walker.
+        let blockers = crate::PaintBlockers::of(tree, css_blocks_fast, scroll_animating);
         let try_fast_paint = !did_rebuild
             && !ws.needs_relayout
-            && !css_blocks_fast
-            && !scroll_blocks_fast
-            && !bounds_anim_active
-            && !new_overlay_active
+            && !blockers.any()
             && ws.last_paint_time_ms != 0
             && blinc_app.has_render_cache();
         crate::motion_trace::note("fast", try_fast_paint);
@@ -280,12 +215,11 @@ pub(super) fn render_and_schedule(
                 serde_json::json!({
                     "did_rebuild": did_rebuild,
                     "needs_relayout": ws.needs_relayout,
-                    "css_blocks_fast": css_blocks_fast,
-                    "scroll_stale": ws.render_tree.as_ref().is_some_and(|t| t.scroll_paint_stale()),
-                    "scroll_gliding": scroll_animating
-                        && ws.render_tree.as_ref().is_some_and(|t| t.scroll_off_rows_animating()),
-                    "bounds_anim": bounds_anim_active,
-                    "overlay": new_overlay_active,
+                    "css_blocks_fast": blockers.css,
+                    "scroll_stale": tree.scroll_paint_stale(),
+                    "scroll_gliding": scroll_animating && tree.scroll_off_rows_animating(),
+                    "bounds_anim": blockers.bounds,
+                    "overlay": blockers.overlays,
                     "first_paint": ws.last_paint_time_ms == 0,
                     "no_cache": !blinc_app.has_render_cache(),
                 }),

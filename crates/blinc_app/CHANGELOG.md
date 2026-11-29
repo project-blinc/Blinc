@@ -6,6 +6,8 @@ All notable changes to `blinc_app` will be documented in this file.
 
 - A pressed button, or any element whose CSS transition moves it and changes its solid background together, now moves what it painted and writes the new fill into it, instead of repainting the window on each frame. A CSS transition of `transform` also no longer repaints the window on every frame.
 
+- In a window, a toast and a dialog, sheet or drawer closing by its CSS rules no longer repaint the whole window on each frame. The window and headless sessions share one rule for when a frame may reuse its paint, `PaintBlockers`.
+
 - A cn dialog, sheet, drawer, toast, popover, tooltip, hover card or context menu that opens or closes now moves what it painted instead of repainting the whole window on each frame of its animation. Text stays sharp and in place as a popup scales.
 
 - An SVG icon in content that is animating is placed between pixels, as the text beside it is, instead of stepping a pixel at a time. At rest it is on whole pixels as before.

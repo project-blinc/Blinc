@@ -805,6 +805,22 @@ impl OverlayStack {
         })
     }
 
+    /// Whether an entry the motion FSM animates, not CSS, is under way, which only a full walk
+    /// draws. A CSS-run entry is drawn as any CSS animation is.
+    pub fn needs_walk(&self) -> bool {
+        // The time window covers the FSM's poll race, so it counts only for entries it runs.
+        let window = self.current_time_ms < self.redraw_until_ms.load(Ordering::Acquire);
+        let state = BlincContextState::try_get();
+        self.entries
+            .iter()
+            .filter(|e| e.css_motion.is_none())
+            .any(|e| {
+                (window && (e.motion_enter.is_some() || e.motion_exit.is_some()))
+                    || state
+                        .is_some_and(|ctx| ctx.query_motion(&e.motion_stable_key()).is_animating())
+            })
+    }
+
     pub fn has_visible_overlays(&self) -> bool {
         !self.entries.is_empty()
     }

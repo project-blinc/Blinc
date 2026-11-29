@@ -301,6 +301,22 @@ impl ToastTray {
         })
     }
 
+    /// Whether a toast the motion FSM animates, not CSS, is under way, which only a full walk
+    /// draws. A CSS-run toast is drawn as any CSS animation is.
+    pub fn needs_walk(&self) -> bool {
+        // The time window covers the FSM's poll race, so it counts only for toasts it runs.
+        let window = self.current_time_ms < self.redraw_until_ms.load(Ordering::Acquire);
+        let state = BlincContextState::try_get();
+        self.toasts
+            .iter()
+            .filter(|e| e.css_motion.is_none())
+            .any(|e| {
+                window
+                    || state
+                        .is_some_and(|ctx| ctx.query_motion(&e.motion_stable_key()).is_animating())
+            })
+    }
+
     // ----- Render -----
 
     /// Build the toast layer. Each toast is wrapped in

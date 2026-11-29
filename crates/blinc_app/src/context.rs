@@ -48,8 +48,10 @@ mod mesh_rendering;
 mod node_rows;
 mod overlay_frame;
 mod overlay_rendering;
+mod paint_reuse;
 mod svg_rendering;
 mod tree_rendering;
+pub use paint_reuse::PaintBlockers;
 
 use mesh_rendering::{dispatch_pending_gpu_passes, dispatch_pending_meshes};
 use tree_rendering::{generate_text_decoration_primitives_by_layer, to_gpu_generic_font};

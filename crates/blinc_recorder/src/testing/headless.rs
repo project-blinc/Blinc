@@ -33,7 +33,7 @@ use blinc_layout::{ElementBuilder, UpdateResult};
 use blinc_theme::{ColorScheme, ColorToken, ThemeBundle, ThemeState};
 
 use blinc_app::windowed::WindowedContext;
-use blinc_app::{BlincApp, Result};
+use blinc_app::{BlincApp, PaintBlockers, Result};
 
 use super::framebuffer::CapturedFrame;
 use super::golden::Golden;
@@ -167,6 +167,9 @@ pub struct Headless {
     hover_stamp: Option<(u64, u64)>,
     /// The layout epoch of the last paint.
     painted_epoch: Option<u64>,
+    /// Whether a CSS animation since the last paint asked for a full one, as the window reads it:
+    /// after a frame's animations tick and before their values are applied.
+    css_needs_paint: bool,
 }
 
 /// Sets the process-wide context state for the first session; a later session leaves it. Sessions
@@ -313,6 +316,7 @@ impl Headless {
             state_fingerprint: None,
             hover_stamp: None,
             painted_epoch: None,
+            css_needs_paint: false,
         })
     }
 
@@ -460,6 +464,7 @@ impl Headless {
             let (animations, transitions) = store.lock().unwrap().tick(dt);
             let flip = tree.tick_flip_animations(dt);
             animation_active = animations || transitions || flip || tree.css_has_active();
+            self.css_needs_paint |= animation_active && tree.animation_needs_full_paint();
         }
         self.render_state.sync_shared_motion_states();
         let _ = ThemeState::get().tick();
@@ -1237,13 +1242,17 @@ impl Headless {
         self.render(try_fast_paint)
     }
 
-    /// Paint the frame, in full when a window would: a scroll container's paint went stale, or
-    /// the layout was run since the last paint.
+    /// Paint the frame, in full when a window would: what animates holds it to the walker (see
+    /// [`PaintBlockers`]), or the layout was run since the last paint.
     fn render(&mut self, try_fast_paint: bool) -> Result<()> {
         let tree = self.tree.as_ref().expect("nothing is mounted");
         let epoch = tree.layout_tree.epoch();
-        let try_fast_paint =
-            try_fast_paint && !tree.scroll_paint_stale() && self.painted_epoch == Some(epoch);
+        let blockers = PaintBlockers::of(
+            tree,
+            std::mem::take(&mut self.css_needs_paint),
+            self.scroll_physics && tree.has_animating_scroll_physics(),
+        );
+        let try_fast_paint = try_fast_paint && !blockers.any() && self.painted_epoch == Some(epoch);
         self.app.render_tree_with_motion_opt(
             tree,
             &self.render_state,

@@ -1313,16 +1313,17 @@ pub extern "C" fn blinc_build_frame(ctx: *mut IOSRenderContext) {
             crate::mobile_paint::request_full_paint();
         }
 
-        // An overlay or toast that is new or moving is not in the cached layer.
+        // An overlay or toast that is new, or that the motion FSM moves, is not in the cached
+        // layer.
         {
             use blinc_layout::overlay_state::{overlay_stack, toast_tray};
             let overlays = overlay_stack()
                 .lock()
-                .map(|s| s.is_dirty() || s.has_animating_overlays())
+                .map(|s| s.is_dirty() || s.needs_walk())
                 .unwrap_or(true);
             let toasts = toast_tray()
                 .lock()
-                .map(|t| t.is_dirty() || t.has_animating())
+                .map(|t| t.is_dirty() || t.needs_walk())
                 .unwrap_or(true);
             if overlays || toasts {
                 crate::mobile_paint::request_full_paint();
