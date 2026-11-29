@@ -206,6 +206,7 @@ pub mod dnd;
     all(feature = "android", target_os = "android"),
     all(feature = "ios", target_os = "ios"),
 ))]
+#[cfg_attr(test, allow(dead_code))]
 mod mobile_accessibility;
 
 #[cfg(all(feature = "android", target_os = "android"))]

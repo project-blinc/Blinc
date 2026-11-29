@@ -108,9 +108,9 @@ impl AccessibilityActions {
         self.contains(match action {
             AccessibilityAction::Activate => Self::ACTIVATE,
             AccessibilityAction::Focus => Self::FOCUS,
-            AccessibilityAction::SetValue(_) | AccessibilityAction::ReplaceText { .. } => {
-                Self::SET_VALUE
-            }
+            AccessibilityAction::SetValue(_)
+            | AccessibilityAction::ReplaceText { .. }
+            | AccessibilityAction::SetSelection { .. } => Self::SET_VALUE,
             AccessibilityAction::Increment => Self::INCREMENT,
             AccessibilityAction::Decrement => Self::DECREMENT,
         })
@@ -195,6 +195,11 @@ pub enum AccessibilityAction {
         start: usize,
         end: usize,
         text: String,
+    },
+    /// Move the caret, or select a range, in UTF-16 code units of the exposed value.
+    SetSelection {
+        start: usize,
+        end: usize,
     },
     Increment,
     Decrement,

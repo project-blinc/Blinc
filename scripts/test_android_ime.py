@@ -102,6 +102,8 @@ include(":app")
     tests.mkdir(parents=True, exist_ok=True)
     if native:
         shutil.copyfile(SOURCE / "NativeImeTests.kt", tests / "NativeImeTests.kt")
+        shutil.copyfile(ROOT / "mobile/tests/accessibility/android/NativeAccessibilityTests.kt",
+                        tests / "NativeAccessibilityTests.kt")
         host = ROOT / "mobile/example/platforms/android/app/src/main/kotlin/com/blinc"
         shutil.copyfile(host / "MainActivity.kt", kotlin / "MainActivity.kt")
         shutil.copyfile(SOURCE / "ImeTestService.kt", kotlin / "ImeTestService.kt")
@@ -231,7 +233,7 @@ def main():
             result = run("input-connection-tests", [adb, "-s", serial, "shell", "am", "instrument", "-w",
                 package + ".test/android.test.InstrumentationTestRunner"])
             run("device-log", [adb, "-s", serial, "logcat", "-d", "-v", "threadtime"])
-            expected = "OK (1 test)" if args.native else "OK (3 tests)"
+            expected = "OK (2 tests)" if args.native else "OK (3 tests)"
             if expected not in result or "FAILURES" in result:
                 raise RuntimeError(f"Input connection tests failed; see {OUT / 'input-connection-tests.log'}")
             if args.native:
