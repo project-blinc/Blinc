@@ -1,7 +1,7 @@
 //! A button whose `disabled` follows a signal looks, in each state, exactly as
 //! one built with that value would, and gets there without a rebuild.
 
-mod common;
+use crate::common;
 
 use blinc_cn::ButtonVariant;
 use blinc_layout::css_parser::{Stylesheet, set_active_stylesheet};

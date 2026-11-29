@@ -1,7 +1,7 @@
 //! What a button looks like in each state, recorded as text. See `common`
 //! for the walk; the record is `button_states.golden`.
 
-mod common;
+use crate::common;
 
 use blinc_cn::{ButtonSize, ButtonVariant};
 use blinc_layout::css_parser::{Stylesheet, set_active_stylesheet};

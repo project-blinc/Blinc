@@ -2,7 +2,7 @@
 //! marks that trigger active, and hovering a link brightens it, all in place.
 //! Its labels stay on one line.
 
-mod common;
+use crate::common;
 
 use blinc_core::Color;
 use blinc_layout::LayoutNodeId;

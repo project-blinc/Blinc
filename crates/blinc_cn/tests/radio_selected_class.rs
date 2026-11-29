@@ -2,7 +2,7 @@
 //! place: they move from the option that loses it to the one that gains it,
 //! and no subtree is rebuilt.
 
-mod common;
+use crate::common;
 
 use blinc_layout::LayoutNodeId;
 use blinc_layout::css_parser::Stylesheet;

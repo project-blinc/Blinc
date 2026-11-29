@@ -67,6 +67,7 @@ struct Font {
     weight: Option<crate::div::FontWeight>,
     italic: Option<bool>,
     letter_spacing: Option<f32>,
+    word_spacing: Option<f32>,
     family: Option<crate::div::FontFamily>,
 }
 
@@ -121,6 +122,7 @@ impl Structural for RenderNode {
                 weight: p.font_weight,
                 italic: p.font_style.map(|s| s.is_italic()),
                 letter_spacing: p.letter_spacing,
+                word_spacing: p.word_spacing,
                 family: p.font_family.clone(),
             },
         }

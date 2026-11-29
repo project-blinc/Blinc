@@ -1,7 +1,7 @@
 //! A tooltip fades in over the theme's fast duration, growing out of the edge
 //! that faces its trigger, and its text fades and scales with it.
 
-mod common;
+use crate::common;
 
 use blinc_cn::TooltipSide;
 use blinc_layout::LayoutNodeId;

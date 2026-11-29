@@ -2,7 +2,7 @@
 //! while it is a placeholder or the select is disabled, and following a bound
 //! `disabled` in place.
 
-mod common;
+use crate::common;
 
 use blinc_core::reactive::{Signal, signal};
 use blinc_layout::LayoutNodeId;

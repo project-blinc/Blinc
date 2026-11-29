@@ -40,8 +40,9 @@ pub struct Card {
 impl Card {
     /// Create a new empty card
     pub fn new() -> Self {
-        // All visual props from CSS: .cn-card { background, border, border-radius, padding, gap }
-        let inner = div().class("cn-card").shadow_sm().flex_col().items_start();
+        // All visual props from CSS: .cn-card { background, border, border-radius, padding, gap,
+        // box-shadow }
+        let inner = div().class("cn-card").flex_col().items_start();
 
         Self { inner }
     }
@@ -247,6 +248,18 @@ impl CardHeader {
         );
         self
     }
+
+    /// Add a CSS class for selector matching
+    pub fn class(mut self, name: impl AsRef<str>) -> Self {
+        self.inner = self.inner.class(name);
+        self
+    }
+
+    /// Set the element ID for CSS selector matching
+    pub fn id(mut self, id: &str) -> Self {
+        self.inner = self.inner.id(id);
+        self
+    }
 }
 
 impl Default for CardHeader {
@@ -329,6 +342,18 @@ impl CardContent {
     /// Add a child element
     pub fn child(mut self, content: impl ElementBuilder + 'static) -> Self {
         self.inner = self.inner.child(content);
+        self
+    }
+
+    /// Add a CSS class for selector matching
+    pub fn class(mut self, name: impl AsRef<str>) -> Self {
+        self.inner = self.inner.class(name);
+        self
+    }
+
+    /// Set the element ID for CSS selector matching
+    pub fn id(mut self, id: &str) -> Self {
+        self.inner = self.inner.id(id);
         self
     }
 }
@@ -415,6 +440,18 @@ impl CardFooter {
     /// Add a child element
     pub fn child(mut self, content: impl ElementBuilder + 'static) -> Self {
         self.inner = self.inner.child(content);
+        self
+    }
+
+    /// Add a CSS class for selector matching
+    pub fn class(mut self, name: impl AsRef<str>) -> Self {
+        self.inner = self.inner.class(name);
+        self
+    }
+
+    /// Set the element ID for CSS selector matching
+    pub fn id(mut self, id: &str) -> Self {
+        self.inner = self.inner.id(id);
         self
     }
 }

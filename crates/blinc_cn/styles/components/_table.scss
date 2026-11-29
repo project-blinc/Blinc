@@ -1,0 +1,47 @@
+@use "blinc/mixins" as *;
+
+/* ============================================================================
+   Table (shadcn `<Table>` family)
+   ============================================================================ */
+
+/* The table's text is the theme's, which every cell inherits; header and
+   caption text is muted, header and footer sit on the overlay surface. */
+.cn-table {
+    color: var(--text-primary);
+    border: 1px solid var(--cn-table-border, var(--border));
+    border-radius: var(--cn-table-radius, var(--radius-md));
+    font-size: var(--text-sm);
+}
+.cn-table-header { background: var(--surface-overlay); }
+.cn-table-footer {
+    font-weight: 500;
+    background: var(--surface-overlay);
+    border-top: 1px solid var(--cn-table-border, var(--border));
+}
+
+/* Rows are separated by a border; the body's last row has none, so the
+   closing edge sits flush with the outer radius. */
+.cn-table-row {
+    border-bottom: 1px solid var(--cn-table-border, var(--border));
+    @include transition(background);
+}
+.cn-table-body .cn-table-row:last-child {
+    border-bottom: none;
+}
+.cn-table-body > .cn-table-row:hover {
+    background: var(--cn-table-row-hover, tint(4%));
+}
+.cn-table-row[data-state="selected"],
+.cn-table-row[data-state="selected"]:hover {
+    background: var(--cn-table-row-selected, var(--selection)) !important;
+}
+
+.cn-table-head {
+    color: var(--text-secondary);
+    font-weight: 500;
+    font-size: var(--text-sm);
+}
+.cn-table-caption {
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+}

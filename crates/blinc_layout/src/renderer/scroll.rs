@@ -67,7 +67,7 @@ impl RenderTree {
                 p.viewport_width = viewport_width;
                 p.viewport_height = viewport_height;
                 p.content_width = content_width;
-                p.content_height = content_height;
+                p.content_height = p.fitted_height(content_height, viewport_height);
             }
         }
     }
@@ -129,14 +129,26 @@ impl RenderTree {
             any_modified = true;
 
             match pending_scroll {
-                PendingScroll::ToOffset { x, y, smooth: _ } => {
-                    // For now, instant scroll (smooth animation TBD)
-                    physics.cancel_active_animation();
-                    physics.offset_x = -x;
-                    physics.offset_y = -y;
+                PendingScroll::ToOffset { x, y, smooth } => {
+                    if smooth {
+                        physics.scroll_to_animated(-x, -y);
+                    } else {
+                        physics.cancel_active_animation();
+                        physics.offset_x = -x;
+                        physics.offset_y = -y;
+                    }
                 }
-                PendingScroll::ByAmount { dx, dy, smooth: _ } => {
-                    physics.apply_scroll_delta(dx, dy);
+                PendingScroll::ByAmount { dx, dy, smooth } => {
+                    if smooth {
+                        // Springs to the offset the step reaches, held inside the content.
+                        let x = (physics.offset_x + dx)
+                            .clamp(physics.max_offset_x(), physics.min_offset_x());
+                        let y = (physics.offset_y + dy)
+                            .clamp(physics.max_offset_y(), physics.min_offset_y());
+                        physics.scroll_to_animated(x, y);
+                    } else {
+                        physics.apply_scroll_delta(dx, dy);
+                    }
                 }
                 PendingScroll::ToTop { smooth: _ } => {
                     physics.offset_y = 0.0;
@@ -279,8 +291,11 @@ impl RenderTree {
         // windowed.rs, which starved normal scroll containers too.
         let text_input_focused = crate::widgets::text_input::has_focused_text_input();
 
-        // A gesture that a handler took stays with it.
-        let latched = self.latched_scroll_target();
+        // A gesture that a handler took stays with it, and its momentum with the container that
+        // took its last scroll.
+        let latched = self
+            .latched_scroll_target()
+            .or_else(|| self.momentum_scroll_target());
         let mut target: Option<LayoutNodeId> = latched;
         let unlatched: &[LayoutNodeId] = if latched.is_some() { &[] } else { &chain };
         for &node_id in unlatched {
@@ -317,6 +332,7 @@ impl RenderTree {
             return (delta_x, delta_y);
         };
         self.latch_scroll_target(node_id);
+        self.note_scroll_target(node_id);
 
         let has_scroll_physics = self.get_scroll_direction(node_id).is_some();
         let direction = self
@@ -412,8 +428,11 @@ impl RenderTree {
         // Mirror its focus rule too — while a text input is focused,
         // route only to physics containers, not bare SCROLL handlers.
         let text_input_focused = crate::widgets::text_input::has_focused_text_input();
-        // A gesture that a handler took stays with it.
-        let latched = self.latched_scroll_target();
+        // A gesture that a handler took stays with it, and its momentum with the container that
+        // took its last scroll.
+        let latched = self
+            .latched_scroll_target()
+            .or_else(|| self.momentum_scroll_target());
         let mut target: Option<LayoutNodeId> = latched;
         let unlatched: &[LayoutNodeId] = if latched.is_some() { &[] } else { &chain };
         for &node_id in unlatched {
@@ -450,6 +469,7 @@ impl RenderTree {
             return (delta_x, delta_y);
         };
         self.latch_scroll_target(node_id);
+        self.note_scroll_target(node_id);
 
         let has_scroll_physics = self.get_scroll_direction(node_id).is_some();
         let direction = self

@@ -28,6 +28,11 @@
 //! upload made every frame (the text of a scrolled page) allocates nothing either. The
 //! belt keeps every chunk it makes, so a write beyond [`LARGEST_WRITE`] goes through
 //! `Queue::write_buffer` instead, whose staging is freed after use.
+//!
+//! How many chunks a belt makes depends on how many submits are in flight at once, which a
+//! burst (a long scroll, a first paint) raises and the frames after it do not. A new belt
+//! takes its place every [`BELT_FRAMES`] frames, and when the renderer frees its idle
+//! memory, so what a burst made is freed.
 
 use std::num::NonZeroU64;
 use std::sync::Mutex;
@@ -40,6 +45,8 @@ const CHUNK_BYTES: u64 = 1024 * 1024;
 const LARGEST_WRITE: u64 = 8 * 1024 * 1024;
 /// The largest write remembered to skip a repeat of it.
 const REMEMBERED_BYTES: usize = 4096;
+/// Frames a belt serves before another takes its place.
+const BELT_FRAMES: u32 = 600;
 
 pub(crate) struct Uploads {
     state: Mutex<State>,
@@ -73,6 +80,8 @@ impl std::ops::DerefMut for Lent {
 
 struct State {
     belt: StagingBelt,
+    /// Frames ended since the belt was made.
+    belt_frames: u32,
     /// Copies recorded since the last submit and, while batching, the frame's passes.
     pending: Option<wgpu::CommandEncoder>,
     /// Whether `pending` is lent to a pass.
@@ -93,6 +102,7 @@ impl Uploads {
         Self {
             state: Mutex::new(State {
                 belt: StagingBelt::new(CHUNK_BYTES),
+                belt_frames: 0,
                 pending: None,
                 lent: false,
                 late: None,
@@ -281,6 +291,25 @@ impl Uploads {
         state
             .last
             .retain(|_, (_, _, written)| std::mem::take(written));
+        state.belt_frames += 1;
+        if state.belt_frames >= BELT_FRAMES {
+            Self::replace_belt(&mut state);
+        }
+    }
+
+    /// Lets go of the belt's chunks. The writes that follow make what they need.
+    pub(crate) fn release(&self, queue: &wgpu::Queue) {
+        self.flush(queue);
+        Self::replace_belt(&mut self.lock());
+    }
+
+    /// Only between submissions: a chunk with copies still to be submitted stays with the
+    /// belt that finishes it. A chunk the GPU still reads is freed when it comes back.
+    fn replace_belt(state: &mut State) {
+        if !state.lent && state.pending.is_none() && state.late.is_none() {
+            state.belt = StagingBelt::new(CHUNK_BYTES);
+            state.belt_frames = 0;
+        }
     }
 
     fn submit_queued(state: &mut State, queue: &wgpu::Queue) {
@@ -290,5 +319,65 @@ impl Uploads {
         state.belt.finish();
         queue.submit(state.queued.drain(..));
         state.belt.recall();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn device() -> Option<(wgpu::Device, wgpu::Queue)> {
+        let instance = wgpu::Instance::default();
+        let adapter = pollster::block_on(instance.request_adapter(&Default::default())).ok()?;
+        pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).ok()
+    }
+
+    fn read(device: &wgpu::Device, queue: &wgpu::Queue, from: &wgpu::Buffer) -> Vec<u8> {
+        let copy = device.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size: from.size(),
+            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let mut encoder = device.create_command_encoder(&Default::default());
+        encoder.copy_buffer_to_buffer(from, 0, &copy, 0, from.size());
+        queue.submit([encoder.finish()]);
+        copy.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+        device.poll(wgpu::PollType::Wait).expect("the copy");
+        copy.slice(..).get_mapped_range().to_vec()
+    }
+
+    #[test]
+    fn writes_land_after_the_belt_is_replaced() {
+        let Some((device, queue)) = device() else {
+            eprintln!("no GPU adapter; skipping");
+            return;
+        };
+        let uploads = Uploads::new();
+        let target = device.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size: 64,
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC,
+            mapped_at_creation: false,
+        });
+        let mut frame = |value: u8| {
+            uploads.begin_frame();
+            uploads.write(&device, &queue, &target, 0, &[value; 64]);
+            uploads.end_frame(&queue);
+        };
+        // Past two replacements by age.
+        for n in 0..=2 * BELT_FRAMES {
+            frame((n % 251) as u8);
+        }
+        assert_eq!(uploads.lock().belt_frames, 1);
+        assert_eq!(read(&device, &queue, &target), [(1200 % 251) as u8; 64]);
+        // And after a release, with a write still waiting for its submit.
+        uploads.write(&device, &queue, &target, 0, &[7; 64]);
+        uploads.release(&queue);
+        assert_eq!(uploads.lock().belt_frames, 0);
+        assert_eq!(read(&device, &queue, &target), [7; 64]);
+        uploads.write(&device, &queue, &target, 0, &[9; 64]);
+        uploads.flush(&queue);
+        assert_eq!(read(&device, &queue, &target), [9; 64]);
     }
 }

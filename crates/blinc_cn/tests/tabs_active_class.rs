@@ -1,7 +1,7 @@
 //! The stylesheet's `.cn-tabs-trigger--active` rules move with the selected
 //! tab in place: nothing is rebuilt when the selection changes.
 
-mod common;
+use crate::common;
 
 use blinc_layout::LayoutNodeId;
 use blinc_layout::css_parser::Stylesheet;

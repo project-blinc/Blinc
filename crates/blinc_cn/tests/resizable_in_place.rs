@@ -2,7 +2,7 @@
 //! subtree is rebuilt, the panel's size follows the pointer within its
 //! bounds, and the handle shows the primary colour only while dragged.
 
-mod common;
+use crate::common;
 
 use blinc_cn::{ResizeDirection, resizable_group, resizable_panel};
 use blinc_layout::LayoutNodeId;

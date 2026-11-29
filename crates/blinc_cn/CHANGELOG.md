@@ -4,6 +4,22 @@ All notable changes to `blinc_cn` will be documented in this file.
 
 ## [Unreleased]
 
+- `cn::code_editor` is the layout code editor with a find and replace bar that floats over it, built from cn inputs, toggles and buttons: Cmd or Ctrl+F to find, Cmd+Option+F or Ctrl+H to replace, match case, whole word and regular expression, a match count, and replace one or all. Its classes are `.cn-code-editor` and `.cn-code-editor-find*`. The editor follows the theme and has the theme's border. While the bar is open, the first line starts below it, and the cursor and the current match stay clear of it.
+- The default stylesheet is written in SCSS, one partial for each component under `styles/components/`, and is compiled by `build.rs` with the new `blinc_sass` crate. `CN_STYLES` is the same constant with the same rules in the same order; the cn styles use the shared `transition`, `focus-ring`, `tint` and `blend` mixins for what repeated, and the time, colour and date pickers have a partial of their own. The only difference in the compiled text is that an attribute selector loses its quotes where the value is a plain word (`[data-state=on]`).
+- The rich text editor is a cn component, `blinc_cn::components::rich_text_editor`, moved from `blinc_layout` with its tests. Its CSS rules are part of `CN_STYLES`, and its classes carry the cn prefix: `.cn-rich-text-editor` for the editor, `.cn-rich-text-editor-document` for its text, and `.cn-rich-text-editor-*` for the rest, in place of `.blinc-rich-text-*` and `.blinc-rte-*`. The caret colour variable is `--cn-rich-text-editor-caret`.
+
+- The rich text editor's toolbar is built from cn components: a cn select for the block's kind, icon buttons with tooltips, the cn colour picker, and a link button that opens a popover with Text and Link fields. `RichTextTheme::toolbar` takes a `ToolbarPlacement`: `Floating`, the default, shows it over the selection once the press that made it is released, as a notch pointing at the selection that fades in, with a close button; `Fixed` shows it above the text; in an editor narrower than its controls, either toolbar's other controls scroll, easing, between two buttons beside the select, and fade at an edge with more beyond it; `Hidden` shows none. `PickerState` is removed.
+- The rich text editor's floating toolbar is styled by `.cn-rich-text-editor-floating-toolbar` in `CN_STYLES`, as the fixed one is by `.cn-rich-text-editor-fixed-toolbar`, and its corners follow `--radius-lg`.
+- A rich text quote is a flag on a paragraph or a heading, `Block::quote`, so a block can be a heading and a quote at once; `BlockKind::Quote` is removed. The toolbar has a quote button that shows pressed on a quote and toggles it, and `block_ops::toggle_quote` does the same on a document.
+- Rich text tables: `BlockKind::Table`, with a toolbar grid to insert one, a menu for its rows and columns, column alignment, Tab and arrow keys between cells, GFM tables in Markdown, and the `rich_text_editor::table` module. `RichTextData::line_at` replaces `line_at_y`.
+- Rich text checklists: `BlockKind::TaskItem`, with a cn checkbox that ticks in place, Cmd or Ctrl+Enter, and `- [ ]` in Markdown. The toolbar has a list menu. Enter on an empty list item and Backspace at an item's start step out one level.
+- `DropdownMenuBuilder::icon` shows an icon on the trigger in place of its label.
+- Rich text blocks have an alignment, `Block::align`, with toolbar buttons, Cmd or Ctrl+Shift+L, E, R and J, and `block_ops::set_block_align`.
+- `cn::button` components take attributes, `Button::attr`, such as an `aria-label` for an icon-only button. The rich text toolbar's buttons have one.
+- `RichDocument::to_markdown` writes a document as Markdown that `from_markdown` reads back as it was. `from_markdown` reads `<u>`, `<ins>`, `<b>`, `<strong>`, `<i>`, `<em>`, `<s>`, `<del>`, `<code>`, `<br>` and a `<span>`'s hex colour.
+- `RichTextStateExt::on_change` calls back with the document after an edit made in the rich text editor changes it, and not for cursor moves, selection or focus.
+- The rich text editor wraps its text to the width it is laid out at, so it follows its parent; the width given to `rich_text_editor` is used until the first layout. `RichTextTheme::padding` sets the space around the text, and the fixed toolbar spans the full width.
+
 - Dialog, alert-dialog, popover, tooltip and toast builders register their own accessibility descriptions. Dialog names follow their titles. Toasts expose polite status updates or assertive error alerts, and their dismiss control accepts assistive actions.
 
 - Dialog builders accept `.initial_focus(id)` to choose the starting control. Unavailable targets use the marked control or the normal fallback.
@@ -12,6 +28,7 @@ All notable changes to `blinc_cn` will be documented in this file.
 - A collapsible, `collapsible_section`, accordion section and tree group builds its content the first time it opens, and keeps it: closing folds it without tearing it down. A section never opened builds nothing. `collapsible_section` takes its content as `Fn` rather than `FnOnce`.
 
 ### Added
+- The aspect ratio, breadcrumb, chart, code editor, collapsible, combobox, icon, input, OTP input, kbd, label, number input, gauge, progress, scroll area, select, slider, textarea and toggle group builders take `.class()` and `.id()`, as do the card header, content and footer, table rows, collapsible triggers, alert dialogs, sheets, toasts and submenus. A resizable panel takes `.class()`.
 - `Card::max_w` sets the largest width a card may take, so `.w_full().max_w(350.0)` is 350 px wide where there is room and narrower where there is not.
 - `TabsBuilder::closable` gives each trigger a close button, shown on the active trigger and while another is hovered, that reports the tab without selecting it.
 - `SidebarBuilder::toggle_item` adds an item that is active while a bool, signal or computed holds, for an item that opens a panel rather than navigating; pressing it leaves the selection alone.
@@ -20,11 +37,26 @@ All notable changes to `blinc_cn` will be documented in this file.
 - `ResizablePanelBuilder::visible` shows and hides a panel from a bool, signal or computed, in place: the panel and its handle leave layout and the flexible panels take the space, and the panel returns at its size.
 - `ResizablePanelBuilder::collapsed` folds a fixed panel to a given size, below its minimum and without its handle, in place, and reopens it at the size it had.
 - `ResizableGroupBuilder::handle_hit_padding` sets how far a handle's grab area reaches past its line.
+- The button, checkbox, switch and toggle builders take `.class()` and `.id()`, and the button builder `.attr()`.
 
 ### Documentation
 - Typography has a dedicated guide covering all helpers, reactive content, inline composition and CSS class hooks; the gallery embeds that guide.
 
 ### Fixed
+- `number_input` takes a typed minus sign: `+` and `-` no longer step the value. ↑, ↓, the buttons and the wheel step it.
+- `Input` colors set with `text_color` and the like take effect, and the combobox search field and one-time code slots take their text color from the stylesheet.
+- An `.id()` on an alert, badge, separator, skeleton or radio group, or on a built component such as `Label`, reaches the element. It was dropped.
+- A context menu with an `.id()` stays open for a press inside it, so its submenus open.
+- Bold, italic and code in the rich text editor sit on the same baseline as the text beside them.
+- The rich text caret moves down through a wrapped line, where it stopped at the wrap. End and a press past a wrapped line's end stay on that line.
+- `.cn-dropdown-trigger` takes its border width from the stylesheet, so a rule can change it.
+- Deleting a rich text selection that starts at a divider removes the divider too.
+- A rich text numbered list goes on counting past items nested in it.
+- In the rich text editor, the cursor, the selection and the line wrapping measure bold and italic text in its own face. They drifted along a line with any.
+- `RichDocument::from_markdown` makes a hard break a line of its own, keeps a quote's paragraphs apart, keeps an item's text after a nested list, and reads a code block as code, line by line.
+- A colour picker's swatch draws its checkerboard only under a translucent colour.
+- In the rich text editor, a mark turned on with a collapsed cursor applies to the text typed next, and a caret at the boundary of two runs takes the marks of the run before it.
+- A tooltip is centred on its trigger whatever its width. It was centred as if it were 100 px wide, and kept inside the window as if it were 280 px wide, which moved it off its trigger.
 - In a container narrower than they are, the menubar, navigation menu, breadcrumb and pagination wrap onto more lines instead of running past its edge, and pagination buttons keep their size instead of being squeezed. A progress bar or chart with a set width shrinks to such a container; the chart draws at the width it gets.
 - The pill behind the active tab takes no pointer input, so the desktop runner hovers what is drawn over it, such as a closable tab's close button, however the pointer arrives.
 - A tooltip opens on the side of its trigger that has room in the window, instead of being clamped back over the trigger, and takes no pointer input, so its trigger keeps the hover and the click and leaving it closes the tooltip.
@@ -43,6 +75,8 @@ All notable changes to `blinc_cn` will be documented in this file.
 - Sheet keeps its footer reachable; top/bottom slide animations use vertical transforms independent of Time Picker sizing.
 - Navigation menus use the configured panel width and reopen after dismissal.
 - Dropdown, context and menubar menus move actual keyboard focus, skip disabled rows, support submenu keys and restore trigger focus. Menus dismiss on Tab; pressable controls use `:focus-visible` rings.
+- The card takes its shadow from the `.cn-card` rule, so a stylesheet and the `--shadow-sm` variable change it.
+- A click on the label of a switch toggles it. The switch's class and id name its track, which carries `checked` and `disabled`.
 
 ## [0.6.0] - 2026-11-04
 

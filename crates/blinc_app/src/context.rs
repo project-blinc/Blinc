@@ -337,7 +337,7 @@ pub struct RenderContext {
     has_active_flows: bool,
     /// Whether image fades require another frame, tracked independently of flow shaders.
     has_pending_image_fade: bool,
-    captured_images_need_repaint: bool,
+    images_need_repaint: bool,
     /// Whether the collected content (texts, SVGs, images, motion text and images) is that of the
     /// last full paint. A cleared cache reads as empty, so a frame may reuse them, and skip
     /// collecting, only while this is set.
@@ -506,6 +506,8 @@ struct ImageElement {
     placeholder_color: [f32; 4],
     /// Placeholder image source (only used when placeholder_type == 2)
     placeholder_image: Option<String>,
+    /// Placeholder fill (only used when placeholder_type == 4)
+    placeholder_brush: Option<std::sync::Arc<blinc_core::Brush>>,
     /// Fade-in duration in milliseconds (0 = no fade)
     fade_duration_ms: u32,
     /// How a failed load is tried again
@@ -518,8 +520,6 @@ struct ImageElement {
     border_color: blinc_core::Color,
     /// CSS transform as 6-element affine [a, b, c, d, tx, ty] (None = no transform)
     css_affine: Option<[f32; 6]>,
-    /// Drop shadow from CSS
-    shadow: Option<blinc_core::Shadow>,
     /// CSS filter A (grayscale, invert, sepia, hue_rotate_rad) — identity = `[0,0,0,0]`
     filter_a: [f32; 4],
     /// CSS filter B (brightness, contrast, saturate, unused) — identity = `[1,1,1,0]`
@@ -575,6 +575,9 @@ struct SvgElement {
     /// For an SVG in a motion subtree inside a scroll container, the scroll clip, which stays
     /// with the viewport while `clip_bounds`, the clip inside it, moves with the content.
     scroll_clip: Option<[f32; 4]>,
+    /// An ancestor's overflow fade: the clip it fades at (x, y, width, height) and its distances
+    /// (top, right, bottom, left), in device pixels.
+    fade: Option<([f32; 4], [f32; 4])>,
     /// Inside a scroll container, the clip inside it and the scroll clip apart, which
     /// `clip_bounds` merges outside a motion subtree. A group capturing the SVG draws with
     /// them, so rows can move the inner clip and keep the scroll clip.
@@ -686,7 +689,7 @@ impl RenderContext {
             cursor_pos: [0.0; 2],
             has_active_flows: false,
             has_pending_image_fade: false,
-            captured_images_need_repaint: false,
+            images_need_repaint: false,
             collected_valid: false,
             #[cfg(not(target_arch = "wasm32"))]
             image_decode: None,

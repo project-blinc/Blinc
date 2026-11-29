@@ -3,7 +3,7 @@
 //! fill and border follow the pointer and the open state, with no subtree
 //! rebuilt.
 
-mod common;
+use crate::common;
 
 use blinc_core::reactive::{Signal, signal};
 use blinc_layout::LayoutNodeId;

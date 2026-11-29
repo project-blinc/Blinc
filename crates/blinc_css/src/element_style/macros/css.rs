@@ -64,6 +64,7 @@
 /// - `line-height`: f32
 /// - `text-align`: left | center | right | TextAlign
 /// - `letter-spacing`: f32
+/// - `word-spacing`: f32
 /// - `text-shadow`: Shadow
 /// - `text-overflow`: clip | ellipsis | TextOverflow
 /// - `white-space`: normal | nowrap | pre | WhiteSpace
@@ -803,6 +804,13 @@ macro_rules! css_impl {
     };
     ($style:ident; letter-spacing: $value:expr) => {
         $style = $style.letter_spacing($value);
+    };
+    ($style:ident; word-spacing: $value:expr; $($rest:tt)*) => {
+        $style = $style.word_spacing($value);
+        $crate::css_impl!($style; $($rest)*);
+    };
+    ($style:ident; word-spacing: $value:expr) => {
+        $style = $style.word_spacing($value);
     };
     ($style:ident; text-shadow: $value:expr; $($rest:tt)*) => {
         $style = $style.text_shadow($value);

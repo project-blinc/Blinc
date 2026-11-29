@@ -12,6 +12,15 @@ impl ElementStyle {
     /// Properties from `other` will override properties in `self` if they are set.
     /// Unset properties in `other` will not override.
     pub fn merge(&self, other: &ElementStyle) -> ElementStyle {
+        // The sides below, without what a uniform border above covers.
+        let mut under = ElementStyle {
+            border_top: self.border_top,
+            border_right: self.border_right,
+            border_bottom: self.border_bottom,
+            border_left: self.border_left,
+            ..ElementStyle::default()
+        };
+        under.reset_border_sides(other.border_width.is_some(), other.border_color.is_some());
         let mut merged = ElementStyle {
             component: self.component && other.component,
             important_colors: ImportantColors::combine(
@@ -21,6 +30,7 @@ impl ElementStyle {
             // Visual
             background: other.background.clone().or_else(|| self.background.clone()),
             corner_radius: other.corner_radius.or(self.corner_radius),
+            corner_radius_longhands: merge_corners(self, other),
             corner_shape: other.corner_shape.or(self.corner_shape),
             // `box-shadow` sets both lists at once, so a style that sets either
             // replaces both: an outer-only value clears an earlier inset.
@@ -51,10 +61,18 @@ impl ElementStyle {
             line_height: other.line_height.or(self.line_height),
             text_align: other.text_align.or(self.text_align),
             letter_spacing: other.letter_spacing.or(self.letter_spacing),
+            word_spacing: other.word_spacing.or(self.word_spacing),
             rotate: other.rotate.or(self.rotate),
             scale_x: other.scale_x.or(self.scale_x),
             scale_y: other.scale_y.or(self.scale_y),
             skew_x: other.skew_x.or(self.skew_x),
+            skew_in_transform: if other.transform.is_some() {
+                other.skew_in_transform
+            } else if other.skew_x.is_some() || other.skew_y.is_some() {
+                false
+            } else {
+                self.skew_in_transform
+            },
             skew_y: other.skew_y.or(self.skew_y),
             translate_pct: other.translate_pct.or(self.translate_pct),
             transform_origin: other.transform_origin.or(self.transform_origin),
@@ -91,13 +109,8 @@ impl ElementStyle {
             align_items: other.align_items.or(self.align_items),
             justify_content: other.justify_content.or(self.justify_content),
             align_self: other.align_self.or(self.align_self),
-            padding: other.padding.or(self.padding),
-            margin_auto: [
-                other.margin_auto[0] || self.margin_auto[0],
-                other.margin_auto[1] || self.margin_auto[1],
-                other.margin_auto[2] || self.margin_auto[2],
-                other.margin_auto[3] || self.margin_auto[3],
-            ],
+            padding: merge_spacing(self.padding, other.padding),
+            margin_auto: merge_margin_auto(self, other),
             flex_basis: other.flex_basis.or(self.flex_basis),
             aspect_ratio: other.aspect_ratio.or(self.aspect_ratio),
             grid_template_columns: other
@@ -110,20 +123,28 @@ impl ElementStyle {
                 .or_else(|| self.grid_template_rows.clone()),
             grid_column: other.grid_column.or(self.grid_column),
             grid_row: other.grid_row.or(self.grid_row),
-            row_gap: other.row_gap.or(self.row_gap),
-            column_gap: other.column_gap.or(self.column_gap),
-            margin: other.margin.or(self.margin),
+            row_gap: other
+                .row_gap
+                .or(self.row_gap.filter(|_| other.gap.is_none())),
+            column_gap: other
+                .column_gap
+                .or(self.column_gap.filter(|_| other.gap.is_none())),
+            margin: merge_spacing(self.margin, other.margin),
             gap: other.gap.or(self.gap),
             overflow: other.overflow.or(self.overflow),
-            overflow_x: other.overflow_x.or(self.overflow_x),
-            overflow_y: other.overflow_y.or(self.overflow_y),
+            overflow_x: other
+                .overflow_x
+                .or(self.overflow_x.filter(|_| other.overflow.is_none())),
+            overflow_y: other
+                .overflow_y
+                .or(self.overflow_y.filter(|_| other.overflow.is_none())),
             overflow_fade: other.overflow_fade.or(self.overflow_fade),
             border_width: other.border_width.or(self.border_width),
             border_color: other.border_color.or(self.border_color),
-            border_top: merge_side(self.border_top, other.border_top),
-            border_right: merge_side(self.border_right, other.border_right),
-            border_bottom: merge_side(self.border_bottom, other.border_bottom),
-            border_left: merge_side(self.border_left, other.border_left),
+            border_top: merge_side(under.border_top, other.border_top),
+            border_right: merge_side(under.border_right, other.border_right),
+            border_bottom: merge_side(under.border_bottom, other.border_bottom),
+            border_left: merge_side(under.border_left, other.border_left),
             outline_width: other.outline_width.or(self.outline_width),
             outline_color: other.outline_color.or(self.outline_color),
             outline_offset: other.outline_offset.or(self.outline_offset),
@@ -216,6 +237,7 @@ impl ElementStyle {
     pub fn has_visual_props(&self) -> bool {
         self.background.is_some()
             || self.corner_radius.is_some()
+            || self.corner_radius_longhands.iter().any(Option::is_some)
             || self.corner_shape.is_some()
             || !self.shadow.is_empty()
             || !self.inner_shadow.is_empty()
@@ -279,6 +301,51 @@ impl ElementStyle {
     pub fn is_empty(&self) -> bool {
         !self.has_visual_props() && !self.has_layout_props()
     }
+}
+
+impl ElementStyle {
+    /// Drops the width, the colour or both from every per-side border, as a
+    /// uniform declaration of them does.
+    pub(crate) fn reset_border_sides(&mut self, width: bool, color: bool) {
+        for slot in [
+            &mut self.border_top,
+            &mut self.border_right,
+            &mut self.border_bottom,
+            &mut self.border_left,
+        ] {
+            *slot = slot
+                .map(|side| BorderSideStyle {
+                    width: side.width.filter(|_| !width),
+                    color: side.color.filter(|_| !color),
+                })
+                .filter(BorderSideStyle::is_set);
+        }
+    }
+}
+
+/// The corner longhands of the merge: a `border-radius` in `over` replaces
+/// every corner below, and without one each longhand of `over` its own.
+fn merge_corners(under: &ElementStyle, over: &ElementStyle) -> [Option<f32>; 4] {
+    if over.corner_radius.is_some() {
+        return over.corner_radius_longhands;
+    }
+    std::array::from_fn(|i| over.corner_radius_longhands[i].or(under.corner_radius_longhands[i]))
+}
+
+fn merge_spacing(a: Option<SpacingRect>, b: Option<SpacingRect>) -> Option<SpacingRect> {
+    match (a, b) {
+        (Some(a), Some(b)) => Some(a.merge(b)),
+        (a, b) => b.or(a),
+    }
+}
+
+/// Which margin sides are `auto`: a side `over` declares takes its answer
+/// from `over`, and any other keeps what is below.
+fn merge_margin_auto(under: &ElementStyle, over: &ElementStyle) -> [bool; 4] {
+    let declared = over.margin.map_or([None; 4], SpacingRect::sides);
+    std::array::from_fn(|side| {
+        over.margin_auto[side] || (declared[side].is_none() && under.margin_auto[side])
+    })
 }
 
 fn merge_side(a: Option<BorderSideStyle>, b: Option<BorderSideStyle>) -> Option<BorderSideStyle> {

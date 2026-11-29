@@ -125,7 +125,10 @@ fn ink(ui: &mut Headless, node: LayoutNodeId, dark: bool) -> ([u8; 3], [u8; 3]) 
 }
 
 fn token(t: ColorToken) -> [u8; 3] {
-    let c = ThemeState::get().color(t);
+    rgb8(ThemeState::get().color(t))
+}
+
+fn rgb8(c: Color) -> [u8; 3] {
     [
         (c.r * 255.0) as u8,
         (c.g * 255.0) as u8,
@@ -246,6 +249,56 @@ fn a_hovered_link_turns_the_hover_colour() {
     assert!(drawn_in(got, want, bg), "hovered link {got:?} over {bg:?}");
 }
 
+/// Whether some row of a node's box is drawn across nearly its whole width,
+/// which glyphs alone do not do.
+fn underlined(ui: &mut Headless, node: LayoutNodeId) -> bool {
+    let b = ui.tree().get_absolute_bounds(node).unwrap();
+    let frame = ui.snapshot().unwrap();
+    let bg = frame.get_pixel(b.x as u32, b.y as u32).unwrap();
+    let drawn = |x: u32, y: u32| {
+        let p = frame.get_pixel(x, y).unwrap();
+        (0..3).map(|i| p[i].abs_diff(bg[i]) as u32).sum::<u32>() > 40
+    };
+    let (left, right) = (b.x as u32 + 1, (b.x + b.width) as u32 - 1);
+    (b.y as u32..(b.y + b.height) as u32).any(|y| {
+        let across = (left..right).filter(|&x| drawn(x, y)).count();
+        across as u32 > (right - left) * 9 / 10
+    })
+}
+
+#[test]
+fn a_link_set_to_underline_on_hover_does_so_under_the_pointer() {
+    let Some(mut ui) = session(ColorScheme::Dark) else {
+        return;
+    };
+    ui.mount(|_| {
+        div()
+            .w(W as f32)
+            .h(H as f32)
+            .padding(blinc_layout::units::px(12.0))
+            .flex_col()
+            .child(
+                link("Documentation", "https://example.com")
+                    .underline_on_hover()
+                    .font_size(24.0),
+            )
+    });
+    ui.leave().settle();
+    let label = one(&ui, "blinc-link-hover-underline");
+    assert!(!underlined(&mut ui, label), "underlined at rest");
+
+    let b = ui.tree().get_absolute_bounds(label).unwrap();
+    ui.move_to(b.x + b.width / 2.0, b.y + b.height / 2.0)
+        .settle();
+    assert!(underlined(&mut ui, label), "no underline under the pointer");
+
+    ui.leave().settle();
+    assert!(
+        !underlined(&mut ui, label),
+        "still underlined after leaving"
+    );
+}
+
 fn mount_code(ui: &mut Headless) {
     ui.mount(|_| {
         div()
@@ -292,181 +345,217 @@ fn plain_code_takes_the_code_rules_in_both_schemes() {
     }
 }
 
-/// A selection in the editor is the `.blinc-code-selection` rule's fill; a
-/// syntax theme keeps its own background.
+/// A selection in the editor is the `.blinc-code-selection` rule's fill, and a highlighted
+/// editor takes the theme's fill and syntax colours in both schemes.
 #[test]
 fn the_editor_takes_selection_and_syntax_colours() {
-    use blinc_layout::syntax::{RustHighlighter, SyntaxConfig, SyntaxHighlighter};
+    use blinc_layout::syntax::{RustHighlighter, SyntaxConfig};
     use blinc_layout::widgets::code::{code_editor, code_editor_state};
     use blinc_layout::widgets::text_area::TextPosition;
 
-    let Some(mut ui) = session(ColorScheme::Dark) else {
-        return;
-    };
-    let theme = ThemeState::get();
-    let plain = code_editor_state("hello world");
-    {
-        let mut d = plain.lock().unwrap();
-        d.selection_start = Some(TextPosition::new(0, 0));
-        d.cursor = TextPosition::new(0, 5);
-    }
-    let rust = code_editor_state("fn main() {}");
-    let (p, r) = (plain.clone(), rust.clone());
-    ui.mount(move |_| {
-        div()
-            .w(W as f32)
-            .h(H as f32)
-            .flex_col()
-            .child(code_editor(&p).w(300.0).h(80.0))
-            .child(
-                code_editor(&r)
-                    .syntax(SyntaxConfig::new(RustHighlighter::new()))
-                    .w(300.0)
-                    .h(80.0),
-            )
-    });
-    ui.leave().settle();
-
-    let selection = one(&ui, "blinc-code-selection");
-    assert!(close(
-        background(&ui, selection),
-        theme.color(ColorToken::Selection)
-    ));
-    let editors = all(&ui, "blinc-code");
-    assert_eq!(editors.len(), 2);
-    assert!(close(
-        background(&ui, editors[0]),
-        theme.color(ColorToken::Surface)
-    ));
-    assert!(close(
-        background(&ui, editors[1]),
-        RustHighlighter::new().background_color()
-    ));
-    ui.assert_snapshot("layout_code_rules");
-}
-
-const PROSE: &str = "Plain prose here\n\n- listed\n\n> quoted\n\n---\n\nsome `code` inline";
-
-/// A rich text editor following the theme: the document text, markers,
-/// quote bar, divider and code take their rules' colours.
-#[test]
-fn rich_text_follows_the_theme_in_both_schemes() {
-    use blinc_layout::widgets::rich_text_editor::{
-        RichDocument, RichTextTheme, rich_text_editor, rich_text_state,
-    };
-    for (scheme, dark) in [(ColorScheme::Dark, true), (ColorScheme::Light, false)] {
+    for (scheme, dark, golden) in [
+        (ColorScheme::Dark, true, "layout_code_rules"),
+        (ColorScheme::Light, false, "layout_code_rules_light"),
+    ] {
         let Some(mut ui) = session(scheme) else {
             return;
         };
         let theme = ThemeState::get();
-        let state = rich_text_state(RichDocument::from_markdown(PROSE, Color::TRANSPARENT));
+        let plain = code_editor_state("hello world");
+        {
+            let mut d = plain.lock().unwrap();
+            d.selection_start = Some(TextPosition::new(0, 0));
+            d.cursor = TextPosition::new(0, 5);
+        }
+        let rust = code_editor_state("fn main() { count(\"word\", 42); } // note");
+        let (p, r) = (plain.clone(), rust.clone());
         ui.mount(move |_| {
             div()
                 .w(W as f32)
                 .h(H as f32)
-                .padding(blinc_layout::units::px(12.0))
-                .child(rich_text_editor(&state, RichTextTheme::default(), 380.0))
+                .flex_col()
+                .child(code_editor(&p).w(400.0).h(80.0))
+                .child(
+                    code_editor(&r)
+                        .syntax(SyntaxConfig::new(RustHighlighter::new()))
+                        .line_numbers(true)
+                        .font_size(18.0)
+                        .w(400.0)
+                        .h(80.0),
+                )
         });
         ui.leave().settle();
 
-        let rules = |ui: &Headless, class| background(ui, one(ui, class));
+        let selection = one(&ui, "blinc-code-selection");
         assert!(close(
-            rules(&ui, "blinc-rich-text-quote-bar"),
-            theme.color(ColorToken::BorderSecondary)
+            background(&ui, selection),
+            theme.color(ColorToken::Selection)
         ));
-        assert!(close(
-            rules(&ui, "blinc-rich-text-divider"),
-            theme.color(ColorToken::Border)
-        ));
-        // The document's most contrasting ink is its body text.
-        for (what, node, want) in [
-            (
-                "prose",
-                one(&ui, "blinc-rich-text"),
-                ColorToken::TextPrimary,
-            ),
-            (
-                "marker",
-                one(&ui, "blinc-rich-text-marker"),
-                ColorToken::TextTertiary,
-            ),
-            (
-                "code",
-                one(&ui, "blinc-rich-text-code"),
-                ColorToken::Warning,
-            ),
-        ] {
-            let ((got, bg), want) = (ink(&mut ui, node, dark), token(want));
-            assert!(
-                drawn_in(got, want, bg),
-                "{scheme:?} {what} drawn {got:?} over {bg:?}, want {want:?}"
-            );
+        let editors = all(&ui, "blinc-code");
+        assert_eq!(editors.len(), 2);
+        for editor in editors {
+            assert!(close(
+                background(&ui, editor),
+                theme.color(ColorToken::Surface)
+            ));
         }
+        let keyword = Color::lerp(
+            &theme.color(ColorToken::Error),
+            &theme.color(ColorToken::Primary),
+            0.55,
+        );
+        let node = one(&ui, "blinc-code-token-keyword");
+        let (got, bg) = ink(&mut ui, node, dark);
+        let want = rgb8(keyword);
+        assert!(
+            drawn_in(got, want, bg),
+            "{scheme:?} keyword drawn {got:?} over {bg:?}, want {want:?}"
+        );
+        ui.assert_snapshot(golden);
     }
 }
 
-/// The selection toolbar takes its rules' colours; a fixed palette from
-/// `RichTextTheme::dark()` still colours the text.
+/// An application recolours tokens by variable or by class rule, and a token its highlighter
+/// colours keeps that colour.
 #[test]
-fn the_rich_text_toolbar_and_a_fixed_palette() {
-    use blinc_layout::widgets::rich_text_editor::{
-        DocPosition, RichDocument, RichTextTheme, Selection, rich_text_editor, rich_text_state,
-    };
-    let Some(mut ui) = session(ColorScheme::Light) else {
+fn token_colours_come_from_the_application_or_the_highlighter() {
+    use blinc_layout::syntax::{SyntaxConfig, SyntaxHighlighter, TokenRule, TokenType};
+
+    struct Mine(Vec<TokenRule>);
+    impl SyntaxHighlighter for Mine {
+        fn token_rules(&self) -> &[TokenRule] {
+            &self.0
+        }
+    }
+
+    let Some(mut ui) = session(ColorScheme::Dark) else {
         return;
     };
-    let theme = ThemeState::get();
-    let state = rich_text_state(RichDocument::from_markdown(
-        "Select this text",
-        Color::TRANSPARENT,
-    ));
-    {
-        let mut d = state.lock().unwrap();
-        d.focused = true;
-        d.selection = Some(Selection {
-            anchor: DocPosition::new(0, 0, 0),
-            head: DocPosition::new(0, 0, 6),
-        });
-    }
-    let fixed = rich_text_state(RichDocument::from_markdown(
-        "Fixed palette",
-        Color::TRANSPARENT,
-    ));
-    ui.mount(move |_| {
-        div()
-            .w(W as f32)
-            .h(H as f32)
-            .padding(blinc_layout::units::px(12.0))
-            .flex_col()
-            .gap(30.0)
-            .child(rich_text_editor(&state, RichTextTheme::default(), 380.0))
-            .child(rich_text_editor(&fixed, RichTextTheme::dark(), 380.0))
+    ui.css(
+        ":root { --blinc-syntax-keyword: #00ff00; } \
+         .blinc-code-token-number { color: #ff00ff; }",
+    );
+    ui.mount(|_| {
+        let rules = vec![
+            TokenRule::themed(r"\bfn\b", TokenType::Keyword),
+            TokenRule::themed(r"'a\b", TokenType::Lifetime),
+            TokenRule::themed(r"\d+", TokenType::Number),
+            TokenRule::new(r"\bmine\b", Color::rgb(1.0, 0.5, 0.0))
+                .token_type(TokenType::custom("Mine Own")),
+        ];
+        div().w(W as f32).h(H as f32).child(
+            blinc_layout::widgets::code("fn 'a 42 mine")
+                .syntax(SyntaxConfig::new(Mine(rules)))
+                .font_size(22.0)
+                .w_full(),
+        )
     });
     ui.leave().settle();
+    for (class, want) in [
+        ("blinc-code-token-keyword", [0, 255, 0]),
+        // A lifetime follows the keyword colour until it has its own.
+        ("blinc-code-token-lifetime", [0, 255, 0]),
+        ("blinc-code-token-number", [255, 0, 255]),
+        ("blinc-code-token-mine-own", [255, 127, 0]),
+    ] {
+        let node = one(&ui, class);
+        let (got, bg) = ink(&mut ui, node, true);
+        assert!(
+            drawn_in(got, want, bg),
+            "{class} drawn {got:?} over {bg:?}, want {want:?}"
+        );
+    }
+}
 
-    let toolbar = one(&ui, "blinc-rte-toolbar");
-    assert!(close(
-        background(&ui, toolbar),
-        theme.color(ColorToken::SurfaceElevated)
-    ));
-    assert!(close(
-        background(&ui, one(&ui, "blinc-rich-text-selection")),
-        theme.color(ColorToken::Selection)
-    ));
-    let button = one(&ui, "blinc-rte-button");
-    let ((got, bg), want) = (ink(&mut ui, button, false), token(ColorToken::TextPrimary));
-    assert!(drawn_in(got, want, bg), "toolbar label {got:?} over {bg:?}");
-    assert!(close(
-        background(&ui, one(&ui, "blinc-rte-swatch--default")),
-        theme.color(ColorToken::TextPrimary)
-    ));
+/// Every mark an editor draws, in both schemes: the current line, a selection, the brackets,
+/// the indent guides, search matches, diagnostics, a fold and the minimap.
+#[test]
+fn the_editor_draws_its_marks_in_both_schemes() {
+    use blinc_layout::syntax::{RustHighlighter, SyntaxConfig};
+    use blinc_layout::widgets::code::{
+        CodeDiagnostic, DiagnosticSeverity, code_editor, code_editor_state, set_code_diagnostics,
+    };
+    use blinc_layout::widgets::text_area::TextPosition;
 
-    // The dark palette's near-white text, on the light theme.
-    let documents = all(&ui, "blinc-rich-text");
-    let (brightest, _) = ink(&mut ui, documents[1], true);
-    assert!(
-        brightest.iter().all(|&c| c > 220),
-        "fixed palette text {brightest:?}"
-    );
-    ui.assert_snapshot("layout_rich_text_rules");
+    const CODE: &str = "// Counts what it is given.\nfn count(words: &[&str]) -> usize {\n    \
+        let mut seen = 0;\n    for word in words {\n        seen += word.len();\n    }\n    \
+        let wrong = seen +;\n    seen\n}\n\nfn main() {\n    count(&[\"tree\", \"leaf\"]);\n}";
+
+    for (scheme, golden) in [
+        (ColorScheme::Dark, "layout_code_marks"),
+        (ColorScheme::Light, "layout_code_marks_light"),
+    ] {
+        let Some(mut ui) = session(scheme) else {
+            return;
+        };
+        let editing = code_editor_state(CODE);
+        let selecting = code_editor_state("let first = 1;\nlet second = 2;\n");
+        let (e, s) = (editing.clone(), selecting.clone());
+        ui.mount(move |_| {
+            div()
+                .w(W as f32)
+                .h(H as f32)
+                .flex_col()
+                .gap(2.0)
+                .child(
+                    code_editor(&e)
+                        .syntax(SyntaxConfig::new(RustHighlighter::new()))
+                        .line_numbers(true)
+                        .code_folding(true)
+                        .indent_guides(true)
+                        .minimap(true)
+                        .w(400.0)
+                        .h(300.0),
+                )
+                .child(
+                    code_editor(&s)
+                        .syntax(SyntaxConfig::new(RustHighlighter::new()))
+                        .line_numbers(true)
+                        .w(400.0)
+                        .h(80.0),
+                )
+        });
+        ui.settle();
+        {
+            let mut d = selecting.lock().unwrap();
+            d.selection_start = Some(TextPosition::new(0, 4));
+            d.cursor = TextPosition::new(1, 10);
+        }
+        blinc_layout::widgets::code::refresh_code_editor(&selecting);
+        set_code_diagnostics(
+            &editing,
+            vec![CodeDiagnostic::new(
+                6,
+                21,
+                22,
+                DiagnosticSeverity::Error,
+                "expected a value",
+            )],
+        );
+        // A press in the editor focuses it; the cursor goes beside a brace.
+        ui.move_to(200.0, 20.0).mouse_down().mouse_up();
+        ui.settle();
+        {
+            let mut d = editing.lock().unwrap();
+            d.toggle_fold(3);
+            d.apply_search_query("seen".to_string());
+            d.find_open = true;
+            d.cursor = TextPosition::new(1, "fn count(words: &[&str]) -> usize {".len());
+        }
+        blinc_layout::widgets::code::refresh_code_editor(&editing);
+        ui.settle();
+        for class in [
+            "blinc-code-active-line",
+            "blinc-code-selection",
+            "blinc-code-bracket",
+            "blinc-code-guide",
+            "blinc-code-find-match",
+            "blinc-code-line-error",
+            "blinc-code-fold-hint",
+            "blinc-code-minimap",
+        ] {
+            assert!(!all(&ui, class).is_empty(), "{scheme:?}: no .{class}");
+        }
+        ui.assert_snapshot(golden);
+    }
 }

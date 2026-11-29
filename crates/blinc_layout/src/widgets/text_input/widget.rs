@@ -26,7 +26,7 @@ pub struct TextInput {
     inner: std::cell::RefCell<Div>,
     built: std::cell::OnceCell<Div>,
     data: SharedTextInputData,
-    config: Arc<Mutex<TextInputConfig>>,
+    pub(super) config: Arc<Mutex<TextInputConfig>>,
     /// Callback invoked when text value changes
     on_change_callback: Option<OnChangeCallback>,
     /// Caller's handle onto this field, if bound.
@@ -192,13 +192,9 @@ impl TextInput {
         self
     }
 
-    /// Register a stepper hook fired on ↑ / ↓ / `+` / `−` keys while
-    /// the field is focused. The argument is `+1` for increment,
-    /// `-1` for decrement. When this is set, the keys are
-    /// *consumed* — the default behaviour (character insertion for
-    /// `+` / `−`, no-op for arrows on a single-line field) is
-    /// skipped. Used by `cn::number_input` to wire keyboard
-    /// stepping to the bound `State<f64>`.
+    /// Register a stepper hook fired on the ↑ and ↓ keys while the field is
+    /// focused, with `+1` for ↑ and `-1` for ↓. Characters, `+` and `-`
+    /// among them, are typed as usual.
     pub fn on_step<F>(self, callback: F) -> Self
     where
         F: Fn(i32) + Send + Sync + 'static,
@@ -379,28 +375,46 @@ impl TextInput {
     }
 
     // ========== Text Color Configuration ==========
+    //
+    // A colour set here keeps over the stylesheet's rules.
 
     /// Set the text color
     pub fn text_color(self, color: Color) -> Self {
-        self.config.lock().unwrap().text_color = color;
+        {
+            let mut config = self.config.lock().unwrap();
+            config.text_color = color;
+            config.inline.text = true;
+        }
         self
     }
 
     /// Set the placeholder text color
     pub fn placeholder_color(self, color: Color) -> Self {
-        self.config.lock().unwrap().placeholder_color = color;
+        {
+            let mut config = self.config.lock().unwrap();
+            config.placeholder_color = color;
+            config.inline.placeholder = true;
+        }
         self
     }
 
     /// Set the cursor color
     pub fn cursor_color(self, color: Color) -> Self {
-        self.config.lock().unwrap().cursor_color = color;
+        {
+            let mut config = self.config.lock().unwrap();
+            config.cursor_color = color;
+            config.inline.cursor = true;
+        }
         self
     }
 
     /// Set the selection highlight color
     pub fn selection_color(self, color: Color) -> Self {
-        self.config.lock().unwrap().selection_color = color;
+        {
+            let mut config = self.config.lock().unwrap();
+            config.selection_color = color;
+            config.inline.selection = true;
+        }
         self
     }
 

@@ -44,6 +44,7 @@
 //! }
 //! ```
 
+use super::names::Names;
 use std::cell::OnceCell;
 use std::sync::Arc;
 
@@ -102,6 +103,8 @@ type TriggerBuilderFn = Arc<dyn Fn(bool) -> Div + Send + Sync>;
 pub struct DropdownMenuBuilder {
     /// Trigger label (simple mode)
     trigger_label: Option<String>,
+    /// An icon the trigger shows in place of its label
+    trigger_icon: Option<String>,
     /// Custom trigger builder (advanced mode)
     trigger_builder: Option<TriggerBuilderFn>,
     /// Menu items
@@ -142,6 +145,7 @@ impl DropdownMenuBuilder {
     pub fn new(label: impl Into<String>) -> Self {
         Self {
             trigger_label: Some(label.into()),
+            trigger_icon: None,
             trigger_builder: None,
             items: Vec::new(),
             min_width: 180.0,
@@ -165,6 +169,7 @@ impl DropdownMenuBuilder {
     {
         Self {
             trigger_label: None,
+            trigger_icon: None,
             trigger_builder: Some(Arc::new(trigger)),
             items: Vec::new(),
             min_width: 180.0,
@@ -176,6 +181,13 @@ impl DropdownMenuBuilder {
             user_id: None,
             built: OnceCell::new(),
         }
+    }
+
+    /// Show an icon (SVG string) on the trigger in place of its label, which then names the
+    /// trigger for assistive technology.
+    pub fn icon(mut self, icon_svg: impl Into<String>) -> Self {
+        self.trigger_icon = Some(icon_svg.into());
+        self
     }
 
     /// Add a menu item
@@ -242,8 +254,7 @@ impl DropdownMenuBuilder {
         F: FnOnce(SubmenuBuilder) -> SubmenuBuilder,
     {
         let sub = builder(SubmenuBuilder::new_public());
-        self.items
-            .push(ContextMenuItem::new(label).submenu(sub.items()));
+        self.items.push(ContextMenuItem::new(label).opening(sub));
         self
     }
 
@@ -307,6 +318,7 @@ impl DropdownMenuBuilder {
         let align = self.align;
         let offset = self.offset;
         let trigger_label = self.trigger_label.clone();
+        let trigger_icon = self.trigger_icon.clone();
         let trigger_builder = self.trigger_builder.clone();
 
         // Get the key string for use in closures (InstanceKey is not Sync)
@@ -324,28 +336,33 @@ impl DropdownMenuBuilder {
             let closed = builder.clone();
             div().show_or(open_state, move || builder(true), move || closed(false))
         } else if let Some(label) = trigger_label {
-            div()
+            let trigger = div()
                 .class("cn-dropdown-trigger")
                 .attr_when("data-state", "open", open_state)
-                .gap(8.0)
                 .flex_row()
                 .items_center()
-                .justify_between()
-                .px(4.0)
-                .py(2.0)
-                .border_width(1.0)
-                .child(
+                .justify_between();
+            let trigger = match &trigger_icon {
+                Some(icon) => trigger
+                    .class("cn-dropdown-trigger--icon")
+                    .attr("aria-label", &label)
+                    .gap_px(4.0)
+                    .px(1.5)
+                    .py(1.5)
+                    .child(svg(icon).size(16.0, 16.0)),
+                None => trigger.gap(8.0).px(4.0).py(2.0).child(
                     text(&label)
                         .size(theme.typography().text_sm)
                         .no_wrap()
                         .no_cursor()
                         .pointer_events_none(),
-                )
-                .child(
-                    div()
-                        .class("cn-chevron")
-                        .child(svg(CHEVRON_DOWN_SVG).size(16.0, 16.0)),
-                )
+                ),
+            };
+            trigger.child(
+                div()
+                    .class("cn-chevron")
+                    .child(svg(CHEVRON_DOWN_SVG).size(16.0, 16.0)),
+            )
         } else {
             div()
         };
@@ -563,6 +580,7 @@ fn spawn_dropdown_submenu(
     root_click_outside_key: String,
     id_chain: Signal<Vec<String>>,
     parent_submenu_state: Signal<Option<u64>>,
+    names: Names,
 ) -> OverlayHandle {
     let theme = ThemeState::get();
     let radius = theme.radius(RadiusToken::Md);
@@ -577,7 +595,10 @@ fn spawn_dropdown_submenu(
         .map(|s| s.peek_next_handle_id())
         .unwrap_or(0);
     let submenu_handle = OverlayHandle::from_raw(next_handle_id);
-    let submenu_id = format!("cn-dropdown-menu-{}", next_handle_id);
+    let submenu_id = names.id().map_or_else(
+        || format!("cn-dropdown-menu-{}", next_handle_id),
+        str::to_string,
+    );
 
     // Push our id onto the root's inside-set so clicks inside us don't fire
     // the root's click_outside callback.
@@ -619,7 +640,7 @@ fn spawn_dropdown_submenu(
             }
         })
         .content(move || {
-            build_dropdown_menu_div(
+            names.apply(build_dropdown_menu_div(
                 &items,
                 min_width,
                 root_handle,
@@ -629,7 +650,7 @@ fn spawn_dropdown_submenu(
                 radius,
                 font_size,
                 padding,
-            )
+            ))
         })
         .show();
 
@@ -675,6 +696,7 @@ fn build_dropdown_menu_div(
             let item_on_click = item.get_on_click();
             let has_submenu = item.has_submenu();
             let submenu_items = item.get_submenu().cloned();
+            let submenu_names = item.submenu_names().clone();
 
             let child_submenu_for_hover_open = child_submenu_state;
             let child_submenu_for_hover_close = child_submenu_state;
@@ -757,6 +779,7 @@ fn build_dropdown_menu_div(
                                 root_key_for_hover.clone(),
                                 id_chain_for_hover,
                                 child_submenu_for_hover_open,
+                                submenu_names.clone(),
                             );
                             child_submenu_for_hover_open.set(Some(handle.raw()));
                         }

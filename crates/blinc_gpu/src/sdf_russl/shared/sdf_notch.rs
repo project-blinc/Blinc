@@ -294,8 +294,7 @@ russl::russl! {
             if params.z >= 0.001 { shade = 0.5 * (1.0 + erf(distance / (0.7071067811865476 * params.z))); }
             let outside = smoothstep(-0.75, 0.75, d);
             let mask = if inset { 1.0 - outside } else { outside };
-            let color = prim.shadow_color * shade;
-            return Vec4::new(color.rgb, color.a * mask * clip_alpha);
+            return Vec4::new(prim.shadow_color.rgb, prim.shadow_color.a * shade * mask * clip_alpha);
         }
 
         let mut result = Vec4::splat(0.0);
@@ -378,10 +377,7 @@ russl::russl! {
                 }
             }
 
-            let shadow_color = prim.shadow_color * shadow_alpha;
-
-            // Premultiply and blend
-            result = shadow_color;
+            result = Vec4::new(prim.shadow_color.rgb, prim.shadow_color.a * shadow_alpha * clip_alpha);
         }
 
         // Calculate main shape SDF — always notch
@@ -578,31 +574,24 @@ russl::russl! {
                 let inner_aa = aa_width;
                 let border_blend = smoothstep(-inner_aa, inner_aa, -inner_sdf);
 
-                // Only apply border color where we're inside the shape
-                fill_color = mix(fill_color, prim.border_color, border_blend * step(0.001, fill_alpha));
+                // Composite the border over the fill by the border's own alpha, as the rect shader
+                // does, so a translucent border tints the fill instead of replacing its colour.
+                let border_a = prim.border_color.a * border_blend * step(0.001, fill_alpha);
+                let out_a = border_a + fill_color.a * (1.0 - border_a);
+                let premult_rgb = prim.border_color.rgb * border_a
+                    + fill_color.rgb * fill_color.a * (1.0 - border_a);
+                let new_rgb = if out_a < 0.0001 { Vec3::splat(0.0) } else { premult_rgb / max(out_a, 0.0001) };
+                fill_color = Vec4::new(new_rgb, out_a);
             }
         }
 
-        // Apply clip alpha to shadow
-        result.a *= clip_alpha;
-
-        // Mask shadow strictly outside the shape boundary
-        // Use the same aa_width as fill_alpha to prevent gaps at corners
-        // The shadow should render only where d > 0 (outside the shape)
-        if result.a > 0.0 {
-            // Use matching AA width to ensure shadow and fill meet seamlessly
-            let shadow_mask = smoothstep(-aa_width, aa_width, d);
-            result.a *= shadow_mask;
-        }
-
-        // Blend fill over shadow at FULL opacity first (fill fully covers shadow)
-        // This ensures no shadow bleeds through the shape regardless of edge AA
-        let full_fill = Vec4::new(fill_color.rgb, fill_color.a * clip_alpha);
-        result = full_fill + result * (1.0 - full_fill.a);
-
-        // NOW apply outer edge anti-aliasing to the combined result
-        // This gives smooth edges against the background without shadow bleed
-        result.a *= fill_alpha;
+        // The shadow is drawn outside the shape only. On an edge pixel the fill and the shadow cover
+        // what is left of it by the other, so their shares of it add up.
+        let fill_share = fill_color.a * clip_alpha * fill_alpha;
+        let shadow_share = result.a * (1.0 - fill_alpha);
+        let share = fill_share + shadow_share;
+        let mixed = fill_color.rgb * fill_share + result.rgb * shadow_share;
+        result = Vec4::new(mixed / max(share, 0.0001), share);
 
         // Apply mask gradient (mask-image: linear-gradient / radial-gradient)
         // mask_info.x: 0=none, 1=linear, 2=radial
@@ -630,7 +619,7 @@ russl::russl! {
                 mask_t = clamp(length(mask_uv - m_center) / max(m_radius, 0.001), 0.0, 1.0);
             }
             let mask_alpha = mix(prim.mask_info.y, prim.mask_info.z, mask_t);
-            result = Vec4::new(result.rgb * mask_alpha, result.a * mask_alpha);
+            result.a *= mask_alpha;
         }
 
         // Apply CSS filters (grayscale, invert, sepia, hue-rotate, brightness, contrast, saturate)

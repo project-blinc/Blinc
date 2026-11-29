@@ -5,7 +5,7 @@
 //! Each change is followed by enough frames for a transition to finish, so
 //! the record is of the settled panel.
 
-mod common;
+use crate::common;
 
 use blinc_cn::{TabsTransition, tabs};
 use blinc_layout::div::div;

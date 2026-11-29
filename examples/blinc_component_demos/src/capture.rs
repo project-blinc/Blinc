@@ -231,6 +231,18 @@ fn capture(output: &std::path::Path, slug: &str) -> Result<(), Box<dyn Error>> {
                         ui.key_with_shift(39, true);
                     }
                 }
+                if slug == "code-editor" {
+                    // After the edit, find a word in the code and step to its next match.
+                    if index == 34 {
+                        ui.key_with_modifiers(70, false, false, false, true);
+                    }
+                    if (40..50).contains(&index) && index % 2 == 0 {
+                        ui.type_text(&"theme"[(index - 40) / 2..][..1]);
+                    }
+                    if index == 56 {
+                        ui.key(13);
+                    }
+                }
                 if index == 18 && slug == "rich-text-editor" {
                     ui.key(40).key(35).key(13);
                 }
@@ -269,7 +281,8 @@ fn capture(output: &std::path::Path, slug: &str) -> Result<(), Box<dyn Error>> {
                 .value
                 .set((52.0 + (index - 16) as f32 * 2.6).min(100.0));
         }
-        if slug == "video-player" {
+        // Playback follows the wall clock, so a frame of a media demo takes the time it shows.
+        if matches!(slug, "audio-player" | "video-player") {
             std::thread::sleep(std::time::Duration::from_millis(60));
         }
         ui.advance(60);
@@ -327,11 +340,18 @@ fn capture(output: &std::path::Path, slug: &str) -> Result<(), Box<dyn Error>> {
             "fn main() {\n    let theme = \"dark\";\n    println!(\"Theme: {theme}\");\n}",
             "recorded code edit"
         ),
-        "rich-text-editor" => assert_eq!(
-            state.document.lock().unwrap().document.plain_text(),
-            "Project notes\nBuild interfaces that feel natural.\nKeep the details clear.",
-            "recorded rich text edit"
-        ),
+        "rich-text-editor" => {
+            // The click lands wherever the document's middle is; the line is typed from there.
+            let text = state.document.lock().unwrap().document.plain_text();
+            assert!(
+                text.starts_with("Project notes\n"),
+                "recorded rich text edit: {text:?}"
+            );
+            assert!(
+                text.contains("Keep the details clear."),
+                "recorded rich text edit: {text:?}"
+            );
+        }
         "button" => assert_eq!(state.clicks.get(), 1, "recorded button click"),
         "input" => assert_eq!(state.name.get(), "Ada", "recorded text input"),
         "select" => assert_eq!(

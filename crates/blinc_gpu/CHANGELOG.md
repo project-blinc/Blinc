@@ -4,7 +4,23 @@ All notable changes to `blinc_gpu` will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- The staging buffers a burst of uploads makes, such as a long scroll, are freed: the renderer starts a new staging belt every 600 frames, and `release_idle_memory` starts one too.
+- A `MaskImage` layer effect fades what it masks by the mask. The color under the mask no longer darkens as well.
+- Translucent content in an opacity or effect layer is no longer faded twice by the direct, static and overlay render paths, and a blend mode over a layer with effects keeps its colors. `GpuRenderer::blit_premultiplied_texture_to_target` is new.
+- A newly loaded mesh no longer draws with the buffers or textures of one that was dropped, and two meshes that share vertices keep their own indices.
+- A linear or radial mask gradient fades an element or an image by its own amount. The color under the mask no longer darkens as it fades.
+- A circle or an ellipse with a border gets the border all the way round when the core shader draws it.
+- An image border is drawn in its color. White, black and other colors came out wrong or faded.
+- A notch's shadow no longer drops out under the partly covered pixels of its edge, which drew a dotted line along a rounded corner.
+- Inset box shadows paint as a browser paints them: a Gaussian blur with a deviation of half the blur radius, a hole moved by the offset and shrunk by the spread, smooth corners, and about half strength at the edge. The circle inner shadow follows. `draw_inner_shadow` takes the padding box.
+- Coloured box shadows keep their colour. The falloff scaled the colour as well as its alpha, so they drew darker than a browser draws them.
+- Circle shadows scale with the display and with transforms, as the circles that cast them do.
+
 ### Added
+- `GpuRenderer::render_glass_layers` draws a batch's glass, and the glass nested in it, over what a target holds.
+- A batch inserted at a deferred image brings its glass into the groups the image is in.
+- The notch shader reads a peak's apex offset from the last lane of its edge modifier, which a peak did not use.
 - `GpuRenderer::overlay_divides_at` says whether a batch can be drawn in parts divided at given primitive indices, and `render_overlay_part` draws one part as `render_overlay_msaa` at one sample draws the whole batch, so content drawn apart from the batch can go between the parts.
 - `GpuRenderer::begin_frame_submission` and `end_frame_submission` bracket a frame: between them the renderer's passes record into one shared command encoder and the frame is submitted once, at the end. Devices without storage buffers keep submitting each pass. `GpuRenderer::queue` and `queue_arc` submit what the renderer has recorded before handing out the queue, so work submitted through it lands after the renderer's.
 - `DynamicImage` records the motion-bound node it was painted under (`node_ordinal`), the row that moves it (`node_slot`) and the row its shape clip follows from (`shape_from`); `node_table::place_dynamic_image` draws it through the rows, and the layered overlay places ordered images that way. An image painted under inner clips carries them as its shape clip. `PrimitiveBatch::has_ordered_content_besides_images`.
@@ -25,6 +41,9 @@ All notable changes to `blinc_gpu` will be documented in this file.
 - `GpuRenderer::update_time` does nothing: the renderer reads `blinc_core::FrameClock`, which the runners set each frame.
 
 ### Changed
+- `TextRenderingContext::prepare_text_with_style` takes `word_spacing` after `letter_spacing`.
+- The `vulkan` feature (in the `desktop`, `android`, `fuchsia` and `harmony` presets) turns on wgpu's Vulkan backend for Windows, Linux and Android only. Before, it turned on Vulkan through MoltenVK on Apple targets too, which compiled `ash` and its helpers into every macOS build although the renderer only asks for Metal there.
+- Workspace builds use `third_party/wgpu-hal`, wgpu-hal 26.0.5 whose Metal backend makes a command buffer only when a command needs one. Before, every render pass also cost an empty command buffer for its transitions. A crate that depends on `blinc_gpu` from crates.io still gets the published wgpu-hal.
 - `BLINC_DEBUG_FILL_RECT`, `BLINC_MULTISTOP_VERTEX` and `BLINC_FILL_RULE_EVENODD` are read once per process instead of on each rect, gradient or path, so changing them while the app runs has no effect.
 - The layer composite blits write their uniforms into one buffer the renderer keeps, ahead of each blit's pass, instead of creating a buffer for each blit.
 - An opacity or blend group without effects or a named output is composited from the premultiplied colour it was drawn in, and its texture is cleared by the pass that draws its first run of primitives. It took four render passes (a clear, the draw, a conversion to straight colour and the composite) and now takes two. Opacity groups drawn through one atlas skip the same two passes. `LayerCompositeUniforms` gains `premultiplied`, 1 when the source holds premultiplied colour, and padding to 128 bytes, so a struct literal needs both fields.
@@ -37,6 +56,7 @@ All notable changes to `blinc_gpu` will be documented in this file.
 - The renderer's buffer writes go through a reused staging belt instead of `Queue::write_buffer`, which allocated and freed a staging buffer per call, and a write of the bytes a range already holds from the renderer's last write is skipped. A frame at rest allocates nothing. `BLINC_DIRECT_UPLOADS=1` writes through the queue and `BLINC_SUBMIT_EACH=1` submits each pass on its own, for comparison; `BLINC_STRICT_UPLOADS=1` panics where a pass writes a buffer, or borrows the shared encoder, while another pass has it.
 - `GpuRenderer::set_glyph_atlas` keeps the views it binds and rebuilds the SDF bind group only when they change; a view replaced in place by a grown atlas counts as a change.
 - Consecutive opacity groups with no effect, blend mode or transform, each a run of primitives and at most 512 px a side, are drawn into one atlas and composited in one pass, where each took a clear, a draw, an alpha pass and a blit of its own. A group the viewport cuts, a card against the window's edge, is in the run: its cell is as large as the group and the composite keeps to the viewport, where it used to end the run and take passes of its own. The pixels are the same. `GpuRenderer::set_batch_opacity_layers(false)` draws them one at a time again.
+- The opacity-group atlas also takes a group that sits alone in a layer that draws as its content, at full opacity with no effect and no named output, and primitives with a shape clip. Each cell draws through its own copy of the clip frame, moved with the cell. A calendar's two fading months are drawn in two passes instead of four. The pixels are the same.
 - `GpuPrimitive` gains `node_slot`, a vec4 whose x is the animated node it follows as `slot + 1` (zero for none), so it is 560 bytes where it was 544 and a struct literal without `..` needs the field. `GpuGlyph::flags[2]` carries the same slot. The shaders read it in the data-texture tier's loader but nothing uses it yet, so output is unchanged.
 - The renderer no longer builds the monolithic SDF pipelines or the MSAA text pipeline, which nothing drew with, nor the second copy of the core SDF shader they were built from.
 - Plain rects and circles draw with a compact shader, `sdf_simple`: a solid fill, circular or convex superellipse corners, an optional uniform border and an optional rounded rect clip. The vertex stage passes what the fragment stage needs as flat values, so the fragment stage loads nothing. `GpuPrimitive::is_plain_core` picks the primitives and `SdfPipelineCategory::CorePlain` carries them; the output matches the core shader's to within 2/255 (`tests/plain_shader_parity.rs` in `blinc_recorder`). Tiers without storage buffers in the vertex stage keep the core pipelines.
@@ -48,6 +68,9 @@ All notable changes to `blinc_gpu` will be documented in this file.
 - On iOS and Android the end-of-frame `GpuRenderer::poll` no longer waits for the GPU to go idle. The CPU encodes the next frame while the GPU draws the last, and the swapchain paces the loop. Desktop keeps the wait.
 
 ### Fixed
+- A rounded clip keeps its corners inside another rounded clip with larger ones. Each corner took the largest radius of any clip, and lost its rounding when that clip's own corner was elsewhere.
+- A shape with a clip of its own inside an overflow fade fades at the fading clip's edges, not at its own.
+- A notch composites its border by the border colour's alpha, as a rect does. A translucent border drew darker and uneven on a notch than on a rect.
 - A frame with more glyphs than `max_glyphs`, or more glass primitives than `max_glass_primitives`, is truncated with a warning instead of aborting on a buffer overrun, as primitives already were.
 - Grayscale text drawn through a transform no longer samples the neighbouring glyphs in the atlas. The quad of a turned glyph is larger than the glyph, and only colour glyphs discarded what lay outside its rectangle, so rotated text drew stray fragments around its letters and its ink grew with the angle.
 - The shadow shaders apply a primitive's local affine: the shadow of a turned or skewed element turns with it, offset included, and the quad covers the turned shadow. Shadows stayed axis-aligned under any rotation, CSS or bound.

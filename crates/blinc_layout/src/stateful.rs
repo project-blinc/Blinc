@@ -3643,7 +3643,8 @@ impl<S: StateTransitions> Stateful<S> {
         // This preserves properties like rounded corners, shadows, overflow, etc.
         let inner_div = self.inner.borrow();
         let base_props = inner_div.render_props();
-        let base_style = inner_div.layout_style().cloned();
+        // The style as built: visibility is applied to what each refresh builds.
+        let base_style = Some(inner_div.style.clone());
         drop(inner_div);
 
         // Store the callback, base props, and base style
@@ -4491,6 +4492,12 @@ impl<S: StateTransitions> Stateful<S> {
         self
     }
 
+    /// Set an inset shadow (builder pattern)
+    pub fn inset_shadow(self, shadow: blinc_core::Shadow) -> Self {
+        self.merge_into_inner(Div::new().inset_shadow(shadow));
+        self
+    }
+
     /// Set small shadow (builder pattern)
     pub fn shadow_sm(self) -> Self {
         self.merge_into_inner(Div::new().shadow_sm());
@@ -5047,6 +5054,11 @@ impl<S: StateTransitions> BoundStateful<S> {
     /// Set shadow (builder pattern)
     pub fn shadow(self, shadow: blinc_core::Shadow) -> Self {
         self.transform_inner(|s| s.shadow(shadow))
+    }
+
+    /// Set an inset shadow (builder pattern)
+    pub fn inset_shadow(self, shadow: blinc_core::Shadow) -> Self {
+        self.transform_inner(|s| s.inset_shadow(shadow))
     }
 
     /// Set small shadow (builder pattern)

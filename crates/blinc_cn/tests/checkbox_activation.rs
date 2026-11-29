@@ -1,4 +1,4 @@
-mod common;
+use crate::common;
 
 use blinc_core::reactive::{Signal, signal};
 use blinc_layout::{

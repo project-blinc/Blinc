@@ -2,7 +2,7 @@
 //! its content its height back in place, the height animating there, and in
 //! single mode the section that was open closes.
 
-mod common;
+use crate::common;
 
 use blinc_layout::LayoutNodeId;
 use blinc_layout::div::div;

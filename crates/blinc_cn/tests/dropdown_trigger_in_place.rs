@@ -1,7 +1,7 @@
 //! A dropdown's trigger is built once: opening the menu turns the chevron or
 //! swaps a custom trigger for its open form, in place.
 
-mod common;
+use crate::common;
 
 use blinc_layout::LayoutNodeId;
 use blinc_layout::div::{Div, div};

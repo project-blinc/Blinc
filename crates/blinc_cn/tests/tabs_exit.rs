@@ -5,7 +5,7 @@
 //! property updates and lay out, start the CSS animations rules give, tick
 //! them and write their values.
 
-mod common;
+use crate::common;
 
 use blinc_cn::cn_styles::CN_STYLES;
 use blinc_cn::{TabsTransition, tabs};

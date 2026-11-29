@@ -4,6 +4,12 @@ All notable changes to `blinc_app` will be documented in this file.
 
 ## [Unreleased]
 
+- Code that scrolls into view inside a rounded or `overflow: hidden` panel is drawn at once, where it stayed blank until the scroll stopped. The same holds for any scrolled text with a clip of its own; images and SVGs take the same clips.
+
+- `Text::word_spacing` is drawn.
+
+- The bold and italic runs of a rich text draw on the baseline of the text beside them. An underline on text positioned by its baseline follows the glyphs.
+
 - Desktop accessibility delivers semantic snapshots, focus and actions through AccessKit. Collection starts on native activation, updates retain stable IDs, unchanged nodes are omitted and deactivation frees the cache. The iOS bridge accepts the expanded role names.
 
 - Programmatic focus wakes idle desktop windows. Mobile frames synchronize overlay and requested focus before applying focus styles.
@@ -16,6 +22,7 @@ All notable changes to `blinc_app` will be documented in this file.
 - The desktop runner has a measurement hook, off unless set: `BLINC_BENCH_WHEEL=<.class|#id>` wheels the page until the first match is in view, waits for it to settle, then feeds horizontal swipes over its centre through the normal input path at 60 steps a second, and exits after `BLINC_BENCH_WHEEL_TURNS` swipes (40 by default). Two builds run under `/usr/bin/time -l` with the same script can be compared by instruction count.
 
 ### Changed
+- The library builds only as an rlib. The staticlib output put every dependency into one archive on each build. That archive was up to a gigabyte, also for a crate that depended on `blinc_app`. To build an iOS static library, run `cargo rustc -p blinc_app --features ios --target aarch64-apple-ios --crate-type staticlib`.
 - `BLINC_DAMAGE_RECT` is read once per process instead of on each frame.
 - Browser frames reuse retained paint for eligible motion and scroll rows instead of walking the tree on every frame. Property, subtree, focus, stylesheet and layout changes invalidate the cache; unsupported content keeps the full-paint path. Unchanged pointer and focus state skips the stylesheet state pass. HTML canvas and worker runners share this path without allocating a static-layer texture.
 - Direct retained frames reuse prepared text and preserve motion glyph row ownership across successive updates. Canvas replay distinguishes actual ordered content from a resolver marker, and leaves unchanged groups intact when no canvas needs splicing.
@@ -60,6 +67,16 @@ All notable changes to `blinc_app` will be documented in this file.
 - The iOS and Android runners present through the compositor as the desktop runner does: a frame with no input, state change, scroll or CSS motion blits the cached static layer and re-records only canvas and overlay content, instead of repainting the tree. Input, text and key events, keyboard insets, rebuilds, stateful updates, scrolling, overlays and CSS state changes request a full paint, and a full paint runs at least once a second. The iOS surface is configured with `COPY_DST`; Android adds it when the surface supports it and otherwise keeps the direct path.
 
 ### Fixed
+- On desktop, hover follows the pointer onto an element drawn over the one it was on, such as a close button over a tab's highlight, and a fast pointer that stops no longer leaves the hover on an element it left.
+- Translucent images and text in an element with a 3D transform are no longer faded twice.
+- An image or icon in an element with a 3D transform is drawn when the element holds no text.
+- An image's brush placeholder is drawn while the image loads.
+- A glass or blur image placeholder blurs what is behind the image while it loads, inside groups, moving containers and 3D layers too, and content painted after the image stays above it. In a moving container inside a 3D layer it shows its tint.
+- A window with a glass element on the page draws its background images. The page background was painted over them, so they did not show. They are drawn over the background and under the glass, which blurs them.
+- Image placeholders are drawn in frames with glass, inside the same clips, transforms and opacity as the image. A CSS translate on an image follows the display scale in those frames.
+- A skeleton image placeholder moves in a window, where it stood still.
+- An image's shadow is drawn once. It was drawn with the element and again with the image, so a translucent shadow came out darker.
+- An SVG inside an overflow fade fades with it, as text and shapes do.
 - A desktop or iOS window that has gone idle draws a frame when a shown scrollbar is due to fade, so the page scrollbar hides 1.5 s after a scroll instead of waiting for the next input, and its fade no longer lands on the frames of whatever the user does next.
 - Text, SVGs and images inside bound or scrolled content no longer draw on top of open menus, selects and toasts. The dynamic batch is drawn by paint layer, each layer followed by the motion content on it. The static batch's foreground (a select list beside bound content) goes in at its own layer, above the moving content and text below it and below overlays, and the dynamic batch's foreground follows. Collected content inside an overlay root takes a layer above what it covers, as the paint walker gives it. A batch that cannot be drawn in parts is drawn whole, with the static foreground below it.
 - Ctrl+Alt layout text uses platform-produced characters instead of a synthesized key fallback; AltGr typing no longer runs ordinary Ctrl editing shortcuts.
@@ -98,6 +115,7 @@ All notable changes to `blinc_app` will be documented in this file.
 - Web wheel input preserves source timestamps and successive finger-stroke boundaries, including Magic Mouse momentum tails and reversals, instead of combining them into one latched gesture.
 - Direct rendering paints foreground popup surfaces after ordinary text and SVGs, keeping background captions behind open controls.
 - Desktop and web runners reconcile overlay focus before styling and share navigation handling. Web consumes navigation keys without browser defaults or duplicate text input; desktop maps Shift+F10 for context menus.
+- A `:root` variable set by a later stylesheet reaches the stylesheets added before it, so an application can override the `--shadow-*` and other tokens the component rules read. Before, it did only after a colour scheme change.
 
 ### Added
 - The iOS runner has measurement hooks, off unless set: `BLINC_BENCH_STATS` prints the build, drawable-acquire and render time of each window of frames (`BLINC_BENCH_WINDOW`, 120 by default) with the process footprint, and `BLINC_BENCH_SCROLL` feeds a scripted drag and fling as touches. `tools/blinc-bench/mobile` has benchmark scenes that use them.

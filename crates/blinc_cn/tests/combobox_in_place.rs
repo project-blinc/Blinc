@@ -2,7 +2,7 @@
 //! rebuilding the search field, a search that matches nothing offers its own
 //! text as the value, and choosing closes the list and shows the choice.
 
-mod common;
+use crate::common;
 
 use blinc_core::context_state::BlincContextState;
 use blinc_core::reactive::{Signal, signal};

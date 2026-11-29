@@ -2,7 +2,7 @@
 //! anywhere, shows the new value in the field in place, and a stepper dims
 //! where a step would change nothing, with no subtree rebuilt.
 
-mod common;
+use crate::common;
 
 use blinc_core::reactive::{Signal, signal};
 use blinc_layout::LayoutNodeId;

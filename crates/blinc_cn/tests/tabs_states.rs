@@ -4,7 +4,7 @@
 //! The walk holds the widget to taking no subtree rebuild, the click that
 //! changes the selection included.
 
-mod common;
+use crate::common;
 
 use blinc_cn::{TabsSize, TabsTransition, tab_item, tabs};
 use blinc_layout::css_parser::{Stylesheet, set_active_stylesheet};

@@ -1,7 +1,7 @@
 //! An OTP input is built once: a value written to its state from anywhere
 //! shows across the slots in place, with no subtree rebuilt.
 
-mod common;
+use crate::common;
 
 use blinc_core::reactive::signal;
 use blinc_layout::LayoutNodeId;

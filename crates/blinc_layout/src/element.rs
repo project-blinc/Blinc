@@ -235,15 +235,16 @@ pub struct RenderProps {
     pub border_radius_explicit: bool,
     /// Corner shape (superellipse n parameter per corner). Default is ROUND (n=1.0).
     pub corner_shape: CornerShape,
-    /// When `true`, the active theme's [`ShapeTokens`](blinc_theme::ShapeTokens)
-    /// must NOT substitute a squircle exponent onto this element's
-    /// corners even if `corner_shape.is_round()`. Used by floating
-    /// overlay widgets (popovers, dropdown panels, select menus,
-    /// combobox lists) that want their chrome to match the surrounding
-    /// UI's circular corners rather than picking up the theme's
-    /// squircle aesthetic. Default `false`: the paint walker is free
-    /// to substitute per the theme.
+    /// Keeps `corner_shape` as it is, round included, from the theme's
+    /// corner smoothing. Set wherever a shape is set, by a builder or a
+    /// rule, and by `lock_corner_shape()` for floating overlay widgets
+    /// that want circular corners under any theme.
     pub corner_shape_locked: bool,
+    /// Set while an animation or a transition writes `corner_shape`, which
+    /// keeps it from the theme's smoothing as `corner_shape_locked` does.
+    pub corner_shape_animated: bool,
+    /// The outline the box's fill, border and shadow follow, where it is not a rounded rectangle.
+    pub notch: Option<std::sync::Arc<crate::notch::NotchShape>>,
     /// Border color (None = no border) - used for uniform borders
     pub border_color: Option<Color>,
     /// Border width in pixels - used for uniform borders
@@ -361,6 +362,8 @@ pub struct RenderProps {
     pub text_align: Option<crate::div::TextAlign>,
     /// Letter spacing override in pixels
     pub letter_spacing: Option<f32>,
+    /// Word spacing override in pixels
+    pub word_spacing: Option<f32>,
     /// SVG fill color override
     pub fill: Option<[f32; 4]>,
     /// SVG stroke color override
@@ -466,6 +469,8 @@ impl Default for RenderProps {
             border_radius_explicit: false,
             corner_shape: CornerShape::default(),
             corner_shape_locked: false,
+            corner_shape_animated: false,
+            notch: None,
             border_color: None,
             border_width: 0.0,
             border_sides: BorderSides::default(),
@@ -525,6 +530,7 @@ impl Default for RenderProps {
             line_height: None,
             text_align: None,
             letter_spacing: None,
+            word_spacing: None,
             fill: None,
             stroke: None,
             stroke_width: None,
@@ -592,6 +598,12 @@ impl RenderProps {
         }
     }
 
+    /// Whether `corner_shape` is drawn as it is, with no theme smoothing in
+    /// place of a round one.
+    pub fn keeps_corner_shape(&self) -> bool {
+        self.corner_shape_locked || self.corner_shape_animated
+    }
+
     /// Marks the properties this value holds away from their defaults as
     /// written by the element itself.
     pub fn record_owned_tiers(&mut self) {
@@ -600,7 +612,10 @@ impl RenderProps {
         let set = [
             (self.background.is_some(), P::Background),
             (self.border_radius_explicit, P::BorderRadius),
-            (self.corner_shape != d.corner_shape, P::CornerShape),
+            (
+                self.corner_shape != d.corner_shape || self.corner_shape_locked,
+                P::CornerShape,
+            ),
             (!self.shadow.is_empty(), P::Shadow),
             (!self.inner_shadow.is_empty(), P::InnerShadow),
             (self.transform.is_some(), P::Transform),
@@ -767,6 +782,13 @@ impl RenderProps {
         if other.border_radius_explicit || other.border_radius != CornerRadius::default() {
             self.border_radius = other.border_radius;
             self.border_radius_explicit = other.border_radius_explicit;
+        }
+        if other.corner_shape_locked || other.corner_shape != CornerShape::default() {
+            self.corner_shape = other.corner_shape;
+            self.corner_shape_locked |= other.corner_shape_locked;
+        }
+        if other.notch.is_some() {
+            self.notch = other.notch.clone();
         }
         // Override border_color if set
         if other.border_color.is_some() {

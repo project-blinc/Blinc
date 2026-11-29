@@ -2,7 +2,7 @@
 //! the bound signal changes, from anywhere, by its `data-state` rule, and its
 //! trigger's chevron and fill follow rules, with no subtree rebuilt.
 
-mod common;
+use crate::common;
 
 use blinc_core::reactive::{Signal, signal};
 use blinc_layout::LayoutNodeId;

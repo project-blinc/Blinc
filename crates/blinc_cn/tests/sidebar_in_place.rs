@@ -1,7 +1,7 @@
 //! A sidebar's rail is built once: collapsing narrows it in place by rule,
 //! and choosing an item moves the active mark, with no subtree rebuilt.
 
-mod common;
+use crate::common;
 
 use blinc_core::reactive::{State, global_dirty_flag, global_graph, signal};
 use blinc_layout::LayoutNodeId;

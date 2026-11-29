@@ -308,9 +308,9 @@ impl CssKeyframes {
         }
 
         // Corner radius
-        if let Some(cr) = &style.corner_radius {
-            props.corner_radius =
-                Some([cr.top_left, cr.top_right, cr.bottom_right, cr.bottom_left]);
+        let corners = style.declared_corners();
+        if corners.iter().any(Option::is_some) {
+            props.corner_radius = Some(corners);
         }
 
         // Corner shape (superellipse)
@@ -396,12 +396,8 @@ impl CssKeyframes {
         if let Some(crate::element_style::StyleDimension::Length(h)) = style.height {
             props.height = Some(h);
         }
-        if let Some(ref p) = style.padding {
-            props.padding = Some([p.top, p.right, p.bottom, p.left]);
-        }
-        if let Some(ref m) = style.margin {
-            props.margin = Some([m.top, m.right, m.bottom, m.left]);
-        }
+        props.padding = style.padding.map(|rect| rect.sides());
+        props.margin = style.margin.map(|rect| rect.sides());
         if let Some(g) = style.gap {
             props.gap = Some(g);
         }

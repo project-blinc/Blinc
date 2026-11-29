@@ -3,6 +3,7 @@ use super::cached_text;
 use super::composite_replay::{ALL_Z, LayerScope, MotionBand};
 use super::frame_dispatch::FrameContent;
 use super::frame_text::{self, PreparedFrameText};
+use super::image_rendering::{blurs_in_the_frame, has_backdrop_placeholder, is_near_view};
 use super::node_rows;
 use super::{
     DebugMode, DrawContext, GpuPaintContext, ImageElement, LayoutNodeId, PrimitiveBatch,
@@ -96,12 +97,15 @@ impl RenderContext {
             && self.cached_glyphs_by_layer.is_some()
             && self.cached_fg_glyphs.is_some()
             && self.cached_css_transformed_text_prims.is_some()
-            && !self.captured_images_need_repaint
+            && !self.images_need_repaint
             && !tree.css_active_off_rows())
         .then(|| self.redraw_canvas_output(tree, width, height))
         .flatten()
         .filter(|_| self.apply_binding_deltas(tree, scale_factor));
         let used_fast_paint = canvas_output.is_some();
+        if !used_fast_paint {
+            self.mark_pending_backdrops(tree);
+        }
 
         // Create a single paint context for all layers with text rendering support
         let rows_mode = self.rows_mode();
@@ -236,8 +240,9 @@ impl RenderContext {
         let mut texts = Vec::new();
         let mut fg_texts = Vec::new();
         let mut motion_subtree_texts: Vec<TextElement> = Vec::new();
-        let mut layer_3d_texts: NodeMap<(Transform3DLayerInfo, Vec<TextElement>)> =
-            std::collections::HashMap::default();
+        // The 3D layers that hold any text, SVG or image, and their content.
+        let mut layers_3d: NodeMap<Transform3DLayerInfo> = std::collections::HashMap::default();
+        let mut layer_3d_texts: NodeMap<Vec<TextElement>> = std::collections::HashMap::default();
         let mut captured = std::collections::HashMap::new();
         if !used_fast_paint {
             self.captured_runs.clear();
@@ -318,11 +323,10 @@ impl RenderContext {
                 continue;
             }
             if let Some(ref info) = text.transform_3d_layer {
-                layer_3d_texts
+                layers_3d
                     .entry(info.node_id)
-                    .or_insert_with(|| (info.clone(), Vec::new()))
-                    .1
-                    .push(text);
+                    .or_insert_with(|| info.clone());
+                layer_3d_texts.entry(info.node_id).or_default().push(text);
             } else if text.composite_ancestor.is_some() {
                 // Route promoted text through its live-opacity overlay patch, including
                 // foreground content.
@@ -371,6 +375,9 @@ impl RenderContext {
                 continue;
             }
             if let Some(ref info) = svg.transform_3d_layer {
+                layers_3d
+                    .entry(info.node_id)
+                    .or_insert_with(|| info.clone());
                 layer_3d_svgs.entry(info.node_id).or_default().push(svg);
             } else if svg.in_motion_subtree || svg.composite_ancestor.is_some() {
                 // Route promoted SVGs through the same live-opacity overlay as their text.
@@ -398,19 +405,29 @@ impl RenderContext {
             )
             .copied()
             .collect();
-        self.captured_images_need_repaint = false;
-        let mut captured_skeleton = false;
+        self.images_need_repaint = false;
+        let mut skeleton_shown = false;
+        let mut glass_placeholders = Vec::new();
         for image in all_images {
             use slotmap::Key as _;
             let key = image.node.data().as_ffi();
+            let missing = !self.image_cache.contains(&image.source);
+            // A skeleton moves, and a glass placeholder is in the cached batch, until the
+            // image arrives.
+            if missing
+                && !self.image_failures.gave_up(&image.source)
+                && is_near_view(&image, (width as f32, height as f32), 0.0)
+            {
+                skeleton_shown |= image.placeholder_type == 3;
+                self.images_need_repaint |=
+                    image.placeholder_type == 3 || has_backdrop_placeholder(&image);
+            }
             if captured_images.contains(&key) {
-                let missing = !self.image_cache.contains(&image.source);
                 let fading = self
                     .image_fade_deadlines
                     .get(&image.source)
                     .is_some_and(|deadline| web_time::Instant::now() < *deadline);
-                self.captured_images_need_repaint |= missing || fading;
-                captured_skeleton |= missing && image.placeholder_type == 3;
+                self.images_need_repaint |= missing || fading;
                 if !used_fast_paint {
                     captured.insert(
                         key,
@@ -425,7 +442,21 @@ impl RenderContext {
                 continue;
             }
 
+            if missing && !used_fast_paint && image.opacity > 0.0 && blurs_in_the_frame(&image) {
+                glass_placeholders.push(self.paint_image(
+                    &image,
+                    image.opacity,
+                    (width, height),
+                    scale_factor,
+                    0,
+                    true,
+                ));
+            }
+
             if let Some(ref info) = image.transform_3d_layer {
+                layers_3d
+                    .entry(info.node_id)
+                    .or_insert_with(|| info.clone());
                 layer_3d_images.entry(info.node_id).or_default().push(image);
             } else if image.in_motion_subtree {
                 motion_subtree_images.push(image);
@@ -450,10 +481,12 @@ impl RenderContext {
                 self.preload_mask_images(&dynamic);
                 self.cached_dynamic_batch = Some(dynamic);
             }
+            // Merging closes the batch's streams, so it follows the deferred content.
+            for glass in glass_placeholders {
+                batch.merge(glass);
+            }
         }
         // Collect unique 3D layer IDs for rendering
-        let layer_3d_ids: Vec<LayoutNodeId> = layer_3d_texts.keys().cloned().collect();
-
         let PreparedFrameText {
             glyphs_by_layer,
             css_transformed_text_prims,
@@ -562,22 +595,18 @@ impl RenderContext {
 
         // Render 3D-layer text/SVGs/images: for each 3D layer group, render to an
         // offscreen texture and blit with the same perspective transform as the parent.
-        for layer_id in &layer_3d_ids {
-            if let Some((info, layer_texts)) = layer_3d_texts.get(layer_id) {
-                let layer_svgs_vec = layer_3d_svgs.get(layer_id);
-                let layer_images_vec = layer_3d_images.get(layer_id);
-                self.render_3d_layer_elements(
-                    target,
-                    info,
-                    layer_texts,
-                    layer_svgs_vec.map(|v| v.as_slice()).unwrap_or(&[]),
-                    layer_images_vec.map(|v| v.as_slice()).unwrap_or(&[]),
-                    scale_factor,
-                );
-            }
+        for (layer_id, info) in &layers_3d {
+            self.render_3d_layer_elements(
+                target,
+                info,
+                layer_3d_texts.get(layer_id).map_or(&[], Vec::as_slice),
+                layer_3d_svgs.get(layer_id).map_or(&[], Vec::as_slice),
+                layer_3d_images.get(layer_id).map_or(&[], Vec::as_slice),
+                scale_factor,
+            );
         }
 
-        self.has_active_flows = captured_skeleton;
+        self.has_active_flows = skeleton_shown;
 
         // Poll the device to free completed command buffers
         self.renderer.poll();

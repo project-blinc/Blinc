@@ -74,8 +74,8 @@ pub(super) fn apply_style_to_textarea_config(
     if let Some(w) = style.border_width {
         cfg.border_width = w;
     }
-    if let Some(cr) = style.corner_radius {
-        cfg.corner_radius = cr.top_left;
+    if let Some(radius) = style.declared_corners()[0] {
+        cfg.corner_radius = radius;
     }
     if let Some(color) = style.text_color {
         cfg.text_color = color;

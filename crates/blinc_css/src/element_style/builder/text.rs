@@ -57,6 +57,12 @@ impl ElementStyle {
         self
     }
 
+    /// Set word spacing in pixels
+    pub fn word_spacing(mut self, spacing: f32) -> Self {
+        self.word_spacing = Some(spacing);
+        self
+    }
+
     /// Set text shadow
     pub fn text_shadow(mut self, shadow: Shadow) -> Self {
         self.text_shadow = Some(shadow);

@@ -1,7 +1,7 @@
 //! A node that follows a bound source swaps its element in place when the
 //! source changes, with no subtree rebuilt.
 
-mod common;
+use crate::common;
 
 use blinc_layout::binding::Reactive;
 use blinc_layout::div::div;

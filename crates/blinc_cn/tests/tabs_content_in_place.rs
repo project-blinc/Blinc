@@ -3,7 +3,7 @@
 //! away, with no subtree rebuild. With a transition the old panel stays
 //! mounted, out of flow, until its exit animation is done.
 
-mod common;
+use crate::common;
 
 use blinc_cn::cn_styles::CN_STYLES;
 use blinc_cn::{TabsTransition, tabs};

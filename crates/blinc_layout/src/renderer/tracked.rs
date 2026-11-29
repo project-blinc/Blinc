@@ -26,6 +26,9 @@ pub(crate) struct Tracked<T, K = ()> {
 /// Entries kept in the log before it gives up and says "everything".
 const LOG_LIMIT: usize = 1 << 16;
 
+/// Room for entries that a map may keep unused before it is worth giving back.
+const SPARE_ENTRIES: usize = 1024;
+
 impl<T, K> Tracked<T, K> {
     pub(crate) fn new(value: T) -> Self {
         Self {
@@ -130,6 +133,16 @@ impl<K: Hash + Eq + Copy, V: Structural, S: BuildHasher> Tracked<IndexMap<K, V, 
         })
     }
 
+    /// Give back the room of values that left, once there is more of it than there are
+    /// values: the map keeps its capacity otherwise. No value changes, so the revision
+    /// stays.
+    pub(crate) fn shrink_if_sparse(&mut self) {
+        let len = self.value.len();
+        if self.value.capacity() - len > len.max(SPARE_ENTRIES) {
+            self.value.shrink_to(len + len / 4);
+        }
+    }
+
     /// Insert a value, logged as inserted.
     pub(crate) fn insert(&mut self, key: K, value: V) -> Option<V> {
         self.revision = self.revision.wrapping_add(1);
@@ -207,5 +220,48 @@ mod tests {
         assert_eq!(map.revision(), written);
         let _ = map.get_mut(&1);
         assert_ne!(map.revision(), written);
+    }
+
+    #[test]
+    fn a_tree_gives_back_the_room_of_the_nodes_that_left() {
+        use crate::div::div;
+        use crate::renderer::RenderTree;
+        use crate::stateful::queue_subtree_rebuild;
+        let rows = |n| {
+            let mut list = div();
+            for _ in 0..n {
+                list = list.child(div().h(1.0));
+            }
+            list
+        };
+        let _ = crate::stateful::take_pending_subtree_rebuilds();
+        let mut tree = RenderTree::from_element(&div().child(div()));
+        tree.compute_layout(100.0, 100.0);
+        let host = tree.layout_tree.children(tree.root().unwrap())[0];
+        let mut show = |tree: &mut RenderTree, n: usize| {
+            queue_subtree_rebuild(host, rows(n));
+            tree.process_pending_subtree_rebuilds();
+            tree.compute_layout(100.0, 100.0);
+        };
+
+        show(&mut tree, 4000);
+        assert!(tree.render_nodes.capacity() >= 4000);
+        let revision = {
+            show(&mut tree, 3);
+            tree.render_nodes.revision()
+        };
+        assert!(
+            tree.render_nodes.capacity() < SPARE_ENTRIES,
+            "capacity {} for {} nodes",
+            tree.render_nodes.capacity(),
+            tree.render_nodes.len()
+        );
+        tree.compute_layout(100.0, 100.0);
+        assert_eq!(tree.render_nodes.revision(), revision);
+        // A map that is only a little sparse keeps its room.
+        show(&mut tree, 600);
+        let held = tree.render_nodes.capacity();
+        show(&mut tree, 300);
+        assert_eq!(tree.render_nodes.capacity(), held);
     }
 }

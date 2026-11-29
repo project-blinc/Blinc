@@ -69,8 +69,17 @@ use crate::widgets::text_input::{
 
 mod bound;
 mod diagnostics;
+mod find;
+mod fold;
 mod hscroll;
 mod ime;
+mod minimap;
+pub use control::{
+    focus_code_editor, focus_code_editor_deferred, refresh_code_editor, replace_all_code_matches,
+    replace_code_match, set_code_top_inset, set_code_value,
+};
+pub use minimap::code_minimap;
+mod control;
 mod search;
 
 pub use diagnostics::{CodeDiagnostic, DiagnosticSeverity, set_code_diagnostics};
@@ -94,8 +103,8 @@ pub struct CodeConfig {
     pub gutter_width: f32,
     /// Padding inside the code block
     pub padding: f32,
-    /// Corner radius
-    pub corner_radius: f32,
+    /// Corner radius over the `.blinc-code` rule's, when set
+    pub corner_radius: Option<f32>,
     /// Background over the `.blinc-code` rule's, when set
     pub bg_color: Option<Color>,
     /// Text colour without syntax highlighting, over the `.blinc-code`
@@ -128,6 +137,12 @@ pub struct CodeConfig {
     /// viewport; leave off when embedding inside a `cn::popover`
     /// or any host overlay that uses click_outside dismissal.
     pub search_enabled: bool,
+    /// Whether the text can be read, selected and copied but not changed.
+    pub read_only: bool,
+    /// How many columns a tab is: what Tab and Shift+Tab indent and dedent by.
+    pub tab_size: usize,
+    /// Shown, dimmed, while there is no text.
+    pub placeholder: Option<String>,
 }
 
 impl Default for CodeConfig {
@@ -138,7 +153,7 @@ impl Default for CodeConfig {
             line_numbers: false,
             gutter_width: 48.0,
             padding: 16.0,
-            corner_radius: 8.0,
+            corner_radius: None,
             bg_color: None,
             text_color: None,
             line_number_color: None,
@@ -150,15 +165,32 @@ impl Default for CodeConfig {
             indent_guide_color: None,
             code_folding: false,
             search_enabled: false,
+            read_only: false,
+            tab_size: 4,
+            placeholder: None,
         }
     }
 }
 
 impl CodeConfig {
+    /// The height of a row in pixels: the font size times the line height,
+    /// whole, so rows laid out one under another are all the same height.
+    pub fn line_height_px(&self) -> f32 {
+        (self.font_size * self.line_height).round()
+    }
+
     /// The colour plain text is styled with. Without a configured one it is
     /// a placeholder: [`build_styled_line`] leaves such text uncoloured.
     fn plain_ink(&self) -> Color {
         self.text_color.unwrap_or(Color::TRANSPARENT)
+    }
+
+    /// Take the colours `highlighter` names. What it leaves unnamed stays as configured, or
+    /// with the stylesheet.
+    fn take_colors(&mut self, highlighter: &dyn SyntaxHighlighter) {
+        self.bg_color = highlighter.background_color().or(self.bg_color);
+        self.text_color = highlighter.default_color().or(self.text_color);
+        self.line_number_color = highlighter.line_number_color().or(self.line_number_color);
     }
 }
 
@@ -241,11 +273,26 @@ pub struct CodeEditorData {
     pub editor_bounds: (f32, f32, f32, f32), // (x, y, width, height)
     /// Signal ID for search state changes (repaints the find bar)
     pub search_signal_id: Option<blinc_core::reactive::SignalId>,
+    /// Whether the press that started the current drag was on the docked minimap.
+    minimap_drag: bool,
+    /// Whether the press that started the current drag was on the vertical scrollbar, which the
+    /// scroll container's own handlers drive.
+    scrollbar_drag: bool,
     /// The editor's own refresh handle, so the find bar can redraw it.
     pub(crate) editor_stateful:
         Option<crate::stateful::SharedState<crate::stateful::TextFieldState>>,
+    /// A find bar other than the built-in one is open, so the matches are marked.
+    pub find_open: bool,
+    /// How much of the top of the view something floats over, such as that bar:
+    /// the first line starts below it and the cursor is kept clear of it. Set
+    /// with [`set_code_top_inset`].
+    top_inset: f32,
+    /// The editor's node, as of the last press on it, for giving it the focus again.
+    pub(crate) editor_node: Option<LayoutNodeId>,
     /// All match positions: (line, start_col, end_col)
     pub search_matches: Vec<(usize, usize, usize)>,
+    /// Why the query matches nothing, when it is a regex that does not compile.
+    pub search_error: Option<String>,
     /// Index of the currently focused match
     pub search_match_idx: usize,
     /// Scroll physics for vertical scrolling
@@ -256,6 +303,8 @@ pub struct CodeEditorData {
     /// start_line is the line with `{` and end_line is the matching `}`.
     /// Lines start_line+1..end_line are hidden when folded.
     pub folded_regions: Vec<(usize, usize)>,
+    /// The lines the folds were last placed on
+    fold_basis: Vec<String>,
     /// Diagnostics shown inline; see [`set_code_diagnostics`].
     pub diagnostics: Vec<CodeDiagnostic>,
     /// The code area's sideways scroll. The code area is its own horizontal scroll container
@@ -324,14 +373,21 @@ pub fn code_editor_state(content: impl Into<String>) -> SharedCodeEditorState {
         search_overlay_handle: None,
         editor_bounds: (0.0, 0.0, 800.0, 300.0),
         search_signal_id: None,
+        minimap_drag: false,
+        scrollbar_drag: false,
         editor_stateful: None,
         diagnostics: Vec::new(),
         h_scroll: Arc::new(Mutex::new(ScrollPhysics::default())),
+        find_open: false,
+        top_inset: 0.0,
+        editor_node: None,
         search_matches: Vec::new(),
+        search_error: None,
         search_match_idx: 0,
         scroll_physics: Arc::new(Mutex::new(ScrollPhysics::default())),
         viewport_height: 0.0,
         folded_regions: Vec::new(),
+        fold_basis: Vec::new(),
     }))
 }
 
@@ -410,6 +466,9 @@ impl CodeEditorData {
 
     /// Undo last change
     pub fn undo(&mut self) -> bool {
+        if self.config.read_only {
+            return false;
+        }
         if let Some(entry) = self.undo_stack.pop() {
             self.redo_stack.push(UndoEntry {
                 lines: self.lines.clone(),
@@ -428,6 +487,9 @@ impl CodeEditorData {
 
     /// Redo last undone change
     pub fn redo(&mut self) -> bool {
+        if self.config.read_only {
+            return false;
+        }
         if let Some(entry) = self.redo_stack.pop() {
             self.undo_stack.push(UndoEntry {
                 lines: self.lines.clone(),
@@ -446,6 +508,9 @@ impl CodeEditorData {
 
     /// Insert text at cursor position
     pub fn insert(&mut self, text: &str) {
+        if self.config.read_only {
+            return;
+        }
         self.push_undo();
         self.delete_selection();
         let start_line = self.cursor.line;
@@ -494,6 +559,9 @@ impl CodeEditorData {
 
     /// Delete backward (backspace)
     pub fn delete_backward(&mut self) {
+        if self.config.read_only {
+            return;
+        }
         if self.delete_selection() {
             return;
         }
@@ -522,6 +590,9 @@ impl CodeEditorData {
 
     /// Delete forward (delete key)
     pub fn delete_forward(&mut self) {
+        if self.config.read_only {
+            return;
+        }
         if self.delete_selection() {
             return;
         }
@@ -550,6 +621,9 @@ impl CodeEditorData {
 
     /// Delete selection. Returns true if a selection was deleted.
     pub fn delete_selection(&mut self) -> bool {
+        if self.config.read_only {
+            return false;
+        }
         if let Some(sel_start) = self.selection_start.take() {
             let (start, end) = order_positions(sel_start, self.cursor);
             if start == end {
@@ -643,9 +717,9 @@ impl CodeEditorData {
         }
         if self.cursor.column > 0 {
             self.cursor.column -= 1;
-        } else if self.cursor.line > 0 {
-            self.cursor.line -= 1;
-            self.cursor.column = self.lines[self.cursor.line].chars().count();
+        } else if let Some(line) = self.line_above(self.cursor.line) {
+            self.cursor.line = line;
+            self.cursor.column = self.lines[line].chars().count();
         }
     }
 
@@ -661,8 +735,8 @@ impl CodeEditorData {
             let line_len = self.lines[self.cursor.line].chars().count();
             if self.cursor.column < line_len {
                 self.cursor.column += 1;
-            } else if self.cursor.line + 1 < self.lines.len() {
-                self.cursor.line += 1;
+            } else if let Some(line) = self.line_below(self.cursor.line) {
+                self.cursor.line = line;
                 self.cursor.column = 0;
             }
         }
@@ -674,9 +748,9 @@ impl CodeEditorData {
         } else if !select {
             self.selection_start = None;
         }
-        if self.cursor.line > 0 {
-            self.cursor.line -= 1;
-            let line_len = self.lines[self.cursor.line].chars().count();
+        if let Some(line) = self.line_above(self.cursor.line) {
+            self.cursor.line = line;
+            let line_len = self.lines[line].chars().count();
             self.cursor.column = self.cursor.column.min(line_len);
         }
     }
@@ -687,9 +761,9 @@ impl CodeEditorData {
         } else if !select {
             self.selection_start = None;
         }
-        if self.cursor.line + 1 < self.lines.len() {
-            self.cursor.line += 1;
-            let line_len = self.lines[self.cursor.line].chars().count();
+        if let Some(line) = self.line_below(self.cursor.line) {
+            self.cursor.line = line;
+            let line_len = self.lines[line].chars().count();
             self.cursor.column = self.cursor.column.min(line_len);
         }
     }
@@ -720,9 +794,11 @@ impl CodeEditorData {
         } else if !select {
             self.selection_start = None;
         }
-        if self.cursor.column == 0 && self.cursor.line > 0 {
-            self.cursor.line -= 1;
-            self.cursor.column = self.lines[self.cursor.line].chars().count();
+        if self.cursor.column == 0
+            && let Some(line) = self.line_above(self.cursor.line)
+        {
+            self.cursor.line = line;
+            self.cursor.column = self.lines[line].chars().count();
         } else if self.cursor.line < self.lines.len() {
             self.cursor.column =
                 text_edit::word_boundary_left(&self.lines[self.cursor.line], self.cursor.column);
@@ -737,8 +813,10 @@ impl CodeEditorData {
         }
         if self.cursor.line < self.lines.len() {
             let line_len = self.lines[self.cursor.line].chars().count();
-            if self.cursor.column >= line_len && self.cursor.line + 1 < self.lines.len() {
-                self.cursor.line += 1;
+            if self.cursor.column >= line_len
+                && let Some(line) = self.line_below(self.cursor.line)
+            {
+                self.cursor.line = line;
                 self.cursor.column = 0;
             } else {
                 self.cursor.column = text_edit::word_boundary_right(
@@ -751,6 +829,9 @@ impl CodeEditorData {
 
     /// Delete word backward (Ctrl/Cmd+Backspace)
     pub fn delete_word_backward(&mut self) {
+        if self.config.read_only {
+            return;
+        }
         if self.delete_selection() {
             return;
         }
@@ -777,6 +858,9 @@ impl CodeEditorData {
 
     /// Delete word forward (Ctrl/Cmd+Delete)
     pub fn delete_word_forward(&mut self) {
+        if self.config.read_only {
+            return;
+        }
         if self.delete_selection() {
             return;
         }
@@ -800,75 +884,6 @@ impl CodeEditorData {
                 self.sync_highlight_cache();
             }
         }
-    }
-
-    /// Detect foldable regions from bracket matching
-    pub fn detect_fold_regions(&self) -> Vec<FoldRegion> {
-        let mut regions = Vec::new();
-        let mut stack: Vec<usize> = Vec::new();
-        for (i, line) in self.lines.iter().enumerate() {
-            if self.is_line_folded(i) {
-                continue;
-            }
-            for ch in line.chars() {
-                if ch == '{' {
-                    stack.push(i);
-                } else if ch == '}'
-                    && let Some(start) = stack.pop()
-                    && start != i
-                {
-                    regions.push(FoldRegion {
-                        start_line: start,
-                        end_line: i,
-                    });
-                }
-            }
-        }
-        regions
-    }
-
-    /// Check if a line is inside a folded region
-    pub fn is_line_folded(&self, line: usize) -> bool {
-        self.folded_regions
-            .iter()
-            .any(|&(start, end)| line > start && line < end)
-    }
-
-    /// Check if a line is the start of a folded region
-    pub fn is_fold_start(&self, line: usize) -> bool {
-        self.folded_regions.iter().any(|&(start, _)| start == line)
-    }
-
-    /// Toggle fold at a line (fold if unfolded, unfold if folded)
-    pub fn toggle_fold(&mut self, line: usize) {
-        // If already folded at this line, unfold
-        if let Some(idx) = self
-            .folded_regions
-            .iter()
-            .position(|&(start, _)| start == line)
-        {
-            self.folded_regions.remove(idx);
-            return;
-        }
-        // Otherwise, find the fold region starting at this line and fold it
-        let regions = self.detect_fold_regions();
-        if let Some(region) = regions.iter().find(|r| r.start_line == line) {
-            self.folded_regions
-                .push((region.start_line, region.end_line));
-            // Move cursor to end of fold start line if it's inside the folded region
-            if self.cursor.line > region.start_line && self.cursor.line <= region.end_line {
-                self.cursor.line = region.start_line;
-                self.cursor.column = self.lines[region.start_line].chars().count();
-            }
-            self.selection_start = None;
-        }
-    }
-
-    /// Get the visible line indices (skipping folded lines)
-    pub fn visible_lines(&self) -> Vec<usize> {
-        (0..self.lines.len())
-            .filter(|&i| !self.is_line_folded(i))
-            .collect()
     }
 
     /// Smart Home: toggle between first non-whitespace and column 0
@@ -896,9 +911,10 @@ impl CodeEditorData {
         } else if !select {
             self.selection_start = None;
         }
-        let line_height = self.config.font_size * self.config.line_height;
-        let page_lines = (self.viewport_height / line_height).floor() as usize;
-        self.cursor.line = self.cursor.line.saturating_sub(page_lines.max(1));
+        let line_height = self.config.line_height_px();
+        let page_lines = (self.view_height() / line_height).floor() as usize;
+        let row = self.row_of(self.cursor.line);
+        self.cursor.line = self.line_at_row(row.saturating_sub(page_lines.max(1)));
         let line_len = self.lines[self.cursor.line].chars().count();
         self.cursor.column = self.cursor.column.min(line_len);
     }
@@ -910,36 +926,45 @@ impl CodeEditorData {
         } else if !select {
             self.selection_start = None;
         }
-        let line_height = self.config.font_size * self.config.line_height;
-        let page_lines = (self.viewport_height / line_height).floor() as usize;
-        let max_line = self.lines.len().saturating_sub(1);
-        self.cursor.line = (self.cursor.line + page_lines.max(1)).min(max_line);
+        let line_height = self.config.line_height_px();
+        let page_lines = (self.view_height() / line_height).floor() as usize;
+        let row = self.row_of(self.cursor.line);
+        self.cursor.line = self.line_at_row(row + page_lines.max(1));
         let line_len = self.lines[self.cursor.line].chars().count();
         self.cursor.column = self.cursor.column.min(line_len);
     }
 
     /// Indent selected lines (Tab with selection) or indent at cursor
     pub fn indent_lines(&mut self) {
+        if self.config.read_only {
+            return;
+        }
+        let width = self.config.tab_size.max(1);
+        let indent = " ".repeat(width);
         if let Some(sel_start) = self.selection_start {
             let (start, end) = order_positions(sel_start, self.cursor);
             self.push_undo();
             for line_idx in start.line..=end.line {
                 if line_idx < self.lines.len() {
-                    self.lines[line_idx] = format!("    {}", self.lines[line_idx]);
+                    self.lines[line_idx] = format!("{indent}{}", self.lines[line_idx]);
                     self.invalidate_highlight_line(line_idx);
                 }
             }
             // Adjust selection and cursor columns
-            self.selection_start = Some(TextPosition::new(start.line, start.column + 4));
-            self.cursor = TextPosition::new(end.line, end.column + 4);
+            self.selection_start = Some(TextPosition::new(start.line, start.column + width));
+            self.cursor = TextPosition::new(end.line, end.column + width);
             self.sync_highlight_cache();
         } else {
-            self.insert("    ");
+            self.insert(&indent);
         }
     }
 
     /// Dedent selected lines (Shift+Tab)
     pub fn dedent_lines(&mut self) {
+        if self.config.read_only {
+            return;
+        }
+        let width = self.config.tab_size.max(1);
         let (start_line, end_line) = if let Some(sel_start) = self.selection_start {
             let (start, end) = order_positions(sel_start, self.cursor);
             (start.line, end.line)
@@ -950,7 +975,7 @@ impl CodeEditorData {
         for line_idx in start_line..=end_line {
             if line_idx < self.lines.len() {
                 let line = &self.lines[line_idx];
-                let spaces = line.chars().take(4).take_while(|c| *c == ' ').count();
+                let spaces = line.chars().take(width).take_while(|c| *c == ' ').count();
                 if spaces > 0 {
                     self.lines[line_idx] = self.lines[line_idx][spaces..].to_string();
                     self.invalidate_highlight_line(line_idx);
@@ -960,216 +985,26 @@ impl CodeEditorData {
         // Adjust cursor column
         if self.cursor.line < self.lines.len() {
             let line_len = self.lines[self.cursor.line].chars().count();
-            self.cursor.column = self.cursor.column.saturating_sub(4).min(line_len);
+            self.cursor.column = self.cursor.column.saturating_sub(width).min(line_len);
         }
         if let Some(ref mut sel) = self.selection_start {
-            sel.column = sel.column.saturating_sub(4);
+            sel.column = sel.column.saturating_sub(width);
         }
         self.sync_highlight_cache();
     }
 
-    /// Execute search: find all matches of query in content.
-    /// Supports plain text and regex (if query starts with /).
-    pub fn execute_search(&mut self) {
-        self.search_matches.clear();
-        self.search_match_idx = 0;
-
-        if self.search_query.is_empty() {
-            return;
-        }
-
-        if self.search_regex {
-            let case_flag = if self.search_case_sensitive {
-                ""
-            } else {
-                "(?i)"
-            };
-            let pattern = format!("{}{}", case_flag, self.search_query);
-            if let Ok(re) = regex::Regex::new(&pattern) {
-                for (line_idx, line) in self.lines.iter().enumerate() {
-                    for m in re.find_iter(line) {
-                        let start_col = line[..m.start()].chars().count();
-                        let end_col = line[..m.end()].chars().count();
-                        self.search_matches.push((line_idx, start_col, end_col));
-                    }
-                }
-            }
-        } else {
-            #[allow(clippy::type_complexity)]
-            let (query_cmp, make_line_cmp): (String, Box<dyn Fn(&str) -> String>) =
-                if self.search_case_sensitive {
-                    (self.search_query.clone(), Box::new(|s: &str| s.to_string()))
-                } else {
-                    (
-                        self.search_query.to_lowercase(),
-                        Box::new(|s: &str| s.to_lowercase()),
-                    )
-                };
-
-            for (line_idx, line) in self.lines.iter().enumerate() {
-                let line_cmp = make_line_cmp(line);
-                let mut search_from = 0;
-                while let Some(byte_pos) = line_cmp[search_from..].find(&query_cmp) {
-                    let abs_byte = search_from + byte_pos;
-                    let start_col = line[..abs_byte].chars().count();
-                    let end_col = start_col + self.search_query.chars().count();
-
-                    // Whole word check
-                    let is_match = if self.search_whole_word {
-                        let before_ok = start_col == 0
-                            || !line
-                                .chars()
-                                .nth(start_col - 1)
-                                .map(|c| c.is_alphanumeric() || c == '_')
-                                .unwrap_or(false);
-                        let after_ok = end_col >= line.chars().count()
-                            || !line
-                                .chars()
-                                .nth(end_col)
-                                .map(|c| c.is_alphanumeric() || c == '_')
-                                .unwrap_or(false);
-                        before_ok && after_ok
-                    } else {
-                        true
-                    };
-
-                    if is_match {
-                        self.search_matches.push((line_idx, start_col, end_col));
-                    }
-                    search_from = abs_byte + query_cmp.len();
-                }
-            }
-        }
-    }
-
-    /// Jump to next search match
-    pub fn search_next(&mut self) {
-        if self.search_matches.is_empty() {
-            return;
-        }
-        self.search_match_idx = (self.search_match_idx + 1) % self.search_matches.len();
-        let (line, col, _) = self.search_matches[self.search_match_idx];
-        self.cursor = TextPosition::new(line, col);
-        self.selection_start = None;
-        self.ensure_cursor_visible();
-    }
-
-    /// Search for `query` and move to the first match at or after the cursor.
-    pub(crate) fn apply_search_query(&mut self, query: String) {
-        self.search_query = query;
-        self.execute_search();
-        if self.search_matches.is_empty() {
-            return;
-        }
-        self.search_match_idx = self
-            .search_matches
-            .iter()
-            .position(|&(l, c, _)| {
-                l > self.cursor.line || (l == self.cursor.line && c >= self.cursor.column)
-            })
-            .unwrap_or(0);
-        let (line, col, _) = self.search_matches[self.search_match_idx];
-        self.cursor = TextPosition::new(line, col);
-        self.selection_start = None;
-        self.ensure_cursor_visible();
-    }
-
-    /// Jump to previous search match
-    pub fn search_prev(&mut self) {
-        if self.search_matches.is_empty() {
-            return;
-        }
-        if self.search_match_idx == 0 {
-            self.search_match_idx = self.search_matches.len() - 1;
-        } else {
-            self.search_match_idx -= 1;
-        }
-        let (line, col, _) = self.search_matches[self.search_match_idx];
-        self.cursor = TextPosition::new(line, col);
-        self.selection_start = None;
-        self.ensure_cursor_visible();
-    }
-
-    /// Insert a character into the search query
-    pub fn search_insert(&mut self, ch: char) {
-        self.search_query.push(ch);
-        self.execute_search();
-        // Jump to nearest match from cursor
-        if !self.search_matches.is_empty() {
-            self.search_match_idx = self
-                .search_matches
-                .iter()
-                .position(|&(l, c, _)| {
-                    l > self.cursor.line || (l == self.cursor.line && c >= self.cursor.column)
-                })
-                .unwrap_or(0);
-            let (line, col, _) = self.search_matches[self.search_match_idx];
-            self.cursor = TextPosition::new(line, col);
-            self.ensure_cursor_visible();
-        }
-    }
-
-    /// Delete last character from search query
-    pub fn search_backspace(&mut self) {
-        self.search_query.pop();
-        self.execute_search();
-    }
-
-    /// Replace the current search match with replacement text
-    pub fn replace_current(&mut self) {
-        if self.search_matches.is_empty() {
-            return;
-        }
-        let (line, col_start, col_end) = self.search_matches[self.search_match_idx];
-        self.push_undo();
-
-        let line_text = &mut self.lines[line];
-        let start_byte = char_to_byte_pos(line_text, col_start);
-        let end_byte = char_to_byte_pos(line_text, col_end);
-        line_text.replace_range(start_byte..end_byte, &self.replace_text);
-
-        self.invalidate_all_highlights();
-        self.execute_search();
-        if !self.search_matches.is_empty() {
-            self.search_match_idx = self.search_match_idx.min(self.search_matches.len() - 1);
-            let (l, c, _) = self.search_matches[self.search_match_idx];
-            self.cursor = TextPosition::new(l, c);
-            self.ensure_cursor_visible();
-        }
-    }
-
-    /// Replace all search matches with replacement text
-    pub fn replace_all(&mut self) {
-        if self.search_matches.is_empty() {
-            return;
-        }
-        self.push_undo();
-
-        // Replace from last to first to preserve earlier positions
-        for &(line, col_start, col_end) in self.search_matches.iter().rev() {
-            let line_text = &mut self.lines[line];
-            let start_byte = char_to_byte_pos(line_text, col_start);
-            let end_byte = char_to_byte_pos(line_text, col_end);
-            line_text.replace_range(start_byte..end_byte, &self.replace_text);
-        }
-
-        self.invalidate_all_highlights();
-        self.search_matches.clear();
-        self.search_match_idx = 0;
-    }
-
     /// Position cursor from click coordinates
     pub fn cursor_from_click(&mut self, x: f32, y: f32) {
-        let line_height = self.config.font_size * self.config.line_height;
-        let visible_row = (y / line_height).floor() as usize;
-        // Map visible row to actual line index (accounts for folded lines)
-        let visible = self.visible_lines();
-        let line_idx = visible
-            .get(visible_row)
-            .copied()
-            .unwrap_or(visible.last().copied().unwrap_or(0));
+        self.cursor = self.position_at(x, y);
+        self.selection_start = None;
+    }
 
-        let line = &self.lines[line_idx];
+    /// The position in the text nearest `(x, y)`, measured from the first row's top left.
+    fn position_at(&mut self, x: f32, y: f32) -> TextPosition {
+        let line_height = self.config.line_height_px();
+        let line_idx = self.line_at_row((y / line_height).floor() as usize);
+
+        let line = self.lines[line_idx].clone();
         let char_count = line.chars().count();
         let mut best_col = char_count;
         for col in 0..=char_count {
@@ -1191,58 +1026,81 @@ impl CodeEditorData {
             }
         }
 
-        self.cursor = TextPosition::new(line_idx, best_col);
-        self.selection_start = None;
+        TextPosition::new(line_idx, best_col)
     }
 
-    /// Get styled content without cache mutation (for minimap etc.)
-    fn get_styled_content_readonly(&self) -> StyledText {
-        if let Some(ref highlighter) = self.highlighter {
-            highlighter.highlight(&self.value())
-        } else {
-            StyledText::plain(&self.value(), self.config.plain_ink())
-        }
+    /// The space above the first line: the padding, and the room under whatever
+    /// floats over the top of the view.
+    pub(crate) fn top_pad(&self) -> f32 {
+        self.config.padding + self.top_inset
     }
 
     /// Total content height in pixels (includes padding)
     pub fn content_height(&self) -> f32 {
-        let line_height = self.config.font_size * self.config.line_height;
-        let pad = self.config.padding;
-        self.lines.len() as f32 * line_height + pad * 2.0
+        let line_height = self.config.line_height_px();
+        let pad = self.top_pad() + self.config.padding;
+        self.visible_lines().len() as f32 * line_height + pad
+    }
+
+    /// The height of the view: the box as laid out, or the height asked for before that.
+    fn view_height(&self) -> f32 {
+        let laid_out = self
+            .scroll_physics
+            .lock()
+            .map_or(0.0, |p| p.viewport_height);
+        if laid_out > 0.0 {
+            laid_out
+        } else {
+            self.viewport_height
+        }
+    }
+
+    /// Whether the cursor's row is at least partly in the view.
+    pub(crate) fn cursor_in_view(&self) -> bool {
+        let line_height = self.config.line_height_px();
+        let top = self.row_of(self.cursor.line) as f32 * line_height + self.top_pad();
+        let offset = self.scroll_physics.lock().map_or(0.0, |p| -p.offset_y);
+        top + line_height > offset && top < offset + self.view_height()
     }
 
     /// Ensure cursor is within the visible scroll viewport.
     /// Only scrolls when cursor would be outside the visible area.
     pub fn ensure_cursor_visible(&mut self) {
+        self.settle_folds();
+        self.reveal_cursor();
         self.keep_caret_in_view_x();
-        let line_height = self.config.font_size * self.config.line_height;
-        let pad = self.config.padding;
-        if self.viewport_height <= 0.0 {
+        let line_height = self.config.line_height_px();
+        let (pad, covered) = (self.top_pad(), self.top_inset);
+        let viewport = self.view_height();
+        if viewport <= 0.0 {
             return;
         }
 
         // Cursor Y in scroll content coordinates (includes top padding)
-        let cursor_y = self.cursor.line as f32 * line_height + pad;
+        let cursor_y = self.row_of(self.cursor.line) as f32 * line_height + pad;
         let cursor_bottom = cursor_y + line_height;
 
         let mut physics = self.scroll_physics.lock().unwrap();
         let current_offset = -physics.offset_y;
-        let visible_bottom = current_offset + self.viewport_height;
+        let visible_bottom = current_offset + viewport;
 
-        // Only scroll if cursor is outside the visible range
-        if cursor_y >= current_offset && cursor_bottom <= visible_bottom {
+        // Only scroll if cursor is outside the visible range, which starts below
+        // what covers the top of the view.
+        let clear_top = cursor_y - covered;
+        if clear_top >= current_offset && cursor_bottom <= visible_bottom {
             return; // Cursor is visible, no scroll needed
         }
 
         let mut new_offset = current_offset;
-        if cursor_y < current_offset {
-            new_offset = cursor_y;
+        if clear_top < current_offset {
+            new_offset = clear_top;
         }
         if cursor_bottom > visible_bottom {
-            new_offset = cursor_bottom - self.viewport_height;
+            new_offset = cursor_bottom - viewport;
         }
 
-        let max_scroll = (self.content_height() - self.viewport_height).max(0.0);
+        let content = physics.fitted_height(self.content_height(), viewport);
+        let max_scroll = (content - viewport).max(0.0);
         new_offset = new_offset.clamp(0.0, max_scroll);
         physics.offset_y = -new_offset;
     }
@@ -1372,13 +1230,8 @@ impl Code {
     }
 
     pub fn syntax(mut self, config: SyntaxConfig) -> Self {
-        let bg_color = config.highlighter().background_color();
-        let text_color = config.highlighter().default_color();
-        let line_number_color = config.highlighter().line_number_color();
+        self.config.take_colors(config.highlighter());
         self.highlighter = Some(config.into_arc());
-        self.config.bg_color = Some(bg_color);
-        self.config.text_color = Some(text_color);
-        self.config.line_number_color = Some(line_number_color);
         self.rebuild_inner();
         self
     }
@@ -1420,11 +1273,10 @@ impl Code {
     }
 
     fn create_visual_structure(&self) -> Div {
-        let mut container = div()
-            .class("blinc-code")
-            .flex_row()
-            .rounded(self.config.corner_radius)
-            .overflow_clip();
+        let mut container = div().class("blinc-code").flex_row().overflow_clip();
+        if let Some(radius) = self.config.corner_radius {
+            container = container.rounded(radius);
+        }
         if let Some(bg) = self.config.bg_color {
             container = container.bg(bg);
         }
@@ -1438,7 +1290,7 @@ impl Code {
         }
 
         let styled = self.get_styled_content();
-        let line_height_px = self.config.font_size * self.config.line_height;
+        let line_height_px = self.config.line_height_px();
         let num_lines = styled.line_count().max(1);
 
         if self.config.line_numbers {
@@ -1450,7 +1302,7 @@ impl Code {
                 &[],
                 &[],
                 None,
-                self.config.padding,
+                (self.config.padding, self.config.padding),
             ));
         }
 
@@ -1461,12 +1313,8 @@ impl Code {
             .padding_y_px(self.config.padding);
 
         for styled_line in &styled.lines {
-            code_area = code_area.child(build_styled_line(
-                styled_line,
-                &self.config,
-                line_height_px,
-                self.highlighter.is_none(),
-            ));
+            code_area =
+                code_area.child(build_styled_line(styled_line, &self.config, line_height_px));
         }
 
         container.child(scroll_sideways(code_area))
@@ -1486,7 +1334,7 @@ impl Code {
         self
     }
     pub fn rounded(mut self, radius: f32) -> Self {
-        self.config.corner_radius = radius;
+        self.config.corner_radius = Some(radius);
         self
     }
     pub fn border(mut self, width: f32, color: Color) -> Self {
@@ -1588,6 +1436,7 @@ impl CodeEditor {
                         Ok(d) => d,
                         Err(_) => return,
                     };
+                    d.editor_node = Some(ctx.node_id);
 
                     // Store editor bounds for overlay positioning
                     d.editor_bounds = (
@@ -1596,6 +1445,24 @@ impl CodeEditor {
                         ctx.bounds_width,
                         ctx.bounds_height,
                     );
+
+                    // A press on the scrollbar is the scroll container's; one on the docked
+                    // minimap scrolls. Neither places the caret.
+                    d.scrollbar_drag = d.scroll_physics.lock().is_ok_and(|p| {
+                        p.hit_test_scrollbar(click_x, click_y)
+                            != crate::widgets::scroll::ScrollbarHitResult::None
+                    });
+                    if d.scrollbar_drag {
+                        d.minimap_drag = false;
+                        return;
+                    }
+                    d.minimap_drag =
+                        d.config.minimap && click_x >= ctx.bounds_width - d.config.minimap_width;
+                    if d.minimap_drag {
+                        drop(d);
+                        minimap::scroll_to(&data_for_click, click_y, ctx.bounds_height);
+                        return;
+                    }
 
                     // Focus via FSM
                     {
@@ -1660,17 +1527,12 @@ impl CodeEditor {
                         0.0
                     };
                     let scroll_offset = d.scroll_physics.lock().map(|p| -p.offset_y).unwrap_or(0.0);
-                    let adjusted_y = (click_y - d.config.padding + scroll_offset).max(0.0);
+                    let adjusted_y = (click_y - d.top_pad() + scroll_offset).max(0.0);
 
                     // Check if click is in the gutter → toggle fold only, skip cursor logic
                     if d.config.code_folding && click_x < gutter_w {
-                        let line_height = d.config.font_size * d.config.line_height;
-                        let visible_row = (adjusted_y / line_height).floor() as usize;
-                        let visible = d.visible_lines();
-                        let line_idx = visible
-                            .get(visible_row)
-                            .copied()
-                            .unwrap_or(visible.last().copied().unwrap_or(0));
+                        let line_height = d.config.line_height_px();
+                        let line_idx = d.line_at_row((adjusted_y / line_height).floor() as usize);
                         d.toggle_fold(line_idx);
                         d.invalidate_all_highlights();
                         // Don't touch cursor, selection, or drag state
@@ -1712,11 +1574,15 @@ impl CodeEditor {
                                     ctx.bounds_x + click_x,
                                     ctx.bounds_y + click_y,
                                     0.0,
-                                    d.config.font_size * d.config.line_height,
-                                    edit_menu_actions::CUT
-                                        | edit_menu_actions::COPY
-                                        | edit_menu_actions::PASTE
-                                        | edit_menu_actions::SELECT_ALL,
+                                    d.config.line_height_px(),
+                                    if d.config.read_only {
+                                        edit_menu_actions::COPY | edit_menu_actions::SELECT_ALL
+                                    } else {
+                                        edit_menu_actions::CUT
+                                            | edit_menu_actions::COPY
+                                            | edit_menu_actions::PASTE
+                                            | edit_menu_actions::SELECT_ALL
+                                    },
                                 );
                             }
                         } else if touch {
@@ -1729,7 +1595,7 @@ impl CodeEditor {
                             // long-press UX and stays consistent
                             // with the double-tap behavior above.
                             d.drag_anchor = None;
-                            let line_height = d.config.font_size * d.config.line_height;
+                            let line_height = d.config.line_height_px();
                             let captured_cursor = d.cursor;
                             crate::widgets::text_edit::haptic_selection();
                             crate::widgets::text_edit::hide_edit_menu();
@@ -1785,11 +1651,19 @@ impl CodeEditor {
                     Ok(d) => d,
                     Err(_) => return,
                 };
+                if d.scrollbar_drag {
+                    return;
+                }
+                if d.minimap_drag {
+                    drop(d);
+                    minimap::scroll_to(&data_for_drag, ctx.local_y, ctx.bounds_height);
+                    return;
+                }
                 if !d.focused {
                     return;
                 }
 
-                let gutter_offset = if d.config.line_numbers {
+                let gutter_offset = if d.config.line_numbers || d.config.code_folding {
                     d.config.gutter_width
                 } else {
                     0.0
@@ -1797,34 +1671,10 @@ impl CodeEditor {
                 let adjusted_x =
                     (ctx.local_x - gutter_offset - d.config.padding).max(0.0) + d.scroll_x();
                 let scroll_offset = d.scroll_physics.lock().map(|p| -p.offset_y).unwrap_or(0.0);
-                let adjusted_y = (ctx.local_y - d.config.padding + scroll_offset).max(0.0);
+                let adjusted_y = (ctx.local_y - d.top_pad() + scroll_offset).max(0.0);
 
                 // Move cursor to drag position (selection_start stays at mouse-down position)
-                let line_height = d.config.font_size * d.config.line_height;
-                let line_idx = ((adjusted_y / line_height).floor() as usize)
-                    .min(d.lines.len().saturating_sub(1));
-                let line = d.lines[line_idx].clone();
-                let char_count = line.chars().count();
-                let mut best_col = char_count;
-                for col in 0..=char_count {
-                    let text_before: String = line.chars().take(col).collect();
-                    let w = d.measure_mono(&text_before);
-                    if w >= adjusted_x {
-                        if col > 0 {
-                            let prev: String = line.chars().take(col - 1).collect();
-                            let prev_w = d.measure_mono(&prev);
-                            best_col = if (adjusted_x - prev_w).abs() < (adjusted_x - w).abs() {
-                                col - 1
-                            } else {
-                                col
-                            };
-                        } else {
-                            best_col = 0;
-                        }
-                        break;
-                    }
-                }
-                let new_cursor = TextPosition::new(line_idx, best_col);
+                let new_cursor = d.position_at(adjusted_x, adjusted_y);
 
                 if crate::widgets::text_input::is_touch_input() {
                     // Touch drag = move cursor without starting a
@@ -1874,7 +1724,7 @@ impl CodeEditor {
                         Ok(d) => d,
                         Err(_) => return,
                     };
-                    if !d.focused {
+                    if !d.focused || d.config.read_only {
                         return;
                     }
                     // Skip control characters and modifier combos (Cmd+C/V/Z etc.)
@@ -1946,11 +1796,15 @@ impl CodeEditor {
                     let mut cursor_changed = true;
                     let mut text_changed = false;
                     let mut needs_visual_refresh = false;
+                    // The find bar shows what a shortcut changed: its count, toggles and replace row.
+                    let mut search_changed = false;
 
                     // Platform modifier: Cmd on macOS, Ctrl elsewhere
                     let mod_key = ctx.command_modifier();
 
                     match ctx.key_code {
+                        // Nothing changes a read-only editor.
+                        8 | 9 | 13 | 127 if d.config.read_only => cursor_changed = false,
                         8 => {
                             // Backspace / Cmd+Backspace
                             if mod_key {
@@ -2019,6 +1873,8 @@ impl CodeEditor {
                             }
                             text_changed = true;
                         }
+                        // A find bar of its owner's is open: Esc closes that, not the editor.
+                        27 if d.find_open => cursor_changed = false,
                         27 => {
                             // Escape — blur editor
                             d.focused = false;
@@ -2046,16 +1902,15 @@ impl CodeEditor {
                                         }
                                         cursor_changed = false;
                                     }
-                                    // X = Cut
+                                    // X = Cut, which only copies from a read-only editor
                                     88 => {
                                         if let Some(selected) = d.selected_text() {
                                             text_edit::clipboard_write(&selected);
-                                            d.delete_selection();
-                                            text_changed = true;
+                                            text_changed = d.delete_selection();
                                         }
                                     }
                                     // V = Paste
-                                    86 => {
+                                    86 if !d.config.read_only => {
                                         if let Some(clip) = text_edit::clipboard_read() {
                                             d.insert(&clip);
                                             text_changed = true;
@@ -2068,6 +1923,15 @@ impl CodeEditor {
                                             close_search_overlay(&mut d);
                                         } else {
                                             d.search_active = true;
+                                            // A one-line selection is what to look for.
+                                            if let Some(picked) = d.take_search_seed() {
+                                                if let Ok(mut field) = d.search_input_state.lock() {
+                                                    field.cursor = picked.chars().count();
+                                                    field.selection_start = Some(0);
+                                                    field.value = picked.clone();
+                                                }
+                                                d.apply_search_query(picked);
+                                            }
                                         }
                                         needs_visual_refresh = true;
                                         cursor_changed = false;
@@ -2080,6 +1944,7 @@ impl CodeEditor {
                                             } else {
                                                 d.search_next();
                                             }
+                                            search_changed = true;
                                         }
                                     }
                                     // H = Toggle replace bar
@@ -2089,6 +1954,7 @@ impl CodeEditor {
                                         }
                                         d.replace_active = !d.replace_active;
                                         needs_visual_refresh = true;
+                                        search_changed = true;
                                         cursor_changed = false;
                                     }
                                     // R = Toggle regex mode (when search active)
@@ -2097,11 +1963,12 @@ impl CodeEditor {
                                             d.search_regex = !d.search_regex;
                                             d.execute_search();
                                             needs_visual_refresh = true;
+                                            search_changed = true;
                                             cursor_changed = false;
                                         }
                                     }
                                     // Z = Undo / Shift+Z = Redo
-                                    90 => {
+                                    90 if !d.config.read_only => {
                                         if ctx.shift {
                                             d.redo();
                                         } else {
@@ -2129,10 +1996,13 @@ impl CodeEditor {
                     let should_open_search = d.search_active && d.search_overlay_handle.is_none();
                     let needs_editor_refresh =
                         cursor_changed || text_changed || needs_visual_refresh;
-                    (needs_editor_refresh, should_open_search)
+                    (needs_editor_refresh, should_open_search, search_changed)
                 };
                 if let Some((cb, value)) = changed {
                     cb(&value);
+                }
+                if needs_refresh.2 {
+                    fire_search_signal(&data_for_key);
                 }
                 if needs_refresh.1 {
                     // Open search overlay — don't refresh editor for this
@@ -2190,7 +2060,9 @@ impl CodeEditor {
                     if let Some(bg) = data.config.bg_color {
                         container.set_bg(bg);
                     }
-                    container.set_rounded(data.config.corner_radius);
+                    if let Some(radius) = data.config.corner_radius {
+                        container.set_rounded(radius);
+                    }
 
                     container.set_child(content);
                 },
@@ -2220,16 +2092,10 @@ impl CodeEditor {
     }
 
     pub fn syntax(self, syntax_config: SyntaxConfig) -> Self {
-        let bg = syntax_config.highlighter().background_color();
-        let text_col = syntax_config.highlighter().default_color();
-        let ln = syntax_config.highlighter().line_number_color();
-        let hl = syntax_config.into_arc();
         {
             let mut d = self.state.lock().unwrap();
-            d.highlighter = Some(hl);
-            d.config.bg_color = Some(bg);
-            d.config.text_color = Some(text_col);
-            d.config.line_number_color = Some(ln);
+            d.config.take_colors(syntax_config.highlighter());
+            d.highlighter = Some(syntax_config.into_arc());
         }
         self
     }
@@ -2266,6 +2132,24 @@ impl CodeEditor {
         self
     }
 
+    /// Let the text be read, selected and copied but not changed.
+    pub fn read_only(self, read_only: bool) -> Self {
+        self.state.lock().unwrap().config.read_only = read_only;
+        self
+    }
+
+    /// How many columns Tab and Shift+Tab indent and dedent by, 4 unless set.
+    pub fn tab_size(self, columns: usize) -> Self {
+        self.state.lock().unwrap().config.tab_size = columns.max(1);
+        self
+    }
+
+    /// Text shown, dimmed, while there is none.
+    pub fn placeholder(self, text: impl Into<String>) -> Self {
+        self.state.lock().unwrap().config.placeholder = Some(text.into());
+        self
+    }
+
     pub fn line_height(self, multiplier: f32) -> Self {
         self.state.lock().unwrap().config.line_height = multiplier;
         self
@@ -2291,7 +2175,9 @@ impl CodeEditor {
         self
     }
 
-    /// Show minimap on the right side
+    /// Dock a minimap at the editor's right edge: a bar for each visible line and a slider for
+    /// the part in view, which follow scrolling and edits. A press or a drag on it scrolls the
+    /// editor. The code area is narrowed by `minimap_width` to make room for it.
     pub fn minimap(self, enabled: bool) -> Self {
         self.state.lock().unwrap().config.minimap = enabled;
         self
@@ -2316,15 +2202,14 @@ impl CodeEditor {
     }
     pub fn h(mut self, px: f32) -> Self {
         self.inner = self.inner.h(px);
-        // Update viewport height for scroll calculations
-        let (vh, physics) = {
+        // The view's height until layout reports it
+        let physics = {
             let mut d = self.state.lock().unwrap();
-            let vh = (px - d.config.padding * 2.0).max(0.0);
-            d.viewport_height = vh;
-            (vh, Arc::clone(&d.scroll_physics))
+            d.viewport_height = px;
+            Arc::clone(&d.scroll_physics)
         };
         if let Ok(mut p) = physics.lock() {
-            p.viewport_height = vh;
+            p.viewport_height = px;
         }
         self
     }
@@ -2337,7 +2222,7 @@ impl CodeEditor {
         self
     }
     pub fn rounded(self, radius: f32) -> Self {
-        self.state.lock().unwrap().config.corner_radius = radius;
+        self.state.lock().unwrap().config.corner_radius = Some(radius);
         self
     }
     pub fn m(mut self, value: f32) -> Self {
@@ -2424,11 +2309,12 @@ fn build_gutter(
     fold_regions: &[FoldRegion],
     folded_starts: &[usize],
     diagnostics: Option<&[CodeDiagnostic]>,
-    pad: f32,
+    (top, pad): (f32, f32),
 ) -> Div {
     let has_fold = config.code_folding;
 
     let mut col = div().flex_col().justify_start().padding_y_px(pad);
+    col.style.padding.top = taffy::LengthPercentage::length(top);
     let number = |line_idx: usize| {
         let txt = code_face(
             text(format!("{}", line_idx + 1))
@@ -2531,10 +2417,8 @@ fn build_styled_line(
     styled_line: &crate::styled_text::StyledLine,
     config: &CodeConfig,
     line_height_px: f32,
-    plain: bool,
 ) -> Div {
     let mut line_div = div().h(line_height_px).flex_row().items_center();
-    let inherit = plain && config.text_color.is_none();
 
     if styled_line.spans.is_empty() {
         line_div = line_div.child(text(" ").size(config.font_size));
@@ -2542,8 +2426,17 @@ fn build_styled_line(
         for span in &styled_line.spans {
             let span_text = &styled_line.text[span.start..span.end];
             let mut txt = text(span_text).size(config.font_size).no_wrap();
-            if !inherit {
+            if let Some(token) = &span.token_type {
+                txt = txt.class(token.css_class());
+            }
+            // A transparent span is the stylesheet's to colour, by its token's class or from
+            // the block, unless a text colour is configured for what is no token.
+            if span.color.a > 0.0 {
                 txt = txt.color(span.color);
+            } else if span.token_type.is_none()
+                && let Some(color) = config.text_color
+            {
+                txt = txt.color(color);
             }
             if span.bold {
                 txt = txt.bold();
@@ -2554,93 +2447,6 @@ fn build_styled_line(
     }
 
     line_div
-}
-
-/// Build a minimap — a scaled-down overview of all code lines
-/// Build a minimap widget from code editor state.
-/// This should be placed as a sibling OUTSIDE the code_editor, not inside it.
-pub fn code_minimap(state: &SharedCodeEditorState) -> Div {
-    let data = state.lock().unwrap();
-    let line_height_px = data.config.font_size * data.config.line_height;
-    build_minimap(&data, line_height_px)
-}
-
-fn build_minimap(data: &CodeEditorData, line_height_px: f32) -> Div {
-    let config = &data.config;
-    let minimap_line_h = 2.0_f32; // Each line is 2px tall in minimap
-    let visible_lines = data.visible_lines();
-    let total_h = visible_lines.len() as f32 * minimap_line_h;
-
-    let mut minimap = div()
-        .class("blinc-code-minimap")
-        .flex_col()
-        .w(config.minimap_width)
-        .padding_y_px(4.0)
-        .padding_x_px(2.0);
-
-    // Viewport indicator
-    let viewport_h = data.viewport_height;
-    let content_h = data.content_height();
-    let scroll_offset = data
-        .scroll_physics
-        .lock()
-        .map(|p| -p.offset_y)
-        .unwrap_or(0.0);
-    let viewport_ratio = if content_h > 0.0 {
-        viewport_h / content_h
-    } else {
-        1.0
-    };
-    let indicator_h = (total_h * viewport_ratio).max(8.0);
-    let indicator_top = if content_h > viewport_h {
-        (scroll_offset / (content_h - viewport_h)) * (total_h - indicator_h)
-    } else {
-        0.0
-    };
-
-    // Build minimap content with viewport indicator
-    let mut content = div().flex_col().relative().w_full();
-
-    // Viewport indicator (absolute positioned)
-    content = content.child(
-        div()
-            .absolute()
-            .left(0.0)
-            .top(indicator_top + 4.0)
-            .w_full()
-            .h(indicator_h)
-            .class("blinc-code-minimap-slider")
-            .rounded(1.0),
-    );
-
-    // Render each visible line as a thin colored bar
-    let styled = data.get_styled_content_readonly();
-    let inherit = data.highlighter.is_none() && config.text_color.is_none();
-    for &line_idx in &visible_lines {
-        if line_idx >= styled.lines.len() {
-            break;
-        }
-        let styled_line = &styled.lines[line_idx];
-        let line_text = &styled_line.text;
-        let char_count = line_text.chars().count();
-
-        // Line width proportional to content length (capped)
-        let width_ratio = (char_count as f32 / 80.0).min(1.0);
-        let bar_w = (config.minimap_width - 4.0) * width_ratio;
-
-        // The first span's colour, or the `.blinc-code-minimap-line` rule's
-        let mut bar = div()
-            .class("blinc-code-minimap-line")
-            .h(minimap_line_h)
-            .w(bar_w)
-            .rounded(0.5);
-        if let Some(span) = styled_line.spans.first().filter(|_| !inherit) {
-            bar = bar.bg(span.color.with_alpha(0.8));
-        }
-        content = content.child(bar);
-    }
-
-    minimap.child(content)
 }
 
 /// Build indentation guides as absolutely-positioned vertical lines.
@@ -2750,7 +2556,7 @@ fn build_indent_guides(
     data: &CodeEditorData,
     visible_lines: &[usize],
     line_height_px: f32,
-    pad: f32,
+    (top_pad, pad): (f32, f32),
 ) -> Vec<Div> {
     let guide_color = data.config.indent_guide_color;
     let fold_regions = data.detect_fold_regions();
@@ -2780,7 +2586,7 @@ fn build_indent_guides(
         if let (Some(&vis_start), Some(&vis_end)) =
             (line_to_vis.get(&guide_start), line_to_vis.get(&guide_end))
         {
-            let top = vis_start as f32 * line_height_px + pad;
+            let top = vis_start as f32 * line_height_px + top_pad;
             let h = (vis_end - vis_start + 1) as f32 * line_height_px;
             if h > 0.0 {
                 let guide = div()
@@ -2809,32 +2615,40 @@ fn build_editor_content(
     shared_state: Option<&SharedCodeEditorState>,
     instance_key: &str,
 ) -> Div {
+    data.settle_folds();
+    data.reveal_cursor();
+    // A box that cuts only the padding under the text has nothing to scroll.
+    if let Ok(mut physics) = data.scroll_physics.lock() {
+        physics.fit_slack = data.config.padding;
+    }
     let styled = data.get_styled_content();
     let (content_w, h_scroll) = (data.content_width(), Arc::clone(&data.h_scroll));
     // Diagnostics measure text, which needs the editor mutably, before its config is borrowed.
     let diagnostic_overlays = {
-        let (lh, pad) = (
-            data.config.font_size * data.config.line_height,
-            data.config.padding,
-        );
+        let (lh, pad) = (data.config.line_height_px(), data.config.padding);
         let visible = data.visible_lines();
-        diagnostics::overlays(data, &visible, lh, pad)
+        diagnostics::overlays(data, &visible, lh, (data.top_pad(), pad))
     };
+    let top = data.top_pad();
     let config = &data.config;
-    let line_height_px = config.font_size * config.line_height;
+    let line_height_px = config.line_height_px();
     let visible_lines = data.visible_lines();
 
     // The Stateful container uses overflow_y_scroll, so its direct child
     // must grow taller than the viewport for scrolling to work.
-    // Use a single flex_row: [gutter | code_area | minimap]
-    let mut container = div().flex_row().w_full();
-
+    // Use a single flex_row: [gutter | code_area | minimap spacer], the minimap fixed over it.
+    // The row is as tall as its lines: the code area sits in a horizontal scroll, which does not
+    // pass its height up, so without a gutter nothing else would make the row overflow.
     let pad = config.padding;
+    let mut container = div()
+        .flex_row()
+        .w_full()
+        .min_h(visible_lines.len() as f32 * line_height_px + top + pad);
     let mut code_area = div().flex_col().flex_grow().relative();
 
     // Current line highlight (subtle background behind active line)
     if is_focused && data.selection_start.is_none() {
-        let line_top = data.cursor.line as f32 * line_height_px + pad;
+        let line_top = data.row_of(data.cursor.line) as f32 * line_height_px + top;
         let line = div()
             .class("blinc-code-active-line")
             .absolute()
@@ -2853,9 +2667,9 @@ fn build_editor_content(
         let (start, end) = order_positions(sel_start, data.cursor);
         if start != end {
             let sel_color = config.selection_color;
-            for line_idx in start.line..=end.line {
-                if line_idx >= data.lines.len() {
-                    break;
+            for (row, &line_idx) in visible_lines.iter().enumerate() {
+                if line_idx < start.line || line_idx > end.line {
+                    continue;
                 }
                 let line_text = &data.lines[line_idx];
                 let line_char_count = line_text.chars().count();
@@ -2889,15 +2703,14 @@ fn build_editor_content(
                 };
 
                 if width > 0.0 {
-                    let sel_top = line_idx as f32 * line_height_px + pad;
+                    let sel_top = row as f32 * line_height_px + top;
                     let sel = div()
                         .class("blinc-code-selection")
                         .absolute()
                         .left(x_start + pad)
                         .top(sel_top)
                         .w(width)
-                        .h(line_height_px)
-                        .rounded(2.0);
+                        .h(line_height_px);
                     code_area = code_area.child(match sel_color {
                         Some(c) => sel.bg(c),
                         None => sel,
@@ -2925,7 +2738,7 @@ fn build_editor_content(
                             .take(1)
                             .collect::<String>(),
                     );
-                    let y = vis_row as f32 * line_height_px + pad;
+                    let y = vis_row as f32 * line_height_px + top;
                     code_area = code_area.child(
                         div()
                             .class("blinc-code-bracket")
@@ -2943,13 +2756,13 @@ fn build_editor_content(
 
     // Indentation guides (behind text)
     if config.indent_guides {
-        for guide_div in build_indent_guides(data, &visible_lines, line_height_px, pad) {
+        for guide_div in build_indent_guides(data, &visible_lines, line_height_px, (top, pad)) {
             code_area = code_area.child(guide_div);
         }
     }
 
     // Search match highlights
-    if data.search_active && !data.search_matches.is_empty() {
+    if (data.search_active || data.find_open) && !data.search_matches.is_empty() {
         for (match_idx, &(line_idx, col_start, col_end)) in data.search_matches.iter().enumerate() {
             if let Some(vis_row) = visible_lines.iter().position(|&l| l == line_idx)
                 && line_idx < data.lines.len()
@@ -2962,7 +2775,7 @@ fn build_editor_content(
                     .collect();
                 let x = data.measure_mono(&before) + pad;
                 let w = data.measure_mono(&matched);
-                let y = vis_row as f32 * line_height_px + pad;
+                let y = vis_row as f32 * line_height_px + top;
                 let mut mark = div()
                     .class("blinc-code-find-match")
                     .absolute()
@@ -2983,20 +2796,37 @@ fn build_editor_content(
         code_area = code_area.child(overlay);
     }
 
+    if data.is_empty()
+        && let Some(hint) = &config.placeholder
+    {
+        code_area = code_area.child(
+            div()
+                .class("blinc-code-placeholder")
+                .absolute()
+                .left(pad)
+                .top(top)
+                .h(line_height_px)
+                .pointer_events_none()
+                .child(
+                    text(hint.clone())
+                        .size(config.font_size)
+                        .monospace()
+                        .no_wrap()
+                        .pointer_events_none(),
+                ),
+        );
+    }
+
     // Text lines in a padded wrapper (only visible lines)
     let mut text_wrapper = div()
         .flex_col()
         .justify_start()
         .padding_x_px(pad)
         .padding_y_px(pad);
+    text_wrapper.style.padding.top = taffy::LengthPercentage::length(top);
     for &line_idx in &visible_lines {
         let line_div = if line_idx < styled.lines.len() {
-            let mut ld = build_styled_line(
-                &styled.lines[line_idx],
-                config,
-                line_height_px,
-                data.highlighter.is_none(),
-            );
+            let mut ld = build_styled_line(&styled.lines[line_idx], config, line_height_px);
             // Show fold indicator on fold start lines
             if config.code_folding && data.is_fold_start(line_idx) {
                 let hint = code_face(
@@ -3039,8 +2869,9 @@ fn build_editor_content(
             pad
         };
 
+        let cursor_row = visible_lines.binary_search(&cursor_line).unwrap_or(0);
         let cursor_top =
-            (cursor_line as f32 * line_height_px) + (line_height_px - cursor_height) / 2.0 + pad;
+            (cursor_row as f32 * line_height_px) + (line_height_px - cursor_height) / 2.0 + top;
 
         let cursor_state_clone = Arc::clone(&data.cursor_state);
         let cursor_color = config.cursor_color.unwrap_or_else(caret_ink);
@@ -3089,7 +2920,7 @@ fn build_editor_content(
         code_area = code_area.child(cursor_canvas);
     }
 
-    // Build layout: [gutter | code_area] (scrollable) + minimap (fixed overlay)
+    // Build layout: [gutter | code_area] (scrollable), then the minimap when it is on.
     // overflow_y_scroll on the Stateful parent handles scrolling
     if config.line_numbers || config.code_folding {
         let fold_regions = data.detect_fold_regions();
@@ -3101,7 +2932,7 @@ fn build_editor_content(
             &fold_regions,
             &folded_starts,
             Some(&data.diagnostics),
-            pad,
+            (top, pad),
         ));
     }
     // Search bar is rendered as an overlay (not inside scroll content). The code area scrolls
@@ -3112,6 +2943,12 @@ fn build_editor_content(
             .flex_grow()
             .child(code_area.class("blinc-code-area").min_w(content_w)),
     );
+    if let Some(state) = shared_state.filter(|_| config.minimap) {
+        // The minimap is fixed over the editor's right edge; the spacer keeps text from under it.
+        container = container
+            .child(div().w(config.minimap_width).flex_shrink_0())
+            .child(minimap::docked(state, config.minimap_width));
+    }
     container
 }
 
@@ -3235,7 +3072,7 @@ mod tests {
 
         assert!(c.config.line_numbers);
         assert_eq!(c.config.font_size, 14.0);
-        assert_eq!(c.config.corner_radius, 12.0);
+        assert_eq!(c.config.corner_radius, Some(12.0));
     }
 
     #[test]

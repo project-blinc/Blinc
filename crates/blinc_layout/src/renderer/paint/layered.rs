@@ -209,7 +209,7 @@ impl RenderTree {
                         offset_y: offset_y * self.scale_factor,
                         blur: blur * self.scale_factor,
                         spread: spread * self.scale_factor,
-                        color: *color,
+                        color: self.resolved_effect_color(node, *color),
                     },
                     other => other.clone(),
                 })
@@ -242,7 +242,7 @@ impl RenderTree {
             (bounds.width, bounds.height),
             &theme_shape_n,
             radius_full_n,
-            render_node.props.corner_shape_locked,
+            render_node.props.keeps_corner_shape(),
         );
 
         // Push clip BEFORE rendering content if this element clips its children
@@ -314,7 +314,7 @@ impl RenderTree {
             render_node.props.layer
         };
         let has_corner_shape_n = !resolved_corner_shape_n.is_round();
-        if has_corner_shape_n {
+        if has_corner_shape_n && render_node.props.notch.is_none() {
             ctx.set_corner_shape(resolved_corner_shape_n.to_array());
         }
 
@@ -323,11 +323,18 @@ impl RenderTree {
             let rect = Rect::new(0.0, 0.0, bounds.width, bounds.height);
             let radius = render_node.props.border_radius;
 
-            if let Some(glass) = render_node.props.glass_style(glass_depth) {
+            if let Some(glass) = self.glass_of(node, &render_node.props, glass_depth) {
                 ctx.fill_rect(rect, radius, Brush::Glass(glass));
+            } else if let Some(shape) = &render_node.props.notch {
+                let shadows = self.resolved_shadows(node, &render_node.props.shadow);
+                shape.paint(ctx, rect, &render_node.props, &shadows, 1.0);
             } else {
                 // Draw the shadow stack back-to-front (ambient first, key on top).
-                for shadow in render_node.props.shadow.iter().rev() {
+                for shadow in self
+                    .resolved_shadows(node, &render_node.props.shadow)
+                    .iter()
+                    .rev()
+                {
                     ctx.draw_shadow(rect, radius, *shadow);
                 }
 
@@ -441,10 +448,10 @@ impl RenderTree {
                 }
                 super::helpers::draw_inset_shadows(
                     ctx,
-                    &render_node.props.inner_shadow,
+                    &render_node.props,
+                    &self.resolved_shadows(node, &render_node.props.inner_shadow),
                     rect,
                     radius,
-                    render_node.props.border_width,
                     1.0,
                 );
             }

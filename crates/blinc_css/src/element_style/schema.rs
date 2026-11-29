@@ -64,6 +64,9 @@ pub struct ElementStyle {
     pub background: Option<Brush>,
     /// Corner radius
     pub corner_radius: Option<CornerRadius>,
+    /// Corners a longhand such as `border-top-left-radius` sets over
+    /// `corner_radius`: top-left, top-right, bottom-right, bottom-left.
+    pub corner_radius_longhands: [Option<f32>; 4],
     /// Corner shape (superellipse parameter per corner)
     pub corner_shape: Option<CornerShape>,
     /// Drop shadow stack (empty = none, 1 = single, 2-3 = compound layered shadows).
@@ -73,6 +76,9 @@ pub struct ElementStyle {
     pub inner_shadow: Vec<Shadow>,
     /// Transform (scale, rotate, translate)
     pub transform: Option<Transform>,
+    /// Whether `transform` already holds `skew_x` and `skew_y`, as a parsed `transform` does.
+    /// Otherwise they are applied on top of it.
+    pub skew_in_transform: bool,
     /// Material effect (glass, metallic, wood)
     pub material: Option<Material>,
     /// Render layer ordering
@@ -99,6 +105,8 @@ pub struct ElementStyle {
     pub text_align: Option<crate::text::TextAlign>,
     /// Letter spacing in pixels
     pub letter_spacing: Option<f32>,
+    /// Word spacing in pixels, added at each word separator
+    pub word_spacing: Option<f32>,
     /// 2D rotation angle in degrees (original CSS value, avoids lossy atan2 decomposition)
     pub rotate: Option<f32>,
     /// Scale X factor (original CSS value)

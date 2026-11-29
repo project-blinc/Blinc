@@ -4,6 +4,9 @@ All notable changes to `blinc_animation` will be documented in this file.
 
 ## [Unreleased]
 
+### Changed
+- Breaking: `KeyframeProperties::corner_radius`, `padding` and `margin` hold an `Option<f32>` for each corner or side, and `None` means that it is not animated.
+
 ### Added
 - `AnimatedValue::drive_playing(value)` sets the value as something that plays with no end in view moves it, a CSS animation that repeats: it reads as animating until it is set by another route. `is_playing` says whether it is driven so.
 - `AnimatedValue::drive(value, target)` sets the value with no spring, as something else that plays an animation moves it, and reads as animating until it reaches `target`: a timed animation that is not a spring can drive a motion binding.
@@ -13,6 +16,8 @@ All notable changes to `blinc_animation` will be documented in this file.
 - `Easing::to_curve`, `Spring::to_descriptor`, `AnimatedValue::descriptor` and `SchedulerHandle::get_spring`.
 - `descriptor::lerp_color_premultiplied`, the sRGB premultiplied colour mix CSS uses.
 - The curve maths is checked against one file of float64 vectors computed outside either implementation (`tests/vectors/curves.txt`, made by `generate.py`): the CPU code and the shader in blinc_gpu both agree with it to better than 1e-6 of the distance moved.
+- `MultiKeyframeAnimation::map_properties` rewrites the keyframes of an animation before it plays.
+- `MultiKeyframeAnimation::holds_end` says whether the end values stay once the animation has finished.
 
 ### Fixed
 - The README's examples use the API that exists. They called `Spring::animate_to` and `update`, `SpringConfig::bouncy`, `KeyframeAnimation::update`, `Timeline::play` and `AnimationScheduler::global`, none of which are there.

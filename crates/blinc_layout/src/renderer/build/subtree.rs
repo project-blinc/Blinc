@@ -246,7 +246,6 @@ impl RenderTree {
         self.base_taffy_styles.remove(&node_id);
         self.node_hashes.remove(&node_id);
         self.layout_bounds_storages.remove(&node_id);
-        self.animated_render_bounds.remove(&node_id);
         self.motion_bindings.remove(&node_id);
         self.property_translation_nodes.remove(&node_id);
         self.binding_clip_bounds.borrow_mut().remove(&node_id);
@@ -477,8 +476,10 @@ impl RenderTree {
                 } else {
                     self.element_registry.clear_classes(rebuild.parent_id);
                 }
-                self.base_styles.remove(&rebuild.parent_id);
-                self.state_layers.remove(&rebuild.parent_id);
+                self.forget_state_base(
+                    rebuild.parent_id,
+                    rebuild.new_child.layout_style().is_some(),
+                );
                 self.dynamic_classes.remove(&rebuild.parent_id);
                 // Also update the taffy layout style (width, height, padding, etc.)
                 if let Some(style) = rebuild.new_child.layout_style() {
@@ -644,7 +645,9 @@ impl RenderTree {
         // `layout_style()` value doesn't include those adjustments and
         // patching with it would silently strip the padding taffy was
         // given at original build time.
-        if let Some(style) = new_element.effective_layout_style() {
+        let layout = new_element.effective_layout_style();
+        self.forget_state_base(parent_id, layout.is_some());
+        if let Some(style) = layout {
             self.layout_tree.set_style(parent_id, style);
         }
         if let Some(mut render_node) = self.render_nodes.get_mut(&parent_id) {
@@ -672,7 +675,9 @@ impl RenderTree {
                 // preserves widget-internal style adjustments (Notch
                 // scoop padding, etc.) — see the parent-node patch
                 // above for the rationale.
-                if let Some(style) = new_child.effective_layout_style() {
+                let layout = new_child.effective_layout_style();
+                self.forget_state_base(*child_id, layout.is_some());
+                if let Some(style) = layout {
                     self.layout_tree.set_style(*child_id, style);
                 }
 
@@ -693,6 +698,8 @@ impl RenderTree {
                     self.handler_registry.register(stable_id, handlers.clone());
                 }
 
+                self.adopt_classes(*child_id, new_child.as_ref());
+
                 if !new_child.children_builders().is_empty() {
                     self.update_subtree_layout_from_builder(*child_id, new_child.as_ref(), router);
                 }
@@ -705,6 +712,26 @@ impl RenderTree {
         // Layout overrides too — the full replace cleared class-driven
         // padding / size / flex along with the visual props.
         self.apply_stylesheet_layout_overrides_for_subtree(parent_id);
+    }
+
+    /// Register the classes of the element now at a node patched in place, so the stylesheet
+    /// passes that follow match them and not the ones it had. Where they changed, the styles
+    /// worked out for the old ones are forgotten, so the node's base includes the new.
+    fn adopt_classes(&mut self, node_id: LayoutNodeId, element: &dyn crate::div::ElementBuilder) {
+        let new_classes = element.element_classes();
+        let old_classes = self.element_registry.get_classes(node_id);
+        let classes_changed = new_classes != old_classes.as_deref().unwrap_or(&[]);
+        if !new_classes.is_empty() {
+            self.element_registry
+                .register_classes(node_id, new_classes.to_vec());
+        } else {
+            self.element_registry.clear_classes(node_id);
+        }
+        if classes_changed {
+            self.base_styles.remove(&node_id);
+            self.state_layers.remove(&node_id);
+            self.dynamic_classes.remove(&node_id);
+        }
     }
 
     /// Update subtree props from a generic ElementBuilder (for recursion)
@@ -724,6 +751,7 @@ impl RenderTree {
         for (i, child_id) in existing_children.iter().enumerate() {
             if let Some(new_child) = new_children.get(i) {
                 // Full replace of visual props, preserving node_id and motion
+                self.forget_state_base(*child_id, false);
                 let mut new_props = new_child.render_props();
                 if let Some(mut render_node) = self.render_nodes.get_mut(child_id) {
                     new_props.node_id = render_node.props.node_id;
@@ -743,27 +771,7 @@ impl RenderTree {
                     self.handler_registry.register(stable_id, handlers.clone());
                 }
 
-                // Update CSS class registrations so apply_stylesheet_base_styles_for_subtree
-                // uses the current classes (not stale ones from the previous build).
-                // Without this, adding/removing classes (e.g. cn-sidebar-item--active)
-                // wouldn't take effect during visual-only rebuilds.
-                let new_classes = new_child.element_classes();
-                let old_classes = self.element_registry.get_classes(*child_id);
-                let classes_changed = new_classes != old_classes.as_deref().unwrap_or(&[]);
-                if !new_classes.is_empty() {
-                    self.element_registry
-                        .register_classes(*child_id, new_classes.to_vec());
-                } else {
-                    self.element_registry.clear_classes(*child_id);
-                }
-                // Invalidate base_styles cache when classes change so that
-                // apply_complex_selector_styles resets to the correct base
-                // (e.g., node gaining --active needs its new base to include that)
-                if classes_changed {
-                    self.base_styles.remove(child_id);
-                    self.state_layers.remove(child_id);
-                    self.dynamic_classes.remove(child_id);
-                }
+                self.adopt_classes(*child_id, new_child.as_ref());
 
                 // Recursively update grandchildren
                 if !new_child.children_builders().is_empty() {

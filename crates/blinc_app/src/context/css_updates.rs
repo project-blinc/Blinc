@@ -441,7 +441,12 @@ impl RenderContext {
             }
 
             // ---- corner_radius ----
-            if let Some(new_cr) = read_arr(|p| p.corner_radius)
+            // A corner that is not animated keeps what it last held.
+            let corners = props_anim
+                .and_then(|p| p.corner_radius)
+                .or_else(|| props_trans.and_then(|p| p.corner_radius));
+            if let Some(new_cr) =
+                corners.map(|c| std::array::from_fn(|i| c[i].unwrap_or(meta.last_corner_radius[i])))
                 && new_cr != meta.last_corner_radius
             {
                 if let Some(prims) = batch.primitives.get_mut(meta.primitive_range.clone()) {

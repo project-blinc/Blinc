@@ -1,6 +1,6 @@
 # Markdown Rendering
 
-Blinc includes a built-in markdown renderer that converts CommonMark + GFM markdown to native layout elements.
+Blinc has a built-in markdown renderer. It converts CommonMark + GFM markdown to native layout elements.
 
 ## Basic Usage
 
@@ -25,16 +25,17 @@ div()
 
 ## Themes
 
-The renderer supports light and dark themes:
+Markdown takes its colors from the current theme. `markdown_light` is a compact style with smaller
+text and tighter spacing:
 
 ```rust
 use blinc::layout::markdown::{markdown, markdown_light, markdown_with_config, MarkdownConfig};
 
-// Dark theme (default) - for dark backgrounds
-let dark_content = markdown("# Dark Theme");
+// The default style
+let regular = markdown("# Heading");
 
-// Light theme - for white/light backgrounds
-let light_content = markdown_light("# Light Theme");
+// Compact: smaller text and tighter spacing
+let compact = markdown_light("# Heading");
 
 // Custom configuration
 let custom = markdown_with_config("# Custom", MarkdownConfig {
@@ -113,7 +114,7 @@ markdown(r#"
 
 ### Code Blocks
 
-Fenced code blocks with optional language:
+A fenced code block can name a language, but the name is optional:
 
 ````rust
 markdown(r#"
@@ -125,7 +126,7 @@ fn main() {
 "#)
 ````
 
-Supported languages for syntax highlighting include Rust, Python, JavaScript, TypeScript, and more.
+A code block shows its code with line numbers. The renderer does not highlight syntax.
 
 ### Blockquotes
 
@@ -173,7 +174,7 @@ markdown(r#"
 
 ## Configuration
 
-Customize the renderer with `MarkdownConfig`:
+To customize the renderer, use `MarkdownConfig`:
 
 ```rust
 use blinc::layout::markdown::{markdown_with_config, MarkdownConfig};
@@ -192,15 +193,13 @@ let config = MarkdownConfig {
 
     // Colors
     text_color: Color::WHITE,
-    heading_color: Color::WHITE,
     link_color: Color::rgba(0.4, 0.6, 1.0, 1.0),
     code_bg: Color::rgba(0.1, 0.1, 0.12, 1.0),
     code_text: Color::rgba(0.9, 0.6, 0.3, 1.0),
 
     // Spacing
     paragraph_spacing: 16.0,
-    heading_margin_top: 24.0,
-    heading_margin_bottom: 12.0,
+    heading_spacing: 24.0,
 
     // Lists
     list_indent: 24.0,
@@ -215,29 +214,29 @@ let content = markdown_with_config("# Custom Styled", config);
 ### Preset Themes
 
 ```rust
-// Dark theme (default) - white text on dark backgrounds
-let dark = MarkdownConfig::default();
+// The default: theme colors
+let regular = MarkdownConfig::default();
 
-// Light theme - dark text on light backgrounds
-let light = MarkdownConfig::light();
+// Theme colors with smaller text and tighter spacing
+let compact = MarkdownConfig::light();
 ```
 
 ## Live Editor Example
 
-A full markdown editor with live preview is available in the examples:
+The examples include a full markdown editor with a live preview. To run it, use this command:
 
 ```bash
-cargo run -p blinc_app_examples --example markdown_demo --features windowed
+cargo run -p blinc_app_examples --example markdown_demo
 ```
 
-This demonstrates:
-- TextArea for markdown source editing
-- Live preview with `markdown_light()`
-- Stateful reactive updates on text change
+The editor shows these features:
+- A TextArea to edit the markdown source
+- A live preview with `markdown_light()`
+- Stateful reactive updates on each text change
 
 ## HTML Entities
 
-The renderer automatically decodes HTML entities in text:
+The renderer decodes HTML entities in text automatically:
 
 ```rust
 markdown(r#"
@@ -249,13 +248,13 @@ Price: &euro;99.99
 "#)
 ```
 
-Common entities: `&amp;` (`&`), `&lt;` (`<`), `&gt;` (`>`), `&quot;` (`"`), `&nbsp;` (non-breaking space), `&copy;` (`©`), `&trade;` (`™`), and many more.
+Common entities include `&amp;` (`&`), `&lt;` (`<`), `&gt;` (`>`), `&quot;` (`"`), and `&nbsp;` (non-breaking space). They also include `&copy;` (`©`), `&trade;` (`™`), and many more.
 
 ## Best Practices
 
-1. **Use `markdown_light()` for light backgrounds** - The default theme assumes dark backgrounds.
+1. For a compact layout, use `markdown_light()`. Both styles follow the light or dark theme.
 
-2. **Wrap in scroll for long content** - Markdown can produce tall content:
+2. For long content, put the markdown in a scroll container. Markdown can produce tall content:
 
    ```rust
    scroll()
@@ -264,7 +263,7 @@ Common entities: `&amp;` (`&`), `&lt;` (`<`), `&gt;` (`>`), `&quot;` (`"`), `&nb
        .child(markdown(long_content))
    ```
 
-3. **Set container width** - Markdown content respects parent width:
+3. Set the width of the container. Markdown content follows the width of its parent:
 
    ```rust
    div()
@@ -272,6 +271,6 @@ Common entities: `&amp;` (`&`), `&lt;` (`<`), `&gt;` (`>`), `&quot;` (`"`), `&nb
        .child(markdown(content))
    ```
 
-4. **Code blocks need height** - For syntax highlighting to render properly, ensure the container has adequate height.
+4. Code blocks need height. Make sure that the container is tall enough for them.
 
-5. **Images need explicit dimensions** - While images will render, they work best when the markdown container has width constraints.
+5. Images need explicit dimensions. Images will render, but for the best result, put a width constraint on the markdown container.

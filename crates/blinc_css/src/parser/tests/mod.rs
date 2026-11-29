@@ -2,6 +2,7 @@
 
 mod animation;
 mod conversions;
+mod corners;
 mod errors;
 mod gradient;
 mod important;

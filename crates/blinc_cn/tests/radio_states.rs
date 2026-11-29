@@ -1,7 +1,7 @@
 //! What a radio group looks like in each state, recorded as text. See
 //! `common` for the walk; the record is `radio_states.golden`.
 
-mod common;
+use crate::common;
 
 use blinc_layout::LayoutNodeId;
 use blinc_layout::css_parser::{Stylesheet, set_active_stylesheet};

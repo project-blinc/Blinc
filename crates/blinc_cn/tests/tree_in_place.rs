@@ -1,7 +1,7 @@
 //! A tree view is built once: clicking a node selects it and opens or shuts
 //! its children in place, the height animating, with no subtree rebuilt.
 
-mod common;
+use crate::common;
 
 use blinc_layout::LayoutNodeId;
 use blinc_layout::css_parser::Stylesheet;

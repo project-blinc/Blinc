@@ -57,7 +57,8 @@ impl RenderTree {
         };
 
         // Resolve the full keyframe animation
-        if let Some(animation) = stylesheet.resolve_keyframe_animation(&element_id) {
+        if let Some(mut animation) = stylesheet.resolve_keyframe_animation(&element_id) {
+            self.resolve_animation_colors(node_id, &mut animation);
             let stable_id = self.stable_id_or_warn(node_id);
             self.css_anim_store.lock().unwrap().animations.insert(
                 stable_id,
@@ -92,6 +93,18 @@ impl RenderTree {
         self.start_css_animation_from(node_id, &anim_config)
     }
 
+    /// Gives an animation's `currentColor` keyframes the node's colour.
+    fn resolve_animation_colors(
+        &self,
+        node_id: LayoutNodeId,
+        animation: &mut blinc_animation::MultiKeyframeAnimation,
+    ) {
+        let current = self.current_color(node_id);
+        animation.map_properties(|properties| {
+            super::super::current_color::resolve_keyframe_colors(properties, current)
+        });
+    }
+
     /// Start the keyframes `anim_config` names on a node, replacing any
     /// animation it is playing.
     pub(crate) fn start_css_animation_from(
@@ -122,6 +135,7 @@ impl RenderTree {
         } else {
             anim_config.iteration_count as i32
         };
+        self.resolve_animation_colors(node_id, &mut animation);
         animation.set_iterations(iterations);
         animation.set_delay(anim_config.delay_ms);
         animation.set_direction(anim_config.direction.to_play_direction());
@@ -161,9 +175,10 @@ impl RenderTree {
         };
 
         // Resolve animation for the specific state
-        if let Some(animation) =
+        if let Some(mut animation) =
             stylesheet.resolve_keyframe_animation_with_state(&element_id, state)
         {
+            self.resolve_animation_colors(node_id, &mut animation);
             let stable_id = self.stable_id_or_warn(node_id);
             self.css_anim_store.lock().unwrap().animations.insert(
                 stable_id,
@@ -749,7 +764,7 @@ impl RenderTree {
             crate::tree::StableNodeId,
             blinc_animation::KeyframeProperties,
         );
-        let (playing, stopped): (Vec<Entry>, Vec<Entry>) = {
+        let (playing, stopped): (Vec<Entry>, Vec<(_, _, bool)>) = {
             let store = self.css_anim_store.lock().unwrap();
             let entries = if transitions {
                 &store.transitions
@@ -765,16 +780,19 @@ impl RenderTree {
                 .iter()
                 .filter_map(|sid| {
                     let a = entries.get(sid).filter(|a| !a.is_playing)?;
-                    Some((*sid, a.current_properties.clone()))
+                    // A transition ends on the shape the node's style gives it.
+                    let holds_shape = !transitions && a.animation.holds_end();
+                    Some((*sid, a.current_properties.clone(), holds_shape))
                 })
                 .collect();
             (playing, stopped)
         };
-        for (stable_id, props) in stopped {
+        for (stable_id, props, holds_shape) in stopped {
             if let Some(node_id) = self.layout_id(stable_id)
                 && let Some(mut render_node) = self.render_nodes.get_mut(&node_id)
             {
                 Self::apply_keyframe_props_to_render(&mut render_node.props, &props);
+                render_node.props.corner_shape_animated &= holds_shape;
             }
         }
         let mut still_playing = crate::tree::StableSet::default();
@@ -1162,22 +1180,32 @@ impl RenderTree {
                     changed = true;
                 }
                 if let Some([top, right, bottom, left]) = anim_props.padding {
-                    style.padding = taffy::geometry::Rect {
-                        top: LengthPercentage::length(top),
-                        right: LengthPercentage::length(right),
-                        bottom: LengthPercentage::length(bottom),
-                        left: LengthPercentage::length(left),
-                    };
-                    changed = true;
+                    let rect = &mut style.padding;
+                    for (side, px) in [
+                        (&mut rect.top, top),
+                        (&mut rect.right, right),
+                        (&mut rect.bottom, bottom),
+                        (&mut rect.left, left),
+                    ] {
+                        if let Some(px) = px {
+                            *side = LengthPercentage::length(px);
+                            changed = true;
+                        }
+                    }
                 }
                 if let Some([top, right, bottom, left]) = anim_props.margin {
-                    style.margin = taffy::geometry::Rect {
-                        top: LengthPercentageAuto::length(top),
-                        right: LengthPercentageAuto::length(right),
-                        bottom: LengthPercentageAuto::length(bottom),
-                        left: LengthPercentageAuto::length(left),
-                    };
-                    changed = true;
+                    let rect = &mut style.margin;
+                    for (side, px) in [
+                        (&mut rect.top, top),
+                        (&mut rect.right, right),
+                        (&mut rect.bottom, bottom),
+                        (&mut rect.left, left),
+                    ] {
+                        if let Some(px) = px {
+                            *side = LengthPercentageAuto::length(px);
+                            changed = true;
+                        }
+                    }
                 }
                 if let Some(g) = anim_props.gap {
                     style.gap = taffy::geometry::Size {
@@ -1760,17 +1788,23 @@ impl RenderTree {
 
         // Corner radius
         if let Some([tl, tr, br, bl]) = anim_props.corner_radius {
-            props.border_radius = blinc_core::CornerRadius {
-                top_left: tl,
-                top_right: tr,
-                bottom_right: br,
-                bottom_left: bl,
-            };
+            let radius = &mut props.border_radius;
+            for (corner, px) in [
+                (&mut radius.top_left, tl),
+                (&mut radius.top_right, tr),
+                (&mut radius.bottom_right, br),
+                (&mut radius.bottom_left, bl),
+            ] {
+                if let Some(px) = px {
+                    *corner = px;
+                }
+            }
         }
 
         // Corner shape (superellipse)
         if let Some([tl, tr, br, bl]) = anim_props.corner_shape {
             props.corner_shape = blinc_core::CornerShape::new(tl, tr, br, bl);
+            props.corner_shape_animated = true;
         }
 
         // Overflow fade
@@ -2157,7 +2191,8 @@ impl RenderTree {
 
         // Corner radius
         let cr = &props.border_radius;
-        kp.corner_radius = Some([cr.top_left, cr.top_right, cr.bottom_right, cr.bottom_left]);
+        kp.corner_radius =
+            Some([cr.top_left, cr.top_right, cr.bottom_right, cr.bottom_left].map(Some));
 
         // Corner shape (superellipse) — always snapshot for transitions
         kp.corner_shape = Some(props.corner_shape.to_array());

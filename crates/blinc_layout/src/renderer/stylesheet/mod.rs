@@ -35,11 +35,14 @@
 pub mod apply;
 pub mod base;
 pub mod classes;
+mod extra_layout;
 pub mod layout;
 pub(crate) mod layout_scope;
 mod scroll_physics;
 mod scrollbar;
 pub mod selectors;
 pub mod state;
+mod uniform_border;
 
-pub(crate) use apply::apply_extra_layout;
+pub(crate) use extra_layout::apply_extra_layout;
+pub(crate) use uniform_border::reset_uniform_border_sides;

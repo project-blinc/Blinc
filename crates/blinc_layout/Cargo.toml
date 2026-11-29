@@ -1,4 +1,5 @@
 [package]
+autotests = false
 name = "blinc_layout"
 description = "Blinc layout engine - Flexbox layout powered by Taffy"
 version.workspace = true
@@ -83,9 +84,6 @@ pulldown-cmark = "0.10"
 # HTML entity decoding
 html-escape = "0.2"
 
-# CSS parser combinators
-nom = "7"
-
 # `web_time::Instant` — drop-in replacement for `std::time::Instant`
 # that works on `wasm32-unknown-unknown` via `performance.now()`. On
 # native targets it's a `pub use std::time::Instant` re-export with
@@ -127,3 +125,7 @@ arboard = { version = "3", default-features = false }
 # sync `Option<String>` return).
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 web-sys = { version = "0.3", features = ["Window", "Navigator", "Clipboard"] }
+
+[[test]]
+name = "integration"
+path = "tests/main.rs"

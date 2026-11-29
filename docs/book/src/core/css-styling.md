@@ -239,7 +239,10 @@ is nearly black, not white; percentages are read as percentages.
 #card { border-radius: 12px; }
 #avatar { border-radius: 50px; }          /* Circle */
 #card { border-radius: var(--radius-lg); } /* Theme token */
+#tab { border-radius: 8px; border-bottom-left-radius: 0; } /* One corner square */
 ```
+
+`border-top-left-radius`, `border-top-right-radius`, `border-bottom-right-radius` and `border-bottom-left-radius` each set one corner, as one length or percentage. A `border-radius` declared after them replaces all four corners.
 
 ### Corner Shape
 
@@ -276,6 +279,9 @@ div().corner_bevel()                                       // Preset: bevel
 div().corner_scoop()                                       // Preset: scoop
 ```
 
+A theme can smooth corners. For example, the Hybrid theme draws large corners as squircles. This
+applies only to an element that sets no corner shape. A shape that you set, round included, stays.
+
 Corner shape is animatable via transitions and keyframes:
 
 ```css
@@ -288,6 +294,9 @@ Corner shape is animatable via transitions and keyframes:
     corner-shape: 2;   /* Morph from round to squircle on hover */
 }
 ```
+
+An animation draws each shape that it gives, round included. If an element sets no corner shape,
+a transition starts at the corners that the theme draws, and it ends at them.
 
 ### Border
 
@@ -306,7 +315,14 @@ Corner shape is animatable via transitions and keyframes:
 #card { box-shadow: none; }
 ```
 
-An `inset` layer paints inside the padding box, over the background and under the border. A
+A layer is two offsets, then an optional blur radius and an optional spread, with an optional color
+and an optional `inset`. The color and `inset` can come before or after the lengths. If a layer has no
+color, or its color is `currentColor`, it takes the text color of the element, as in a browser. The
+same applies to `text-shadow` and `drop-shadow()`. If one layer is not valid, Blinc ignores the whole
+declaration.
+
+The blur is a Gaussian blur with a standard deviation of half the blur radius, as in a browser. An
+`inset` layer paints inside the padding box, over the background and under the border. A
 `box-shadow` declaration replaces every layer, outer and inset, so a `:hover` rule with only
 outer layers removes an inset set by the base rule.
 
@@ -475,6 +491,7 @@ Overflow fade is animatable — combine with transitions for hover-triggered sof
     font-weight: 700;               /* 100-900 or thin/light/normal/bold/black */
     line-height: 1.5;
     letter-spacing: 0.5px;
+    word-spacing: 4px;               /* normal | px | em */
     text-align: center;              /* left | center | right */
     text-decoration: underline;      /* none | underline | line-through */
     text-decoration-color: #ff0000;
@@ -483,6 +500,8 @@ Overflow fade is animatable — combine with transitions for hover-triggered sof
     white-space: nowrap;             /* normal | nowrap | pre | pre-wrap */
 }
 ```
+
+Text takes `letter-spacing` and `word-spacing` from its own rule or from a container around it. A `.letter_spacing(..)` or `.word_spacing(..)` call on the text wins over a container. `rich_text` does not follow these properties yet.
 
 ---
 
@@ -660,7 +679,7 @@ Define multi-step animations:
 
 ### Animatable Keyframe Properties
 
-All these properties can be used inside `@keyframes`:
+All these properties can be used inside `@keyframes`. A longhand such as `padding-left`, `margin-top` or `border-top-left-radius` animates only the side or corner that it names.
 
 - `opacity`, `transform`, `background`, `border-color`, `border-width`, `border-radius`
 - `box-shadow`, `text-shadow`, `outline`, `color`, `font-size`
@@ -1988,12 +2007,14 @@ Each frame, CSS processing happens in this order:
 
 ### Specificity
 
-Rules follow CSS specificity, applied in order:
+Rules follow CSS specificity:
 
-1. Type/class/combinator selectors (lowest)
-2. ID selectors (highest)
-3. Later rules override earlier rules at the same specificity level
-4. State styles (`:hover`, etc.) layer on top of base styles
+1. A rule with more ID selectors wins. If the rules have the same number, the rule with more classes,
+   attributes and pseudo-classes wins. Element types decide last.
+2. If two rules have the same specificity, the later rule wins.
+3. `:hover`, `:active` and `:focus` count as pseudo-classes. They give a rule no other priority. If
+   `.box:checked` comes after `.box:hover`, a checked box under the pointer takes the `:checked` value.
+4. Rules in `@layer components` rank below all other rules.
 
 ---
 

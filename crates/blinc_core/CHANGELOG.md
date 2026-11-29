@@ -7,14 +7,18 @@ All notable changes to `blinc_core` will be documented in this file.
 - Focus requests enter a queue for the runtime to apply after layout. Resolved focus updates do not create another request.
 
 ### Added
+- `draw::is_word_separator` says whether CSS `word-spacing` applies after a character.
 - `DrawContext::tag_background_color` optionally identifies an owning solid fill and reports its baked opacity for retained colour updates. Contexts that do not support it keep the full-paint path.
 - `DrawContext::begin_row_clips`, `end_row_clips` and `current_row_clip_aabb`: mark the clips pushed inside content that rows move, and read the clip around that content.
 - `DrawContext::current_path_clip`: the path clip pointer a primitive emitted now would carry, zero by default.
 - `FrameClock`: one monotonic time per frame. A runner sets it with `begin_frame` (or `begin_frame_at` when it keeps its own time) before it ticks anything, and consumers read `now`, `now_secs`, `delta` and `frame` instead of taking a time of their own. The SDF uniforms carry it to the shaders; the animation integrators still use their own time.
 - `system_fonts::LINUX_SANS`: the Linux desktop UI sans families, best first, shared by the text registry and the Linux theme.
 - `DrawContext::set_motion_node_ordinal` and `set_moving_groups_dynamic` tell a context which bound node is being painted and whether its shared groups go to the dynamic batch. Both default to doing nothing and return the previous setting to restore.
+- `Shadow::CURRENT_COLOR` stands for CSS `currentColor`, and `Shadow::with_current_color` puts a colour in its place.
 
 ### Fixed
+- `LayerConfig::new` and `LayerConfig::default` have an opacity of 1. It was 0, so a layer built from them drew nothing.
+- `TextureData::cache_key` is never given to a second texture. It was the address of the pixel buffer, which a later texture could get.
 - Dropping a `BuildScope` disposes the builds it holds, so a closed window's effects and computeds stop.
 - Keyed initializers can create nested signals and keyed values without holding the graph or hook locks. Nested reactive values retain the persistent key’s lifetime across fresh builds.
 

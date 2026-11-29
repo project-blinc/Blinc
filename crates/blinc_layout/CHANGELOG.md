@@ -4,6 +4,24 @@ All notable changes to `blinc_layout` will be documented in this file.
 
 ## [Unreleased]
 
+### Removed
+- The rich text editor moved to `blinc_cn` as `blinc_cn::components::rich_text_editor`, so that its toolbar can use the cn components. Its CSS rules moved to `CN_STYLES`.
+
+### Added
+- `RenderTree::backdrop_placeholder_images` lists the images with a glass or blur placeholder, and `set_pending_backdrop_images` says which have not loaded. The next paint groups those as it groups glass elements.
+- Code editors take `.read_only(true)`, `.tab_size(n)` and `.placeholder(text)`, and can be driven from outside: `set_code_value`, `refresh_code_editor`, `focus_code_editor`, `replace_code_match`, `replace_all_code_matches`, `CodeEditorData::set_value` and `find_open`, which marks the search matches while a find bar of your own is open and keeps Esc from taking the focus off the editor. `CodeEditorData::take_search_seed` gives such a bar the selection to search for, and `focus_code_editor_deferred` hands the editor the focus once the event being handled is over.
+- `text_input::run_after_event` runs a closure once the current event has reached every handler, for a focus change that a later handler would undo.
+- `ScrollRef::scroll_by_with_behavior` and `set_scroll_offset_with_behavior` with `ScrollBehavior::Smooth` spring to the new offset instead of jumping to it.
+- `Canvas::pointer_events_none` lets presses and hovers through to what is under the canvas.
+- A `Notch` is styled like any box: a rule on its class or id sets its `background`, `border`, `border-radius`, `box-shadow` and `opacity`, and `Notch::class` and `Notch::attr` add classes and attributes. The notch is a `Div` with a `RenderProps::notch` outline, and the painters draw its fill, border and shadows around that outline.
+- `set_code_top_inset` leaves room at the top of a code editor for a bar that floats over it: the first line starts below it, and the cursor and the current match stay clear of it. The editor's own find bar uses it, so it no longer covers the first lines.
+- `RichText::baseline` puts a rich text's first baseline at a given distance from the top of its box.
+- `ScrollRef::watch_x` is the horizontal offset as a signal that outlasts the build that asks for it.
+- `Div::on_layout_change` calls back with the element's laid-out bounds after a layout that changes its size, for content that wraps to the width it is given.
+- `Notch::peak_top_at` and `Notch::peak_bottom_at` place a peak's apex off the edge's centre, such as a popover's pointer toward its anchor. `CenterPeak` has an `offset` field.
+- `ime::ImeSession`, `ime::char_offset`, `ime::utf16_offset`, `ime::valid_edit`, `EventContext::command_modifier` and `ua_styles::stylesheet_color` are public, for editable widgets outside this crate.
+- `Div` and `Stateful` take `.inset_shadow(..)`, and `Div` also `.inset_shadow_stack(..)` and `.shadow_inner()`.
+
 - Elements can register roles, child traversal, live-region defaults and advertised actions through `AccessibilitySemantics`. Custom roles use a generic platform fallback. Registered value/action providers and metadata updates survive incremental rendering.
 - Accessibility snapshots preserve container descendants, parent IDs, menu checkbox/radio variants, live-region properties and non-editable focus. Assistive focus uses the shared scope and event routing.
 
@@ -14,6 +32,20 @@ All notable changes to `blinc_layout` will be documented in this file.
 - Platform-neutral accessibility snapshots use stable node IDs, expose control names, values and states, and route assistive actions to widget handlers. Text inputs provide reactive accessible names and masked value snapshots.
 
 ### Changed
+- Breaking: the audio player and `MediaControls` show the controls of the video player, with a mute button and a volume bar in place of the volume percentage, and a drawn seek bar. A live stream has no seek bar. The `.blinc-media-seek-rail`, `.blinc-media-seek-fill` and `.blinc-media-seek-track` classes are gone: style the seek bar with the `--blinc-media-*` variables.
+- Breaking: `RenderProps` has a `corner_shape_animated` field, set while an animation or a transition writes the corner shape.
+- Breaking: `ImageRenderInfo` and the renderer's `ImageData` have a `placeholder_brush` field, and `placeholder_type` 4 means a brush.
+- Code blocks and the code editor take their colours from the theme with a syntax highlighter too. A highlighter names each token, the token gets the class `blinc-code-token-<kind>`, and the default stylesheet colours it from the theme through the `--blinc-syntax-*` variables. `TokenRule::themed` makes such a rule and `TokenType::css_class` names the class. A rule made with a colour keeps it.
+- Breaking: `SyntaxHighlighter::default_color`, `background_color` and `line_number_color` return `Option<Color>`, `None` unless implemented. `CodeConfig::corner_radius` is an `Option<f32>`, and the corners follow `--radius-md` unless set. Indent guides are drawn in `--border`.
+- `LayoutTree` keeps its own nodes and runs taffy's algorithms over them through taffy's tree traits, instead of wrapping a `TaffyTree` and mapping ids both ways. Each node logs what its parent asked of it during layout. After an edit, the changed node is asked again, and layout stops at the first node whose answers are all the same; only that subtree is laid out and rounded again. A calendar month turn lays out the month carousel instead of the page. `BLINC_LAYOUT_BOUNDARIES=0` lays out from the root after every edit. `BLINC_LAYOUT_CHECK=1` compares every layout with one from scratch and panics on a difference. `LayoutTree::check_from_scratch` runs that comparison once. `taffy_child_count` now equals `child_count`.
+- Setting a text node's reported baseline to a new value marks the node for layout.
+- The sweeps of stale handlers and CSS animations after a rebuild test each entry against the live stable-id map instead of copying all its keys into a set first, and filling in layout animation keys no longer clones the node-to-stable map.
+- After a region's rows come, go or move, the scoped CSS layout pass matches the container and its rows, and the rows' subtrees only when a layout rule reads an ancestor's position among its siblings. Rows built new have had the pass on their subtrees during the reconcile. A calendar month turn no longer matches every node of the month leaving.
+- FLIP transitions after a rebuild look up the elements snapshotted before it by id, instead of walking every render node for one with an id.
+- `LayoutTree::compute_layout` returns at once when the root and available space are those of the last layout and no node was marked dirty since, the case where taffy would answer from its cache. The epoch stays, so geometry cached against it stays valid.
+- The CSS layout pass reads which rules are stateless layout rules from the stylesheet instead of testing every rule on each pass.
+- `RenderTree::get_visual_render_bounds` computes a node's bounds when asked, from its ancestors' layout and visual animations, and returns them by value. A layout no longer walks every node to store bounds that rendering never read. `RenderTreeDebugStats::animated_bounds_count` is removed, and the motion debug panel drops its bar.
+- A node's tree and topology hashes are built from its own hash and its children's hashes, so collecting a subtree hashes each node once instead of once per ancestor. `DivHash::compute_element_tree` and `compute_topology_tree` give values of the new form.
 - A scroll container's auto-hiding scrollbar is drawn each frame apart from the batch when nothing above the container can move it and no overlay is open, so its fade over still content takes the fast path instead of a full paint per frame.
 - A motion-bound subtree with an SVG below it keeps its groups dynamic, as one with only boxes and text does; only an image below it keeps them static. Moving a calendar page with SVG day markers updates rows instead of repainting the tree.
 - The paint walker gives an overlay root's subtree a paint layer above the one it was painted on, as a stack layer does; unlike a stack layer, the content after it keeps its layer. Overlay content then draws above static foreground and above the motion content it covers.
@@ -64,6 +96,39 @@ All notable changes to `blinc_layout` will be documented in this file.
 - Touch momentum on iOS decays at 2 per second (`ScrollConfig::deceleration` 1000, UIKit's normal deceleration rate) instead of 3, so a flick glides about 1.5 times as far. Other platforms keep 1500.
 
 ### Fixed
+- A tree gives back the memory of its render nodes after a large part of it is removed, such as the content of a tab.
+- A stylesheet's `word-spacing` reaches the text under it, the text that inherits it and editable fields. `RenderProps` and `TextFace` gain `word_spacing`, and `StyleProp` gains `WordSpacing`.
+- A stylesheet's corner radius longhand changes that corner only, and a `padding`, `margin` or corner longhand in a keyframe animates only the side or corner it names.
+- `transform: skewX(..)`, `skewY(..)` and `skew(..)` in a stylesheet skew by the angle given. They skewed twice as far.
+- A rule with `:hover`, `:active` or `:focus` is ordered with the other rules by specificity and position. A checked, hovered element takes a later `:checked` rule's value, a later `:disabled` rule wins over `:hover`, and an `#id` rule is no longer overridden by a class's `:hover` rule.
+- `number_input` steps its value with ↑ and ↓. At a bound, `step_up` and `step_down` change nothing and report nothing, and a step redraws the field.
+- `TextInput::on_step` takes only ↑ and ↓. `+`, `-` and `=` are typed, so a negative number can be entered.
+- `Text::word_spacing` is drawn. It counts each word separator, such as a space, and the box is measured with it. `TextMeasureContext` has a `word_spacing` field.
+- A text that does not wrap holds its builder `letter_spacing`: its box was as wide as the text without it.
+- Code editor and code block rows are all the same height when the font size times the line height is not a whole number of pixels. `CodeConfig::line_height_px` is that height.
+- A color set on a text input with `text_color`, `placeholder_color`, `cursor_color` or `selection_color` is kept when a stylesheet rule sets the same color. `TextInputConfig` gains `inline`.
+- `Div::visible` takes effect through an incremental update, and an update no longer shows an element that it hides.
+- A `ScrollRef` command sent while the window is idle, from a timer or another thread, is applied at once. Before, it waited for the next input event.
+- Binding a `DivRef` to an element without an id no longer stops the elements under it from responding after another part of the tree is rebuilt.
+- A node with an id keeps the color, size and other values that an update gave it. The pass that runs on a hover, press or focus change no longer puts back what the node had when it first appeared.
+- A stylesheet `border`, `border-width` or `border-color` also applies to the sides that the builder or a lower rule set.
+- A stylesheet padding or margin longhand keeps the other sides that the builder or a lower rule set.
+- The modifiers of a `link()` combine. `.font_size()`, `.text_color()`, the underline modifiers and `.on_click()` no longer each start again from the default link.
+- `.underline_on_hover()` underlines a link while the pointer is over it.
+- A link added with `.link_range()` opens its URL on a click and shows the pointer cursor. The link targets of a rich text follow later changes to its size, weight, style, family and line height.
+- A code editor whose box cuts off only the padding below the text does not scroll or show a scroll bar. Moving the cursor to the last lines no longer scrolls a text that is all in view, a longer text scrolls its last line to the foot of the box, and the page keys move by the box's height.
+- The code minimap shows its box over the part in view only when the text is taller than the view.
+- Selection highlights in the code editor, text inputs and text areas have square corners.
+- A node mounted after the first frame with a reactive attribute or class took no `align-items`, `justify-content`, `align-self`, `flex-direction`, `flex-wrap` or `overflow` rules, and state and reactive class rules could not set them. They apply now.
+- The code editor's replace calls `on_change`; before, an application that mirrored the text never saw a replacement. In regex mode the replacement expands `$1`, `${name}`, `$&` and `$$`, whole word applies to the pattern, and a pattern that does not compile reports why in `CodeEditorData::search_error` and the find bar. Cmd+F starts from a one-line selection, Cmd+G, R and H update the bar, and replace moves to the next match instead of the first. `replace_current` returns whether it changed the text, `replace_all` how many it replaced, and `apply_search_query` is public.
+- After folding a block in the code editor, the caret, the current line and the selection are drawn on the rows the lines are shown at, and a drag selects the line under the pointer. The arrow, word and page keys move over a folded block, a block stays folded as lines come and go above it, and an edit, search match or undo that lands inside it opens it. The scroll range counts the lines shown.
+- A stateful rebuild that only moves or resizes children updates their classes, so the stylesheet styles what each node now is. A code editor's selection made by dragging took the current line's colour.
+- A CSS rule that needs two classes or attributes following signals, on one element or on an element and its ancestor, stops applying when either goes. It stayed until the one that came last went.
+- The momentum after a trackpad scroll stays with the scroll container the fingers scrolled. Before, moving the pointer off an inner scroll, such as a code editor, while it glided handed the rest of the glide to the container under the pointer.
+- Dragging a scroll container's scrollbar thumb repaints on every move. The window does not repaint for a drag event by itself, and the thumb's drag handler moved the offset without asking for a frame, so the thumb and content moved only when something else drew.
+- A press or a drag on a code editor's scrollbar scrolls it without placing the caret or selecting text.
+- `code_editor(..).minimap(true)` docks a minimap at the editor's right edge. Before, the flag was stored and nothing read it. The minimap's bars and slider are drawn by a canvas from the editor's lines and scroll physics each time it is painted, so the slider follows a scroll and the bars follow an edit without a rebuild. A press or a drag on it scrolls the editor. `code_minimap(&state)`, placed by the caller, draws and scrolls the same way. The `.blinc-code-minimap-slider` and `.blinc-code-minimap-line` rules are gone; the colours come from `--blinc-code-minimap-slider` and `--blinc-code-minimap-line`.
+- A code editor without line numbers scrolls vertically. Its content row was only as tall as the gutter made it, so with no gutter the text could not overflow the editor.
 - An auto-hiding scrollbar fades on time when nothing else draws: the hide timer counts the whole time since the last scroll tick, not at most a tenth of a second per tick. `RenderTree::scrollbar_wake_in` says when the next fade is due and `RenderTree::scrollbar_fade_due` whether it is due now, for runners that sleep or poll.
 - A reactive translation over text, an image or an SVG keeps full-paint invalidation when later content overlaps it. Retaining it drew that content after the dynamic batch, over later siblings such as a text input's caret.
 - Inset `box-shadow` layers paint in the window and headless renderers; only the simple paint walk drew them before. A `box-shadow` that sets only outer layers (or only inset ones) replaces the other kind too, so a `:hover` rule with an outer shadow removes the base rule's inset. Nodes whose only decoration is an inset shadow are no longer treated as transparent wrappers.
@@ -102,6 +167,16 @@ All notable changes to `blinc_layout` will be documented in this file.
 - Returning from a pressed scale to the identity transform does not restart hover colour transitions.
 - Repeated hover evaluation preserves settled transition targets instead of restarting them. Complex state selectors respect component layers and application specificity.
 - Overlay focus returns to stable trigger identities on dismissal, and nested scopes constrain Tab to the topmost active popup. Pointer focus persists without a keyboard ring. Menu roles support roving focus, submenu keys and keyboard context-menu activation.
+- `.placeholder_brush()` draws its brush while the image loads. A gradient fills the image's box, an image brush shows its image, and a glass or blur brush blurs what is behind the box.
+- `.show_dimensions()` on a video player shows the size of the frame under the controls.
+- `virtual_list(..).gap_px(..)` puts the gap between the rows, and the scroll range counts it.
+- The controls of the desktop audio player follow playback: the play button, the time, the seek bar and the volume. `MediaControls::new` reads its player as it paints, for any `Player`.
+- The volume bar of the media controls draws the columns up to the volume bright and the rest dim. The two default colours were the wrong way round, and a muted bar lit one column.
+- An inset box shadow starts at the padding box, inside the borders, of each side.
+- A shadow that names no colour is painted in its element's text colour, inherited or its own, and animations and transitions run from that colour. `RenderTree::current_color` and `resolved_shadows` are public.
+- An animated corner shape is drawn as the animation gives it, `round` included. A transition on an element with no corner shape of its own starts and ends at the theme's smoothed corners.
+- A corner shape that is set, `round` included, by `corner-shape` or `.corner_shape()`, is kept: the theme's corner smoothing applies only to elements that set none. `Div::merge` carries the shape.
+- `Div::set_style` and `Div::merge` keep a style's inset shadows, and a stateful's base takes a corner shape set after `on_state`.
 
 ### Added
 - `Image::retry(ImageRetry)` and `Image::no_retry()`: how an image whose load fails is tried again. `ImageRetry::backoff(first, max)` doubles the wait from `first` up to `max`, `.attempts(n)` limits the tries, `ImageRetry::NEVER` turns it off; the default waits half a second, doubling to half a minute, with no limit. `ImageRenderInfo` and `ImageData` carry it.

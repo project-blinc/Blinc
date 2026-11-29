@@ -1,7 +1,7 @@
 //! A popover's trigger is built once: opening the popover swaps the trigger
 //! for the open form its builder makes, in place.
 
-mod common;
+use crate::common;
 
 use blinc_layout::LayoutNodeId;
 use blinc_layout::div::{Div, div};

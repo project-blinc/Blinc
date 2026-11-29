@@ -7,8 +7,7 @@
 use blinc_core::{Color, CornerRadius, OverflowFade};
 
 use crate::element_style::{
-    ElementStyle, SpacingRect, StyleAlign, StyleDisplay, StyleFlexDirection, StyleJustify,
-    StyleOverflow, StylePosition,
+    ElementStyle, StyleAlign, StyleDisplay, StyleFlexDirection, StyleJustify, StylePosition,
 };
 use crate::material::{GlassMaterial, Material, MetallicMaterial, RenderLayer, WoodMaterial};
 use crate::parser::*;
@@ -24,6 +23,13 @@ pub(crate) fn apply_property_with_errors(
 ) {
     let (line, column, _) = calculate_position(original_css, current_input);
 
+    if let Some(parsed) = super::apply_corner_property(style, name, value) {
+        if !parsed {
+            errors.push(ParseError::invalid_value(name, value, line, column));
+        }
+        return;
+    }
+
     if let Some(parsed) = super::apply_border_side_property(style, name, value) {
         if !parsed {
             errors.push(ParseError::invalid_value(name, value, line, column));
@@ -32,6 +38,13 @@ pub(crate) fn apply_property_with_errors(
     }
 
     if let Some(parsed) = super::apply_layout_extra(style, name, value) {
+        if !parsed {
+            errors.push(ParseError::invalid_value(name, value, line, column));
+        }
+        return;
+    }
+
+    if let Some(parsed) = super::apply_shorthand(style, name, value) {
         if !parsed {
             errors.push(ParseError::invalid_value(name, value, line, column));
         }
@@ -113,8 +126,15 @@ pub(crate) fn apply_property_with_errors(
                 errors.push(ParseError::invalid_value(name, value, line, column));
             }
         }
+        "word-spacing" => {
+            if let Some(px) = parse_text_spacing(value, style.font_size) {
+                style.word_spacing = Some(px);
+            } else {
+                errors.push(ParseError::invalid_value(name, value, line, column));
+            }
+        }
         "letter-spacing" => {
-            if let Some(px) = parse_letter_spacing(value, style.font_size) {
+            if let Some(px) = parse_text_spacing(value, style.font_size) {
                 style.letter_spacing = Some(px);
             } else {
                 errors.push(ParseError::invalid_value(name, value, line, column));
@@ -212,6 +232,7 @@ pub(crate) fn apply_property_with_errors(
         },
         "border-radius" => match try_parse_calc(value) {
             CalcParseResult::Dynamic(expr) => {
+                style.corner_radius_longhands = [None; 4];
                 style
                     .dynamic_properties
                     .get_or_insert_with(Vec::new)
@@ -219,10 +240,12 @@ pub(crate) fn apply_property_with_errors(
             }
             CalcParseResult::Static(val) => {
                 style.corner_radius = Some(CornerRadius::uniform(val.max(0.0)));
+                style.corner_radius_longhands = [None; 4];
             }
             CalcParseResult::NotCalc => {
                 if let Some(radius) = parse_radius(value) {
                     style.corner_radius = Some(radius);
+                    style.corner_radius_longhands = [None; 4];
                 } else {
                     errors.push(ParseError::invalid_value(name, value, line, column));
                 }
@@ -792,132 +815,6 @@ pub(crate) fn apply_property_with_errors(
             "baseline" => style.align_self = Some(StyleAlign::Baseline),
             _ => errors.push(ParseError::invalid_value(name, value, line, column)),
         },
-        "padding" => {
-            if let Some(rect) = parse_css_spacing(value) {
-                style.padding = Some(rect);
-            } else {
-                errors.push(ParseError::invalid_value(name, value, line, column));
-            }
-        }
-        "padding-top" => {
-            if let Some(px) = parse_css_px(value) {
-                let mut p = style.padding.unwrap_or(SpacingRect {
-                    top: 0.0,
-                    right: 0.0,
-                    bottom: 0.0,
-                    left: 0.0,
-                });
-                p.top = px;
-                style.padding = Some(p);
-            } else {
-                errors.push(ParseError::invalid_value(name, value, line, column));
-            }
-        }
-        "padding-right" => {
-            if let Some(px) = parse_css_px(value) {
-                let mut p = style.padding.unwrap_or(SpacingRect {
-                    top: 0.0,
-                    right: 0.0,
-                    bottom: 0.0,
-                    left: 0.0,
-                });
-                p.right = px;
-                style.padding = Some(p);
-            } else {
-                errors.push(ParseError::invalid_value(name, value, line, column));
-            }
-        }
-        "padding-bottom" => {
-            if let Some(px) = parse_css_px(value) {
-                let mut p = style.padding.unwrap_or(SpacingRect {
-                    top: 0.0,
-                    right: 0.0,
-                    bottom: 0.0,
-                    left: 0.0,
-                });
-                p.bottom = px;
-                style.padding = Some(p);
-            } else {
-                errors.push(ParseError::invalid_value(name, value, line, column));
-            }
-        }
-        "padding-left" => {
-            if let Some(px) = parse_css_px(value) {
-                let mut p = style.padding.unwrap_or(SpacingRect {
-                    top: 0.0,
-                    right: 0.0,
-                    bottom: 0.0,
-                    left: 0.0,
-                });
-                p.left = px;
-                style.padding = Some(p);
-            } else {
-                errors.push(ParseError::invalid_value(name, value, line, column));
-            }
-        }
-        "gap" => {
-            if let Some(px) = parse_css_px(value) {
-                style.gap = Some(px);
-            } else {
-                errors.push(ParseError::invalid_value(name, value, line, column));
-            }
-        }
-        "overflow" => match value.trim() {
-            "hidden" | "clip" => style.overflow = Some(StyleOverflow::Clip),
-            "visible" => style.overflow = Some(StyleOverflow::Visible),
-            "scroll" | "auto" => style.overflow = Some(StyleOverflow::Scroll),
-            _ => errors.push(ParseError::invalid_value(name, value, line, column)),
-        },
-        "overflow-x" => match value.trim() {
-            "hidden" | "clip" => style.overflow_x = Some(StyleOverflow::Clip),
-            "visible" => style.overflow_x = Some(StyleOverflow::Visible),
-            "scroll" | "auto" => style.overflow_x = Some(StyleOverflow::Scroll),
-            _ => errors.push(ParseError::invalid_value(name, value, line, column)),
-        },
-        "overflow-y" => match value.trim() {
-            "hidden" | "clip" => style.overflow_y = Some(StyleOverflow::Clip),
-            "visible" => style.overflow_y = Some(StyleOverflow::Visible),
-            "scroll" | "auto" => style.overflow_y = Some(StyleOverflow::Scroll),
-            _ => errors.push(ParseError::invalid_value(name, value, line, column)),
-        },
-        "border" => {
-            // Shorthand: border: [width] [style] [color]
-            for part in value.split_whitespace() {
-                let p = part.trim();
-                if p == "solid" || p == "dashed" || p == "dotted" || p == "none" || p == "hidden" {
-                    continue;
-                } else if let Some(px) = parse_css_px(p) {
-                    style.border_width = Some(px);
-                } else if let Some(color) = parse_color(p) {
-                    style.border_color = Some(color);
-                }
-            }
-        }
-        "border-width" => match try_parse_calc(value) {
-            CalcParseResult::Dynamic(expr) => {
-                style
-                    .dynamic_properties
-                    .get_or_insert_with(Vec::new)
-                    .push(crate::element_style::DynamicProperty::BorderWidth(expr));
-            }
-            CalcParseResult::Static(val) => {
-                style.border_width = Some(val.max(0.0));
-            }
-            CalcParseResult::NotCalc => {
-                if let Some(px) = parse_css_px(value) {
-                    style.border_width = Some(px);
-                } else {
-                    errors.push(ParseError::invalid_value(name, value, line, column));
-                }
-            }
-        },
-        "border-color" => {
-            if let Some(color) = parse_color(value) {
-                style.border_color = Some(color);
-            } else {
-                errors.push(ParseError::invalid_value(name, value, line, column));
-            }
-        }
         "border-style" => {
             // Blinc borders are always solid; accept and ignore
         }

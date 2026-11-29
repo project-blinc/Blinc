@@ -1,0 +1,25 @@
+@use "blinc/mixins" as *;
+
+/* ============================================================================
+   Collapsible
+   ============================================================================ */
+
+/* Closed, the content is laid out at no height; opening and closing are a
+   change of size, which the content's layout animation eases. */
+.cn-collapsible-content { overflow: hidden; }
+.cn-collapsible-content[data-state="closed"] { height: 0; }
+.cn-collapsible-section {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+}
+.cn-collapsible-trigger {
+    cursor: pointer;
+    color: var(--text-primary);
+    border-radius: var(--radius-md);
+    @include transition(background-color);
+}
+.cn-collapsible-trigger:hover,
+.cn-collapsible-trigger:active {
+    background: blend(var(--surface-elevated), 50%);
+}
+.cn-collapsible-trigger > .cn-chevron { color: var(--text-secondary); }

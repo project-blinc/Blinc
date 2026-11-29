@@ -290,7 +290,7 @@ fn playback_source(color: Option<Color>) -> ActiveCssAnimation {
     use blinc_animation::{Easing, KeyframeProperties, MultiKeyframeAnimation};
     let properties = KeyframeProperties {
         opacity: Some(0.5),
-        corner_radius: Some([0.0; 4]),
+        corner_radius: Some([Some(0.0); 4]),
         background_color: color.map(|c| [c.r, c.g, c.b, c.a]),
         ..Default::default()
     };

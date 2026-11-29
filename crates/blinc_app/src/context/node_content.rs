@@ -1,8 +1,8 @@
 //! Collect the content channels of a node using its resolved inherited state.
 use super::{
     Arc, ElementType, FontWeight, ImageElement, LayoutNodeId, RenderContext, RenderLayer,
-    RenderTree, SvgElement, TextAlign, TextElement, Transform3DLayerInfo, effective_single_clip,
-    text_clip,
+    RenderTree, SvgElement, TextAlign, TextElement, TextVerticalAlign, Transform3DLayerInfo,
+    effective_single_clip, text_clip,
 };
 use blinc_layout::ElementBounds;
 
@@ -24,6 +24,8 @@ pub(super) struct NodeContent<'a> {
     pub(super) current_scroll_clip: Option<[f32; 4]>,
     pub(super) current_clip_radius: Option<[f32; 4]>,
     pub(super) text_fade: [f32; 4],
+    /// The clip of the node the fade comes from, in layout pixels.
+    pub(super) fade_rect: Option<[f32; 4]>,
     pub(super) effective_text_color: Option<[f32; 4]>,
     pub(super) effective_motion_opacity: f32,
     pub(super) inherited_css_opacity: f32,
@@ -110,6 +112,7 @@ impl RenderContext {
             current_scroll_clip,
             current_clip_radius,
             text_fade,
+            fade_rect,
             effective_text_color,
             effective_motion_opacity,
             inherited_css_opacity,
@@ -261,6 +264,10 @@ impl RenderContext {
                             .props
                             .letter_spacing
                             .unwrap_or(text_data.letter_spacing);
+                        options.word_spacing = render_node
+                            .props
+                            .word_spacing
+                            .unwrap_or(text_data.word_spacing);
 
                         // Measure "..." to know reserved width
                         let ellipsis = "\u{2026}";
@@ -343,8 +350,12 @@ impl RenderContext {
                         line_height: text_data.line_height,
                         measured_width: scaled_measured_width,
                         font_family: text_data.font_family.clone(),
-                        word_spacing: text_data.word_spacing,
                         // Device pixels, like the font size it is drawn with.
+                        word_spacing: render_node
+                            .props
+                            .word_spacing
+                            .unwrap_or(text_data.word_spacing)
+                            * scale,
                         letter_spacing: render_node
                             .props
                             .letter_spacing
@@ -371,7 +382,10 @@ impl RenderContext {
                         decoration_color: render_node.props.text_decoration_color,
                         decoration_thickness: render_node.props.text_decoration_thickness,
                         css_affine: text_affine,
-                        text_shadow: render_node.props.text_shadow,
+                        text_shadow: render_node
+                            .props
+                            .text_shadow
+                            .map(|shadow| shadow.with_current_color(tree.current_color(node))),
                         transform_3d_layer: inside_3d_layer.clone(),
                         is_foreground: children_inside_foreground,
                         in_motion_subtree: inside_motion_subtree,
@@ -442,6 +456,9 @@ impl RenderContext {
                         svg_path_data: render_node.props.svg_path_data.clone(),
                         clip_bounds: svg_clip.0,
                         scroll_clip: svg_clip.1,
+                        fade: fade_rect
+                            .filter(|_| text_fade != [0.0; 4])
+                            .map(|rect| (rect.map(|v| v * scale), text_fade.map(|v| v * scale))),
                         split_clip: current_clip
                             .zip(current_scroll_clip)
                             .map(|(inner, scroll)| {
@@ -513,11 +530,6 @@ impl RenderContext {
                         .props
                         .border_color
                         .unwrap_or(blinc_core::Color::TRANSPARENT);
-
-                    // Shadow: use image's own (parent shadow renders via SDF).
-                    // ImageElement holds a single shadow — pick the topmost
-                    // layer of any compound stack.
-                    let shadow = render_node.props.shadow.first().copied();
 
                     // Filter: prefer own, fall back to parent
                     let own_filter = &render_node.props.filter;
@@ -610,13 +622,13 @@ impl RenderContext {
                         placeholder_type: final_placeholder_type,
                         placeholder_color: final_placeholder_color,
                         placeholder_image: final_placeholder_image,
+                        placeholder_brush: image_data.placeholder_brush.clone(),
                         fade_duration_ms: final_fade_duration,
                         retry: image_data.retry,
                         z_index: *z_layer,
                         border_width: border_width * motion_k,
                         border_color,
                         css_affine: node_css_affine,
-                        shadow,
                         filter_a,
                         filter_b,
                         scroll_clip: scaled_scroll_clip,
@@ -704,13 +716,13 @@ impl RenderContext {
                             placeholder_type: 0, // None
                             placeholder_color: [0.0; 4],
                             placeholder_image: None,
+                            placeholder_brush: None,
                             fade_duration_ms: 0,
                             retry: blinc_layout::ImageRetry::default(),
                             z_index: *z_layer,
                             border_width: 0.0,
                             border_color: blinc_core::Color::TRANSPARENT,
                             css_affine: node_css_affine,
-                            shadow: render_node.props.shadow.first().copied(),
                             filter_a: render_node
                                 .props
                                 .filter
@@ -909,9 +921,50 @@ impl RenderContext {
                     ) * scale
                         * effective_motion_scale.1;
 
+                    // Runs in other faces than the element's are put on its baseline:
+                    // centred on the line by their own metrics, they would each have one.
+                    let mixed_faces = styled_data.v_align != TextVerticalAlign::Baseline
+                        && segments
+                            .iter()
+                            .any(|s| s.3 != default_bold || s.4 != default_italic);
+                    let face = mixed_faces.then(|| {
+                        let mut options = wrap_options.clone();
+                        options.font_weight = if default_bold { 700 } else { 400 };
+                        options.max_width = None;
+                        let m = blinc_layout::text_measure::measure_text_with_options(
+                            "x",
+                            base_styled_font_size,
+                            &options,
+                        );
+                        let to_device = scale * effective_motion_scale.1;
+                        (m.ascender * to_device, m.descender * to_device)
+                    });
+
                     // Calculate x offsets for each segment and push as TextElements
                     for (row, line) in lines.iter().enumerate() {
                         let line_y = scaled_y + row as f32 * scaled_line_height;
+                        // One line keeps the node's full height so existing
+                        // vertical centring is untouched; wrapped text bands
+                        // each run to its own line.
+                        let line_h = if lines.len() > 1 {
+                            scaled_line_height
+                        } else {
+                            scaled_height
+                        };
+                        let (run_y, run_v_align, run_ascender, run_half_leading) = match face {
+                            Some((ascender, descender)) => (
+                                line_y + (line_h - (ascender - descender)) / 2.0,
+                                TextVerticalAlign::Baseline,
+                                ascender,
+                                0.0,
+                            ),
+                            None => (
+                                line_y,
+                                styled_data.v_align,
+                                scaled_ascender * effective_motion_scale.1,
+                                scaled_half_leading * effective_motion_scale.1,
+                            ),
+                        };
                         let mut x_offset = 0.0f32;
 
                         for &(start, end, color, bold, italic, underline, strikethrough) in
@@ -950,16 +1003,9 @@ impl RenderContext {
                                 content: segment_text.to_string(),
                                 path_clip: text_path.clone(),
                                 x: scaled_x + x_offset,
-                                y: line_y,
+                                y: run_y,
                                 width: segment_width,
-                                // One line keeps the node's full height so
-                                // existing vertical centring is untouched;
-                                // wrapped text bands each run to its own line.
-                                height: if lines.len() > 1 {
-                                    scaled_line_height
-                                } else {
-                                    scaled_height
-                                },
+                                height: line_h,
                                 font_size: scaled_font_size,
                                 color,
                                 align: TextAlign::Left, // Always left-align segments
@@ -969,7 +1015,7 @@ impl RenderContext {
                                     FontWeight::Normal
                                 },
                                 italic,
-                                v_align: styled_data.v_align,
+                                v_align: run_v_align,
                                 clip_bounds: scaled_clip,
                                 clip_fade: text_fade.map(|distance| distance * scale),
                                 split_clip: split_text_clip(
@@ -998,14 +1044,16 @@ impl RenderContext {
                                     * scale
                                     * effective_motion_scale.1,
                                 z_index: *z_layer,
-                                ascender: scaled_ascender * effective_motion_scale.1, // Scale ascender with motion
-                                half_leading: scaled_half_leading * effective_motion_scale.1,
+                                ascender: run_ascender,
+                                half_leading: run_half_leading,
                                 strikethrough,
                                 underline,
                                 decoration_color: render_node.props.text_decoration_color,
                                 decoration_thickness: render_node.props.text_decoration_thickness,
                                 css_affine: node_css_affine,
-                                text_shadow: render_node.props.text_shadow,
+                                text_shadow: render_node.props.text_shadow.map(|shadow| {
+                                    shadow.with_current_color(tree.current_color(node))
+                                }),
                                 transform_3d_layer: inside_3d_layer.clone(),
                                 is_foreground: children_inside_foreground,
                                 in_motion_subtree: inside_motion_subtree,

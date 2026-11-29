@@ -530,6 +530,7 @@ impl RenderContext {
                     text.italic,
                     layout_height,
                     text.letter_spacing,
+                    text.word_spacing,
                 ) {
                     let owned = text_clip::prepare_layer_glyphs(
                         text,
@@ -583,6 +584,10 @@ impl RenderContext {
                     clip[0] -= lx;
                     clip[1] -= ly;
                 }
+                if let Some((rect, _)) = &mut svg.fade {
+                    rect[0] -= lx;
+                    rect[1] -= ly;
+                }
             }
             self.render_rasterized_svgs(&layer_tex.view, &offset_svgs, scale_factor);
         }
@@ -590,8 +595,9 @@ impl RenderContext {
         // Restore viewport
         self.renderer.restore_viewport();
 
-        // Blit with perspective transform
-        self.renderer.blit_tight_texture_to_target(
+        // Blit with perspective transform. The content was drawn onto a
+        // transparent texture, so its colour is premultiplied.
+        self.renderer.blit_premultiplied_texture_to_target(
             &layer_tex.view,
             layer_tex.size,
             target,

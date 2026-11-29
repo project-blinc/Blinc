@@ -105,7 +105,10 @@ cards autoplay their recordings, with pause and reduced-motion support.
 
 Page entry starts the selected worker in the background. The host transfers a
 fresh OffscreenCanvas once, forwards ordered input and owns focus, IME/clipboard,
-resize and DPR services. The worker owns Rust state, layout and GPU rendering.
+resize and DPR services. While the demo is editing, the host cancels Cmd or Ctrl
+with a letter, and F3, so the browser's find and other shortcuts stay out of the
+way; the worker answers too late to cancel a key itself. The worker owns Rust
+state, layout and GPU rendering.
 Ready follows the completed first GPU frame. It never changes the selected tab.
 Preview, Code and hidden documents pause frame scheduling after warmup; Live
 resumes it. Reset and retry dispose the old worker and create a fresh canvas. CSS Apply
@@ -207,7 +210,7 @@ The Rust registry must match the metadata exactly.
 
 Editors, Markdown, Canvas, Virtual List, gestures, motion, lists, blockquotes,
 links, SVG, images, notched surfaces and media appear alongside the component
-library. Native Audio/Video recordings use the ashui samples documented in the
+library. Native Audio/Video recordings use the samples documented in the
 demo assets directory. Audio and Video use real browser media decoding and a bounded frame transport into the worker; the same Blinc controls remain interactive. Waveform also renders live. Calendar and picker captures use a taller viewport when
 needed. Each recording’s manifest states its actual dimensions and capabilities.
 

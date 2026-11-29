@@ -37,6 +37,7 @@
 //!     .allow_custom(true)
 //! ```
 
+use super::names::{Names, name_methods};
 use std::cell::OnceCell;
 use std::sync::Arc;
 
@@ -181,10 +182,6 @@ impl Combobox {
         let font_size = config.size.font_size();
         let padding = config.size.padding();
         let radius = theme.radius(RadiusToken::Sm);
-
-        // Colors
-        let text_color = theme.color(ColorToken::TextPrimary);
-        let text_tertiary = theme.color(ColorToken::TextTertiary);
 
         let disabled = config.disabled.clone();
 
@@ -356,8 +353,6 @@ impl Combobox {
                     font_size,
                     padding,
                     radius,
-                    text_color,
-                    text_tertiary,
                     allow_custom,
                     &placeholder_for_content,
                 )
@@ -420,6 +415,10 @@ impl ElementBuilder for Combobox {
     fn element_classes(&self) -> &[std::sync::Arc<str>] {
         self.inner.element_classes()
     }
+
+    fn element_id(&self) -> Option<&str> {
+        ElementBuilder::element_id(&self.inner)
+    }
 }
 
 /// Internal configuration for building a Combobox
@@ -460,6 +459,7 @@ pub struct ComboboxBuilder {
     config: ComboboxConfig,
     /// Cached built Combobox - built lazily on first access
     built: OnceCell<Combobox>,
+    names: Names,
 }
 
 impl ComboboxBuilder {
@@ -473,6 +473,7 @@ impl ComboboxBuilder {
             key: InstanceKey::new("combobox"),
             config: ComboboxConfig::new(value),
             built: OnceCell::new(),
+            names: Names::default(),
         }
     }
 
@@ -482,13 +483,16 @@ impl ComboboxBuilder {
             key: InstanceKey::explicit(key),
             config: ComboboxConfig::new(value),
             built: OnceCell::new(),
+            names: Names::default(),
         }
     }
 
     /// Get or build the inner Combobox
     fn get_or_build(&self) -> &Combobox {
         ::blinc_layout::build_once::build_once(&self.built, || {
-            Combobox::from_config(self.key.get(), self.config.clone())
+            let mut built = Combobox::from_config(self.key.get(), self.config.clone());
+            self.names.apply_to(&mut built.inner);
+            built
         })
     }
 
@@ -559,6 +563,8 @@ impl ComboboxBuilder {
         self.config.on_change = Some(Arc::new(callback));
         self
     }
+
+    name_methods!(names);
 }
 
 impl ElementBuilder for ComboboxBuilder {
@@ -584,6 +590,10 @@ impl ElementBuilder for ComboboxBuilder {
 
     fn element_classes(&self) -> &[std::sync::Arc<str>] {
         self.get_or_build().inner.element_classes()
+    }
+
+    fn element_id(&self) -> Option<&str> {
+        ElementBuilder::element_id(&self.get_or_build().inner)
     }
 }
 
@@ -642,8 +652,6 @@ fn build_dropdown_content(
     font_size: f32,
     padding: f32,
     radius: f32,
-    text_color: blinc_core::Color,
-    text_tertiary: blinc_core::Color,
     allow_custom: bool,
     placeholder: &Option<blinc_layout::binding::Reactive<String>>,
 ) -> Div {
@@ -684,8 +692,6 @@ fn build_dropdown_content(
         .rounded(theme.radii().radius_md)
         .placeholder(search_placeholder)
         .class("cn-combobox-search")
-        .text_color(text_color)
-        .placeholder_color(text_tertiary)
         .flex_grow()
         .on_change(move |new_value: &str| {
             search_query_for_sync.set(new_value.to_string());

@@ -14,6 +14,11 @@ test from flaking.
 | Image golden | `Headless::assert_snapshot` | A frame against a recorded picture |
 | Text golden | `blinc_cn` tests | A dump of a widget's render props in each state |
 
+A crate with `autotests = false` in its manifest links the files under `tests/` into one
+`integration` binary, and each file is a module of `tests/main.rs`. To add a test file, add a
+`mod` line for it to `main.rs`. Without the line, the file is not compiled and its tests do not
+run. A separate binary for each file would link its own copy of everything the crate depends on.
+
 Prefer the cheapest kind that can fail for the right reason. A colour a rule should give is an
 assertion on a render prop. A transition's last frame is a headless run. A picture is for what
 cannot be said as a value.
@@ -102,10 +107,18 @@ cursor appears in every state), and the diff should show only that.
 ## Running tests
 
 ```sh
-cargo nextest run --workspace --all-features \
-  --exclude blinc_dsl_core --exclude blinc_cn_dsl --exclude blinc_dsl_macro
-cargo test --doc --workspace --all-features \
-  --exclude blinc_dsl_core --exclude blinc_cn_dsl --exclude blinc_dsl_macro
+DSL_EXCLUDES="--exclude blinc_dsl_core --exclude blinc_cn_dsl --exclude blinc_dsl_macro --exclude blinc_runtime"
+cargo nextest run --workspace --all-features $DSL_EXCLUDES
+cargo test --doc --workspace --all-features $DSL_EXCLUDES
+```
+
+The DSL crates and `blinc_runtime` build the Zyntax compiler and are outside the release, so the
+workspace commands leave them out. The DSL workflow checks and lints them when their sources
+change, once a week, and on request:
+
+```sh
+cargo clippy -p blinc_dsl_core -p blinc_cn_dsl -p blinc_dsl_macro -p blinc_runtime \
+  --all-targets --all-features -- -W clippy::all -A clippy::type_complexity -A dead_code
 ```
 
 Use **nextest**. It runs each test in its own process, and Blinc keeps process-wide state: the
@@ -133,7 +146,7 @@ to see every failure at once.
 A suspected flake is checked by running it many times under load:
 
 ```sh
-cargo nextest run -p blinc_recorder --features headless --test cn_textarea_snapshots \
+cargo nextest run -p blinc_recorder --features headless -E 'test(cn_textarea_snapshots::)' \
   --no-fail-fast --stress-count 300
 ```
 
@@ -147,11 +160,11 @@ and process-wide state live in crates other than the one you edited:
 
 ```sh
 cargo fmt --all -- --check
-cargo clippy --workspace --all-features --all-targets -- -W clippy::all -A clippy::type_complexity -A dead_code
+cargo clippy --workspace --all-features --all-targets $DSL_EXCLUDES -- -W clippy::all -A clippy::type_complexity -A dead_code
 cargo check -p blinc_app --target wasm32-unknown-unknown --features web --no-default-features
-cargo nextest run --no-fail-fast --workspace --all-features --exclude blinc_dsl_core --exclude blinc_cn_dsl --exclude blinc_dsl_macro
-cargo test --doc --workspace --all-features --exclude blinc_dsl_core --exclude blinc_cn_dsl --exclude blinc_dsl_macro
-RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features
+cargo nextest run --no-fail-fast --workspace --all-features $DSL_EXCLUDES
+cargo test --doc --workspace --all-features $DSL_EXCLUDES
+RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features $DSL_EXCLUDES
 cargo check -p blinc_gpu --target x86_64-pc-windows-msvc
 cargo check -p blinc_app --no-default-features --target aarch64-apple-ios --features ios
 ```

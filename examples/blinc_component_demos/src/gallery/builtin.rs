@@ -17,26 +17,29 @@ pub fn code_editor_demo(values: &DemoState, _: (f32, f32)) -> Div {
     let name = values.name;
     div()
         .class("demo-wide")
+        .class("demo-editor")
         .child(
-            code_editor(&values.code)
+            blinc_cn::components::code_editor::code_editor(&values.code)
                 .syntax(SyntaxConfig::new(RustHighlighter::new()))
                 .line_numbers(true)
                 .font_size(13.0)
-                .search_enabled(true)
                 .on_change(move |text| name.set(text.to_string()))
                 .w_full()
                 .h(216.0),
         )
-        .child(text("Edit Rust · ⌘/Ctrl F to find").class("demo-caption"))
+        .child(text("Edit Rust · ⌘/Ctrl F to find and replace").class("demo-caption"))
 }
 
 pub fn rich_text_editor_demo(values: &DemoState, viewport: (f32, f32)) -> Div {
     div()
         .class("demo-wide")
-        .child(blinc_layout::widgets::rich_text_editor::rich_text_editor(
+        .child(blinc_cn::components::rich_text_editor::rich_text_editor(
             &values.document,
-            blinc_layout::widgets::rich_text_editor::RichTextTheme::default(),
-            (viewport.0 - 80.0).clamp(1.0, 380.0),
+            // The fixed toolbar shows the alignment, list, quote and table controls without a
+            // selection.
+            blinc_cn::components::rich_text_editor::RichTextTheme::default()
+                .toolbar(blinc_cn::components::rich_text_editor::ToolbarPlacement::Fixed),
+            (viewport.0 - 80.0).clamp(1.0, 480.0),
         ))
 }
 

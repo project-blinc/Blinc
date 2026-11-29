@@ -589,6 +589,10 @@ macro_rules! style_impl {
         $style = $style.letter_spacing($value);
         $crate::style_impl!($style; $($($rest)*)?);
     };
+    ($style:ident; word_spacing: $value:expr $(, $($rest:tt)*)?) => {
+        $style = $style.word_spacing($value);
+        $crate::style_impl!($style; $($($rest)*)?);
+    };
     ($style:ident; text_shadow: $value:expr $(, $($rest:tt)*)?) => {
         $style = $style.text_shadow($value);
         $crate::style_impl!($style; $($($rest)*)?);

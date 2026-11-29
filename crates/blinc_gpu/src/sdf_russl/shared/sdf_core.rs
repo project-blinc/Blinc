@@ -409,10 +409,8 @@ russl::russl! {
                 shadow_alpha = 0.5 * (1.0 + erf(-shadow_sdf_dist / sigma_d));
             }
 
-            let shadow_color = prim.shadow_color * shadow_alpha;
-
-            // Premultiply and blend
-            result = shadow_color;
+            // Straight alpha: only the alpha carries the falloff.
+            result = Vec4::new(prim.shadow_color.rgb, prim.shadow_color.a * shadow_alpha);
         }
 
         // Calculate main shape SDF
@@ -776,13 +774,17 @@ russl::russl! {
             // border at all. Send them to the SDF branch.
             let is_concave_corner = corner_n < 0.0;
 
-            if is_within_inner_straight && !is_near_rounded_corner && !is_concave_corner {
+            // A circle or ellipse has no straight edges or corner radius: only its
+            // distance says where the border is.
+            let is_curved = prim_type == 1u32 /* PRIM_CIRCLE */ || prim_type == 2u32 /* PRIM_ELLIPSE */;
+
+            if is_within_inner_straight && !is_near_rounded_corner && !is_concave_corner && !is_curved {
                 // No border here, keep fill_color as-is
             } else {
                 // Calculate inner SDF based on context
                 let mut inner_sdf: f32;
 
-                if is_concave_corner {
+                if is_concave_corner || is_curved {
                     // The asymmetric branch below insets the corner RADIUS,
                     // which only means something for a convex corner. Now
                     // that `d` is a true distance, offsetting it is exact for
@@ -881,9 +883,15 @@ russl::russl! {
         }
 
         // Blend fill over shadow at FULL opacity first (fill fully covers shadow)
-        // This ensures no shadow bleeds through the shape regardless of edge AA
+        // This ensures no shadow bleeds through the shape regardless of edge AA. Both are
+        // straight alpha, so each colour counts by its own alpha.
         let full_fill = Vec4::new(fill_color.rgb, fill_color.a * clip_alpha);
-        result = full_fill + result * (1.0 - full_fill.a);
+        let under = result.a * (1.0 - full_fill.a);
+        let both = full_fill.a + under;
+        result = Vec4::new(
+            (full_fill.rgb * full_fill.a + result.rgb * under) / max(both, 0.000001),
+            both
+        );
 
         // NOW apply outer edge anti-aliasing to the combined result
         // This gives smooth edges against the background without shadow bleed
@@ -915,7 +923,7 @@ russl::russl! {
                 mask_t = clamp(length(mask_uv - m_center) / max(m_radius, 0.001), 0.0, 1.0);
             }
             let mask_alpha = mix(prim.mask_info.y, prim.mask_info.z, mask_t);
-            result = Vec4::new(result.rgb * mask_alpha, result.a * mask_alpha);
+            result.a *= mask_alpha;
         }
 
         // Apply CSS filters (grayscale, invert, sepia, hue-rotate, brightness, contrast, saturate)

@@ -142,21 +142,28 @@ impl RenderTree {
             (bounds.width, bounds.height),
             &theme_shape,
             radius_full,
-            render_node.props.corner_shape_locked,
+            render_node.props.keeps_corner_shape(),
         );
         let has_corner_shape_l = !resolved_corner_shape.is_round();
-        if has_corner_shape_l {
+        if has_corner_shape_l && render_node.props.notch.is_none() {
             ctx.set_corner_shape(resolved_corner_shape.to_array());
         }
 
-        if let Some(glass) = render_node.props.glass_style(0) {
+        if let Some(glass) = self.glass_of(node, &render_node.props, 0) {
             ctx.fill_rect(rect, radius, Brush::Glass(glass));
+        } else if let Some(shape) = &render_node.props.notch {
+            let shadows = self.resolved_shadows(node, &render_node.props.shadow);
+            shape.paint(ctx, rect, &render_node.props, &shadows, 1.0);
         } else {
             // For non-glass elements, draw shadow stack first (renders
             // behind the element). Iterate back-to-front so the outermost
             // ambient layer paints first and the tight key-light layer
             // lands on top.
-            for shadow in render_node.props.shadow.iter().rev() {
+            for shadow in self
+                .resolved_shadows(node, &render_node.props.shadow)
+                .iter()
+                .rev()
+            {
                 ctx.draw_shadow(rect, radius, *shadow);
             }
 
@@ -278,10 +285,10 @@ impl RenderTree {
 
             super::helpers::draw_inset_shadows(
                 ctx,
-                &render_node.props.inner_shadow,
+                &render_node.props,
+                &self.resolved_shadows(node, &render_node.props.inner_shadow),
                 rect,
                 radius,
-                render_node.props.border_width,
                 1.0,
             );
         }

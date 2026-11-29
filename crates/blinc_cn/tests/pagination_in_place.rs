@@ -2,7 +2,7 @@
 //! the buttons of pages still in view, and disables the arrows at the ends,
 //! with no subtree rebuilt.
 
-mod common;
+use crate::common;
 
 use blinc_core::reactive::{Signal, signal};
 use blinc_layout::LayoutNodeId;

@@ -20,6 +20,7 @@
 //!   concrete `ClipShape` given element bounds. `clip_length_to_percent`
 //!   is a small helper shared with the CSS animation interpolator.
 
+use crate::renderer::stylesheet::apply_extra_layout;
 use blinc_core::{BlurQuality, ClipShape, LayerEffect, Point, Rect, Vec2};
 
 use crate::element::RenderProps;
@@ -27,6 +28,7 @@ use crate::style_tier::{StyleProp, StyleTier};
 use crate::tree::LayoutNodeId;
 
 use super::super::RenderTree;
+use super::uniform_border::reset_uniform_border_sides;
 
 impl RenderTree {
     /// Per-side borders. A side without a declaration keeps what the
@@ -134,11 +136,11 @@ impl RenderTree {
             props.tiers.mark(StyleProp::Background, tier);
             props.background = Some(bg.clone());
         }
-        if let Some(ref cr) = style.corner_radius
+        if let Some(radius) = style.corner_radius_over(props.border_radius)
             && !skip(StyleProp::BorderRadius)
         {
             props.tiers.mark(StyleProp::BorderRadius, tier);
-            props.border_radius = *cr;
+            props.border_radius = radius;
             props.border_radius_explicit = true;
         }
         if let Some(cs) = style.corner_shape
@@ -146,6 +148,8 @@ impl RenderTree {
         {
             props.tiers.mark(StyleProp::CornerShape, tier);
             props.corner_shape = cs;
+            // A shape a rule sets is kept from the theme's smoothing.
+            props.corner_shape_locked = true;
         }
         if let Some(fade) = style.overflow_fade
             && !skip(StyleProp::OverflowFade)
@@ -396,6 +400,13 @@ impl RenderTree {
             props.tiers.mark(StyleProp::LetterSpacing, tier);
             props.letter_spacing = Some(ls);
         }
+        // Word spacing
+        if let Some(ws) = style.word_spacing
+            && !skip(StyleProp::WordSpacing)
+        {
+            props.tiers.mark(StyleProp::WordSpacing, tier);
+            props.word_spacing = Some(ws);
+        }
         // SVG properties
         if let Some(fill) = style.fill
             && !skip(StyleProp::Fill)
@@ -453,6 +464,17 @@ impl RenderTree {
             props.tiers.mark(StyleProp::BorderColor, tier);
             props.border_color = Some(bc);
         }
+        let covers = |prop| !skip(prop) && !skip(StyleProp::BorderSides);
+        reset_uniform_border_sides(
+            &mut props.border_sides,
+            props.border_color,
+            style
+                .border_width
+                .filter(|_| covers(StyleProp::BorderWidth)),
+            style
+                .border_color
+                .filter(|_| covers(StyleProp::BorderColor)),
+        );
         Self::apply_border_sides(props, style, tier);
         // Outline
         if let Some(ow) = style.outline_width
@@ -473,8 +495,8 @@ impl RenderTree {
             props.tiers.mark(StyleProp::OutlineOffset, tier);
             props.outline_offset = offset;
         }
-        // Skew (composed into existing transform as Affine2D)
-        if style.skew_x.is_some() || style.skew_y.is_some() {
+        // Skew the style's transform does not hold goes on top of the transform.
+        if !style.skew_in_transform && (style.skew_x.is_some() || style.skew_y.is_some()) {
             use blinc_core::Affine2D;
             let mut skew_affine = Affine2D::IDENTITY;
             if let Some(sx) = style.skew_x {
@@ -629,22 +651,6 @@ impl RenderTree {
                 taffy_style.flex_shrink = 0.0;
             }
         }
-        if let Some(ref p) = es.padding {
-            taffy_style.padding = taffy::geometry::Rect {
-                top: LengthPercentage::length(p.top),
-                right: LengthPercentage::length(p.right),
-                bottom: LengthPercentage::length(p.bottom),
-                left: LengthPercentage::length(p.left),
-            };
-        }
-        if let Some(ref m) = es.margin {
-            taffy_style.margin = taffy::geometry::Rect {
-                top: LengthPercentageAuto::length(m.top),
-                right: LengthPercentageAuto::length(m.right),
-                bottom: LengthPercentageAuto::length(m.bottom),
-                left: LengthPercentageAuto::length(m.left),
-            };
-        }
         if let Some(g) = es.gap {
             taffy_style.gap = taffy::geometry::Size {
                 width: LengthPercentage::length(g),
@@ -657,6 +663,68 @@ impl RenderTree {
         }
         if let Some(v) = es.flex_shrink {
             taffy_style.flex_shrink = v;
+        }
+        if let Some(direction) = es.flex_direction {
+            use crate::element_style::StyleFlexDirection;
+            taffy_style.flex_direction = match direction {
+                StyleFlexDirection::Row => FlexDirection::Row,
+                StyleFlexDirection::Column => FlexDirection::Column,
+                StyleFlexDirection::RowReverse => FlexDirection::RowReverse,
+                StyleFlexDirection::ColumnReverse => FlexDirection::ColumnReverse,
+            };
+        }
+        if let Some(wrap) = es.flex_wrap {
+            taffy_style.flex_wrap = if wrap {
+                FlexWrap::Wrap
+            } else {
+                FlexWrap::NoWrap
+            };
+        }
+        {
+            use crate::element_style::{StyleAlign, StyleJustify, StyleOverflow};
+            if let Some(align) = es.align_items {
+                taffy_style.align_items = Some(match align {
+                    StyleAlign::Start => AlignItems::START,
+                    StyleAlign::Center => AlignItems::CENTER,
+                    StyleAlign::End => AlignItems::END,
+                    StyleAlign::Stretch => AlignItems::STRETCH,
+                    StyleAlign::Baseline => AlignItems::BASELINE,
+                });
+            }
+            if let Some(justify) = es.justify_content {
+                taffy_style.justify_content = Some(match justify {
+                    StyleJustify::Start => JustifyContent::START,
+                    StyleJustify::Center => JustifyContent::CENTER,
+                    StyleJustify::End => JustifyContent::END,
+                    StyleJustify::SpaceBetween => JustifyContent::SPACE_BETWEEN,
+                    StyleJustify::SpaceAround => JustifyContent::SPACE_AROUND,
+                    StyleJustify::SpaceEvenly => JustifyContent::SPACE_EVENLY,
+                });
+            }
+            if let Some(align) = es.align_self {
+                taffy_style.align_self = Some(match align {
+                    StyleAlign::Start => AlignSelf::START,
+                    StyleAlign::Center => AlignSelf::CENTER,
+                    StyleAlign::End => AlignSelf::END,
+                    StyleAlign::Stretch => AlignSelf::STRETCH,
+                    StyleAlign::Baseline => AlignSelf::BASELINE,
+                });
+            }
+            let overflow = |value| match value {
+                StyleOverflow::Visible => taffy::Overflow::Visible,
+                StyleOverflow::Clip => taffy::Overflow::Clip,
+                StyleOverflow::Scroll => taffy::Overflow::Scroll,
+            };
+            if let Some(value) = es.overflow {
+                taffy_style.overflow.x = overflow(value);
+                taffy_style.overflow.y = overflow(value);
+            }
+            if let Some(value) = es.overflow_x {
+                taffy_style.overflow.x = overflow(value);
+            }
+            if let Some(value) = es.overflow_y {
+                taffy_style.overflow.y = overflow(value);
+            }
         }
         if let Some(pos) = es.position {
             use crate::element_style::StylePosition;
@@ -702,6 +770,31 @@ impl RenderTree {
         }
     }
 
+    /// The corner shape the theme draws a node with when it sets none.
+    fn themed_corner_shape(
+        &self,
+        node_id: LayoutNodeId,
+        props: &RenderProps,
+    ) -> blinc_core::CornerShape {
+        let (shape, radius_full) = match blinc_theme::ThemeState::try_get() {
+            Some(theme) => (theme.shape(), theme.radii().radius_full),
+            None => (blinc_theme::ShapeTokens::default(), 9999.0),
+        };
+        let size = self
+            .layout_tree
+            .get_bounds(node_id, (0.0, 0.0))
+            .map(|b| (b.width, b.height))
+            .unwrap_or_default();
+        crate::renderer::paint::helpers::resolve_corner_shape(
+            props.corner_shape,
+            props.border_radius,
+            size,
+            &shape,
+            radius_full,
+            false,
+        )
+    }
+
     /// Snapshot all animatable properties (visual + layout) for a node.
     ///
     /// Combines visual properties from RenderProps with layout properties
@@ -713,6 +806,15 @@ impl RenderTree {
     ) -> Option<blinc_animation::KeyframeProperties> {
         let render_node = self.render_nodes.get(&node_id)?;
         let mut kp = Self::render_props_to_keyframe_properties(&render_node.props);
+        // A transition starts and ends on the corners that are drawn, so a node with no
+        // shape of its own eases from and to the theme's.
+        if !render_node.props.keeps_corner_shape() {
+            kp.corner_shape = Some(
+                self.themed_corner_shape(node_id, &render_node.props)
+                    .to_array(),
+            );
+        }
+        super::super::current_color::resolve_keyframe_colors(&mut kp, self.current_color(node_id));
 
         // Also extract layout properties from taffy style
         if let Some(style) = self.layout_tree.get_style(node_id) {
@@ -728,12 +830,7 @@ impl RenderTree {
             let pb = Self::taffy_lp_to_f32(&style.padding.bottom);
             let pl = Self::taffy_lp_to_f32(&style.padding.left);
             if pt.is_some() || pr.is_some() || pb.is_some() || pl.is_some() {
-                kp.padding = Some([
-                    pt.unwrap_or(0.0),
-                    pr.unwrap_or(0.0),
-                    pb.unwrap_or(0.0),
-                    pl.unwrap_or(0.0),
-                ]);
+                kp.padding = Some([pt, pr, pb, pl].map(|side| Some(side.unwrap_or(0.0))));
             }
             // Extract margin
             let mt = Self::taffy_lpa_to_f32(&style.margin.top);
@@ -741,12 +838,7 @@ impl RenderTree {
             let mb = Self::taffy_lpa_to_f32(&style.margin.bottom);
             let ml = Self::taffy_lpa_to_f32(&style.margin.left);
             if mt.is_some() || mr.is_some() || mb.is_some() || ml.is_some() {
-                kp.margin = Some([
-                    mt.unwrap_or(0.0),
-                    mr.unwrap_or(0.0),
-                    mb.unwrap_or(0.0),
-                    ml.unwrap_or(0.0),
-                ]);
+                kp.margin = Some([mt, mr, mb, ml].map(|side| Some(side.unwrap_or(0.0))));
             }
             // Extract gap
             if let taffy::style::ExpandedLengthPercentage::Length(g) = style.gap.width.expand() {
@@ -991,135 +1083,5 @@ impl RenderTree {
             blinc_core::ClipLength::Percent(p) => *p,
             blinc_core::ClipLength::Px(px) => *px,
         }
-    }
-}
-
-/// Layout values that are more than a pixel length: percent and `none` for
-/// min and max sizes, `auto` margins, `flex-basis` and per-axis gaps. Runs
-/// after the margin and gap shorthands so it can refine them.
-pub(crate) fn apply_extra_layout(
-    es: &crate::element_style::ElementStyle,
-    style: &mut taffy::Style,
-) {
-    use crate::element_style::StyleDimension as D;
-    use taffy::style::{Dimension, LengthPercentage, LengthPercentageAuto};
-    let size = |d: D| match d {
-        D::Length(px) => Dimension::length(px),
-        D::Percent(p) => Dimension::percent(p),
-        D::Auto => Dimension::auto(),
-    };
-    let limit = |d: D| match d {
-        D::Length(px) => LengthPercentageAuto::length(px),
-        D::Percent(p) => LengthPercentageAuto::percent(p),
-        D::Auto => LengthPercentageAuto::auto(),
-    };
-    if let Some(d) = es.min_width {
-        style.min_size.width = limit(d);
-    }
-    if let Some(d) = es.min_height {
-        style.min_size.height = limit(d);
-    }
-    if let Some(d) = es.max_width {
-        style.max_size.width = limit(d);
-    }
-    if let Some(d) = es.max_height {
-        style.max_size.height = limit(d);
-    }
-    if let Some(ratio) = es.aspect_ratio {
-        style.aspect_ratio = (ratio > 0.0).then_some(ratio);
-    }
-    if let Some(d) = es.flex_basis {
-        style.flex_basis = size(d);
-    }
-    if es.margin_auto[0] {
-        style.margin.top = LengthPercentageAuto::auto();
-    }
-    if es.margin_auto[1] {
-        style.margin.right = LengthPercentageAuto::auto();
-    }
-    if es.margin_auto[2] {
-        style.margin.bottom = LengthPercentageAuto::auto();
-    }
-    if es.margin_auto[3] {
-        style.margin.left = LengthPercentageAuto::auto();
-    }
-    if let Some(gap) = es.row_gap {
-        style.gap.height = LengthPercentage::length(gap);
-    }
-    if let Some(gap) = es.column_gap {
-        style.gap.width = LengthPercentage::length(gap);
-    }
-    apply_grid(es, style);
-}
-
-fn apply_grid(es: &crate::element_style::ElementStyle, style: &mut taffy::Style) {
-    use crate::element_style::{
-        StyleGridLine, StyleGridPlacement, StyleTrack, StyleTrackBound, StyleTrackItem,
-    };
-    use taffy::style::{
-        GridPlacement, GridTemplateComponent, MaxTrackSizingFunction, MinTrackSizingFunction,
-        TrackSizingFunction,
-    };
-
-    fn min_fn(b: StyleTrackBound) -> MinTrackSizingFunction {
-        match b {
-            StyleTrackBound::Length(px) => MinTrackSizingFunction::length(px),
-            StyleTrackBound::Percent(p) => MinTrackSizingFunction::percent(p),
-            StyleTrackBound::MinContent => MinTrackSizingFunction::min_content(),
-            StyleTrackBound::MaxContent => MinTrackSizingFunction::max_content(),
-            StyleTrackBound::Auto | StyleTrackBound::Fr(_) => MinTrackSizingFunction::auto(),
-        }
-    }
-    fn max_fn(b: StyleTrackBound) -> MaxTrackSizingFunction {
-        match b {
-            StyleTrackBound::Length(px) => MaxTrackSizingFunction::length(px),
-            StyleTrackBound::Percent(p) => MaxTrackSizingFunction::percent(p),
-            StyleTrackBound::MinContent => MaxTrackSizingFunction::min_content(),
-            StyleTrackBound::MaxContent => MaxTrackSizingFunction::max_content(),
-            StyleTrackBound::Auto => MaxTrackSizingFunction::auto(),
-            StyleTrackBound::Fr(f) => MaxTrackSizingFunction::fr(f),
-        }
-    }
-    fn track(t: &StyleTrack) -> TrackSizingFunction {
-        TrackSizingFunction {
-            min: min_fn(t.min),
-            max: max_fn(t.max),
-        }
-    }
-    fn template(items: &[StyleTrackItem]) -> Vec<GridTemplateComponent<String>> {
-        items
-            .iter()
-            .map(|item| match item {
-                StyleTrackItem::Single(t) => GridTemplateComponent::Single(track(t)),
-                StyleTrackItem::Repeat(n, tracks) => {
-                    taffy::style_helpers::repeat(*n, tracks.iter().map(track).collect::<Vec<_>>())
-                }
-            })
-            .collect()
-    }
-    fn line(l: StyleGridLine) -> GridPlacement<String> {
-        match l {
-            StyleGridLine::Auto => GridPlacement::Auto,
-            StyleGridLine::Line(n) => taffy::style_helpers::line(n),
-            StyleGridLine::Span(n) => taffy::style_helpers::span(n),
-        }
-    }
-    fn placement(p: StyleGridPlacement) -> taffy::geometry::Line<GridPlacement<String>> {
-        taffy::geometry::Line {
-            start: line(p.start),
-            end: line(p.end),
-        }
-    }
-    if let Some(cols) = &es.grid_template_columns {
-        style.grid_template_columns = template(cols);
-    }
-    if let Some(rows) = &es.grid_template_rows {
-        style.grid_template_rows = template(rows);
-    }
-    if let Some(p) = es.grid_column {
-        style.grid_column = placement(p);
-    }
-    if let Some(p) = es.grid_row {
-        style.grid_row = placement(p);
     }
 }

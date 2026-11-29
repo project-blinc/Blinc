@@ -378,6 +378,11 @@ pub type DivRef = ElementRef<Div>;
 /// A div element builder with GPUI/Tailwind-style methods
 pub struct Div {
     ime_binding: Option<crate::ime::ImeBinding>,
+    /// Where the layout writes this element's bounds, and what to call when its size changes.
+    layout_change: Option<(
+        crate::renderer::LayoutBoundsStorage,
+        crate::renderer::LayoutBoundsCallback,
+    )>,
     pub(crate) style: Style,
     /// `align_self` came from `w_fit`/`h_fit` as an anti-stretch
     /// default, not from an author naming an alignment. A parent that
@@ -405,6 +410,7 @@ pub struct Div {
     pub(crate) render_layer: RenderLayer,
     pub(crate) material: Option<Material>,
     pub(crate) shadow: Vec<Shadow>,
+    pub(crate) inner_shadow: Vec<Shadow>,
     pub(crate) transform: Option<Transform>,
     /// Per-element transform origin in percentages `[x, y]` (0 = top-left,
     /// 100 = bottom-right, 50 = centre on each axis). Default `None`
@@ -489,6 +495,9 @@ pub struct Div {
     /// What [`Div::visible`] follows. Acted on in `build()`, once the
     /// display mode the element has when shown is final.
     pub(crate) visible_source: Option<VisibleSource>,
+    /// The layout style while `visible_source` hides the element, made when it
+    /// is first read.
+    hidden_style: std::cell::OnceCell<Box<Style>>,
     /// Children shown only while a condition holds, by index into
     /// `children`: what a signal-bound [`Div::when`] added. A child can
     /// appear under several conditions, and is shown while all hold.
@@ -537,10 +546,19 @@ impl Div {
         self
     }
 
+    /// Call `f` with this element's laid-out bounds after a layout that changes its size, such as
+    /// for content that wraps to the width it is given. It runs after layout, so a rebuild it asks
+    /// for shows on the next frame.
+    pub fn on_layout_change(mut self, f: impl Fn(ElementBounds) + Send + Sync + 'static) -> Self {
+        self.layout_change = Some((Arc::new(Mutex::new(None)), Arc::new(f)));
+        self
+    }
+
     /// Create a new div element
     pub fn new() -> Self {
         Self {
             ime_binding: None,
+            layout_change: None,
             style: Style::default(),
             incidental_align_self: false,
             children: Vec::new(),
@@ -556,6 +574,7 @@ impl Div {
             render_layer: RenderLayer::default(),
             material: None,
             shadow: Vec::new(),
+            inner_shadow: Vec::new(),
             transform: None,
             transform_origin: None,
             opacity: 1.0,
@@ -598,6 +617,7 @@ impl Div {
             stateful_context_key: None,
             pending_bindings: Vec::new(),
             visible_source: None,
+            hidden_style: std::cell::OnceCell::new(),
             child_visibility: Vec::new(),
             region: None,
         }
@@ -610,6 +630,7 @@ impl Div {
     pub fn with_style(style: Style) -> Self {
         Self {
             ime_binding: None,
+            layout_change: None,
             style,
             incidental_align_self: false,
             children: Vec::new(),
@@ -625,6 +646,7 @@ impl Div {
             render_layer: RenderLayer::default(),
             material: None,
             shadow: Vec::new(),
+            inner_shadow: Vec::new(),
             transform: None,
             transform_origin: None,
             opacity: 1.0,
@@ -667,6 +689,7 @@ impl Div {
             stateful_context_key: None,
             pending_bindings: Vec::new(),
             visible_source: None,
+            hidden_style: std::cell::OnceCell::new(),
             child_visibility: Vec::new(),
             region: None,
         }
@@ -1306,25 +1329,28 @@ impl Div {
     #[inline]
     pub fn set_style(&mut self, style: &ElementStyle) {
         use crate::element_style::{
-            SpacingRect, StyleAlign, StyleDisplay, StyleFlexDirection, StyleJustify, StyleOverflow,
+            StyleAlign, StyleDisplay, StyleFlexDirection, StyleJustify, StyleOverflow,
         };
 
         // Visual properties
         if let Some(ref bg) = style.background {
             self.background = Some(bg.clone());
         }
-        if let Some(radius) = style.corner_radius {
+        if let Some(radius) = style.corner_radius_over(self.border_radius) {
             self.border_radius = radius;
             self.border_radius_explicit = true;
         }
         if let Some(cs) = style.corner_shape {
             self.corner_shape = cs;
+            self.corner_shape_locked = true;
         }
         if let Some(fade) = style.overflow_fade {
             self.overflow_fade = fade;
         }
-        if !style.shadow.is_empty() {
+        // One `box-shadow` value: setting either list replaces both.
+        if style.sets_box_shadow() {
             self.shadow = style.shadow.clone();
+            self.inner_shadow = style.inner_shadow.clone();
         }
         if let Some(ref transform) = style.transform {
             self.transform = Some(transform.clone());
@@ -1338,6 +1364,18 @@ impl Div {
         if let Some(opacity) = style.opacity {
             self.opacity = opacity;
         }
+        if let Some(width) = style.border_width {
+            self.border_width = width;
+        }
+        if let Some(color) = style.border_color {
+            self.border_color = Some(color);
+        }
+        crate::renderer::stylesheet::reset_uniform_border_sides(
+            &mut self.border_sides,
+            self.border_color,
+            style.border_width,
+            style.border_color,
+        );
         for (declared, slot) in [
             (style.border_top, 0),
             (style.border_right, 1),
@@ -1364,12 +1402,6 @@ impl Div {
                 2 => self.border_sides.bottom = resolved,
                 _ => self.border_sides.left = resolved,
             }
-        }
-        if let Some(width) = style.border_width {
-            self.border_width = width;
-        }
-        if let Some(color) = style.border_color {
-            self.border_color = Some(color);
         }
         if let Some(width) = style.outline_width {
             self.outline_width = width;
@@ -1477,34 +1509,6 @@ impl Div {
         }
 
         // Layout: spacing
-        if let Some(SpacingRect {
-            top,
-            right,
-            bottom,
-            left,
-        }) = style.padding
-        {
-            self.style.padding = Rect {
-                top: LengthPercentage::length(top),
-                right: LengthPercentage::length(right),
-                bottom: LengthPercentage::length(bottom),
-                left: LengthPercentage::length(left),
-            };
-        }
-        if let Some(SpacingRect {
-            top,
-            right,
-            bottom,
-            left,
-        }) = style.margin
-        {
-            self.style.margin = Rect {
-                top: LengthPercentageAuto::length(top),
-                right: LengthPercentageAuto::length(right),
-                bottom: LengthPercentageAuto::length(bottom),
-                left: LengthPercentageAuto::length(left),
-            };
-        }
         if let Some(gap) = style.gap {
             self.style.gap = taffy::Size {
                 width: LengthPercentage::length(gap),
@@ -1615,6 +1619,8 @@ impl Div {
         // Create a default for comparison
         let default = Div::new();
 
+        self.hidden_style.take();
+
         // Merge style if it differs from default
         // Style is complex, so we merge it field by field via taffy
         self.merge_style(&other.style, &default.style);
@@ -1634,6 +1640,10 @@ impl Div {
             self.border_radius = other.border_radius;
             self.border_radius_explicit = true;
         }
+        if other.corner_shape_locked || other.corner_shape != default.corner_shape {
+            self.corner_shape = other.corner_shape;
+            self.corner_shape_locked |= other.corner_shape_locked;
+        }
         if other.border_color.is_some() {
             self.border_color = other.border_color;
         }
@@ -1646,8 +1656,10 @@ impl Div {
         if other.material.is_some() {
             self.material = other.material;
         }
-        if !other.shadow.is_empty() {
+        // One `box-shadow` value: setting either list replaces both.
+        if !other.shadow.is_empty() || !other.inner_shadow.is_empty() {
             self.shadow = other.shadow.clone();
+            self.inner_shadow = other.inner_shadow.clone();
         }
         if other.transform.is_some() {
             self.transform = other.transform;
@@ -3496,15 +3508,19 @@ impl Div {
 
     /// Set uniform corner shape (superellipse exponent)
     ///
-    /// Values: 0.0 = bevel, 1.0 = round (default), 2.0 = squircle, -1.0 = scoop
+    /// Values: 0.0 = bevel, 1.0 = round, 2.0 = squircle, -1.0 = scoop. A shape set
+    /// here, round included, is kept: the theme's corner smoothing applies only to
+    /// elements that set none.
     pub fn corner_shape(mut self, n: f32) -> Self {
         self.corner_shape = CornerShape::uniform(n);
+        self.corner_shape_locked = true;
         self
     }
 
     /// Set per-corner shape values (top-left, top-right, bottom-right, bottom-left)
     pub fn corner_shapes(mut self, tl: f32, tr: f32, br: f32, bl: f32) -> Self {
         self.corner_shape = CornerShape::new(tl, tr, br, bl);
+        self.corner_shape_locked = true;
         self
     }
 
@@ -3529,16 +3545,10 @@ impl Div {
     /// [`ShapeTokens`](blinc_theme::ShapeTokens) (e.g. any of the
     /// Universal HID variants), the paint walker substitutes the
     /// theme's effective `n` onto rounded corners that pass the
-    /// threshold check. Calling `lock_corner_shape()` tells the
-    /// walker to leave this element's corners alone — useful for
-    /// floating overlay widgets (popovers, dropdown panels, select
-    /// menus) whose chrome should remain circular regardless of the
-    /// theme.
-    ///
-    /// Has no effect on themes that already use circular corners
-    /// (every existing platform bundle + Catppuccin BlincTheme) —
-    /// they short-circuit the substitution before this flag is
-    /// consulted.
+    /// threshold check, on elements that set no corner shape.
+    /// Calling `lock_corner_shape()` keeps this element's corners
+    /// circular without setting a shape, as floating overlay widgets
+    /// (popovers, dropdown panels, select menus) want.
     pub fn lock_corner_shape(mut self) -> Self {
         self.corner_shape_locked = true;
         self
@@ -3961,6 +3971,52 @@ impl Div {
     pub fn shadow_stack(mut self, shadows: Vec<Shadow>) -> Self {
         self.shadow = shadows;
         self
+    }
+
+    /// Apply a single inset shadow, painted inside the padding box over the
+    /// background, as CSS `box-shadow: inset` (replaces any inset stack).
+    ///
+    /// Accepts either an eager `Shadow` or a signal of one.
+    pub fn inset_shadow(mut self, value: impl crate::binding::IntoReactive<Shadow>) -> Self {
+        use crate::binding::{Reactive, TypedPendingBinding};
+        let write = |props: &mut RenderProps, s: Shadow| props.inner_shadow = vec![s];
+        match value.into_reactive() {
+            Reactive::Const(shadow) => self.inner_shadow = vec![shadow],
+            Reactive::Bound(state) => {
+                if let Some(s) = state.try_get() {
+                    self.inner_shadow = vec![s];
+                }
+                self.pending_bindings
+                    .push(Box::new(TypedPendingBinding::new(
+                        state,
+                        crate::property::PropertyId::Shadow,
+                        write,
+                    )));
+            }
+            Reactive::Computed(computed) => {
+                if let Some(s) = computed.try_get() {
+                    self.inner_shadow = vec![s];
+                }
+                self.pending_bindings
+                    .push(Box::new(TypedPendingBinding::from_computed(
+                        computed,
+                        crate::property::PropertyId::Shadow,
+                        write,
+                    )));
+            }
+        }
+        self
+    }
+
+    /// Apply a stack of inset shadows.
+    pub fn inset_shadow_stack(mut self, shadows: Vec<Shadow>) -> Self {
+        self.inner_shadow = shadows;
+        self
+    }
+
+    /// Apply the theme's inner shadow.
+    pub fn shadow_inner(self) -> Self {
+        self.inset_shadow_stack(theme_shadow_stack(|s| &s.shadow_inner))
     }
 
     /// Apply a drop shadow with the given parameters
@@ -4915,6 +4971,7 @@ pub mod font_field {
     pub const LINE_HEIGHT: u8 = 1 << 2;
     pub const LETTER_SPACING: u8 = 1 << 3;
     pub const FAMILY: u8 = 1 << 4;
+    pub const WORD_SPACING: u8 = 1 << 5;
 }
 
 /// Generic font category for fallback when a named font isn't available
@@ -5118,12 +5175,14 @@ pub struct ImageRenderInfo {
     pub filter: [f32; 8],
     /// Loading strategy: 0 = Eager (default), 1 = Lazy
     pub loading_strategy: u8,
-    /// Placeholder type: 0 = None, 1 = Color, 2 = Image, 3 = Skeleton
+    /// Placeholder type: 0 = None, 1 = Color, 2 = Image, 3 = Skeleton, 4 = Brush
     pub placeholder_type: u8,
     /// Placeholder color (only used when placeholder_type == 1)
     pub placeholder_color: [f32; 4],
     /// Placeholder image source (only used when placeholder_type == 2)
     pub placeholder_image: Option<String>,
+    /// Placeholder fill (only used when placeholder_type == 4)
+    pub placeholder_brush: Option<std::sync::Arc<blinc_core::Brush>>,
     /// Fade-in duration in milliseconds
     pub fade_duration_ms: u32,
     /// How a failed load is tried again
@@ -5144,6 +5203,7 @@ impl Default for ImageRenderInfo {
             placeholder_type: 1,                              // Color (default)
             placeholder_color: [0.15, 0.15, 0.15, 0.5],       // Default gray
             placeholder_image: None,
+            placeholder_brush: None,
             fade_duration_ms: 200,
             retry: crate::image::ImageRetry::default(),
         }
@@ -5688,6 +5748,14 @@ impl ElementBuilder for Div {
     fn ime_binding(&self) -> Option<crate::ime::ImeBinding> {
         self.ime_binding.clone()
     }
+    fn layout_bounds_storage(&self) -> Option<crate::renderer::LayoutBoundsStorage> {
+        self.layout_change
+            .as_ref()
+            .map(|(storage, _)| Arc::clone(storage))
+    }
+    fn layout_bounds_callback(&self) -> Option<crate::renderer::LayoutBoundsCallback> {
+        self.layout_change.as_ref().map(|(_, f)| Arc::clone(f))
+    }
     fn bound_scroll_ref(&self) -> Option<&crate::selector::ScrollRef> {
         self.scroll_ref.as_ref()
     }
@@ -5779,6 +5847,7 @@ impl ElementBuilder for Div {
             layer: self.render_layer,
             material: self.material.clone(),
             shadow: self.shadow.clone(),
+            inner_shadow: self.inner_shadow.clone(),
             transform: self.transform.clone(),
             transform_origin: self.transform_origin,
             opacity: self.opacity,
@@ -5832,6 +5901,20 @@ impl ElementBuilder for Div {
     }
 
     fn layout_style(&self) -> Option<&taffy::Style> {
+        // An element `visible` hides is out of layout wherever its style is read:
+        // by the hash an update compares, and by the style it writes.
+        if self
+            .visible_source
+            .as_ref()
+            .is_some_and(|source| !source.current())
+        {
+            return Some(self.hidden_style.get_or_init(|| {
+                Box::new(Style {
+                    display: Display::None,
+                    ..self.style.clone()
+                })
+            }));
+        }
         Some(&self.style)
     }
 

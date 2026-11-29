@@ -35,25 +35,55 @@ impl ElementStyle {
     /// Set uniform corner radius
     pub fn rounded(mut self, radius: f32) -> Self {
         self.corner_radius = Some(CornerRadius::uniform(radius));
+        self.corner_radius_longhands = [None; 4];
         self
     }
 
     /// Set corner radius to full pill shape
     pub fn rounded_full(mut self) -> Self {
         self.corner_radius = Some(CornerRadius::uniform(9999.0));
+        self.corner_radius_longhands = [None; 4];
         self
     }
 
     /// Set individual corner radii (top-left, top-right, bottom-right, bottom-left)
     pub fn rounded_corners(mut self, tl: f32, tr: f32, br: f32, bl: f32) -> Self {
         self.corner_radius = Some(CornerRadius::new(tl, tr, br, bl));
+        self.corner_radius_longhands = [None; 4];
         self
     }
 
     /// Set corner radius directly
     pub fn corner_radius(mut self, radius: CornerRadius) -> Self {
         self.corner_radius = Some(radius);
+        self.corner_radius_longhands = [None; 4];
         self
+    }
+
+    /// The corner radius the style declares over `base`: `border-radius`
+    /// replaces all four corners and each longhand its own. `None` when it
+    /// declares neither.
+    pub fn corner_radius_over(&self, base: CornerRadius) -> Option<CornerRadius> {
+        if self.corner_radius.is_none() && self.corner_radius_longhands == [None; 4] {
+            return None;
+        }
+        let from = self.corner_radius.unwrap_or(base);
+        let [tl, tr, br, bl] = self.declared_corners();
+        Some(CornerRadius::new(
+            tl.unwrap_or(from.top_left),
+            tr.unwrap_or(from.top_right),
+            br.unwrap_or(from.bottom_right),
+            bl.unwrap_or(from.bottom_left),
+        ))
+    }
+
+    /// Each corner the style declares, `None` for one it leaves alone:
+    /// top-left, top-right, bottom-right, bottom-left.
+    pub fn declared_corners(&self) -> [Option<f32>; 4] {
+        let all = self
+            .corner_radius
+            .map(|r| [r.top_left, r.top_right, r.bottom_right, r.bottom_left]);
+        std::array::from_fn(|i| self.corner_radius_longhands[i].or(all.map(|all| all[i])))
     }
 
     // =========================================================================
@@ -145,6 +175,23 @@ impl ElementStyle {
         self
     }
 
+    /// Set a single inset shadow, as CSS `box-shadow: inset` (replaces any inset stack).
+    pub fn inset_shadow(mut self, shadow: Shadow) -> Self {
+        self.inner_shadow = vec![shadow];
+        self
+    }
+
+    /// Set a stack of inset shadows.
+    pub fn inset_shadow_stack(mut self, shadows: Vec<Shadow>) -> Self {
+        self.inner_shadow = shadows;
+        self
+    }
+
+    /// Inner shadow preset using theme colors
+    pub fn shadow_inner(self) -> Self {
+        self.inset_shadow_stack(theme_shadow_stack(|s| &s.shadow_inner))
+    }
+
     /// Set shadow with parameters
     pub fn shadow_params(self, offset_x: f32, offset_y: f32, blur: f32, color: Color) -> Self {
         self.shadow(Shadow::new(offset_x, offset_y, blur, color))
@@ -174,6 +221,7 @@ impl ElementStyle {
     pub fn shadow_none(mut self) -> Self {
         // Use a fully transparent single-layer shadow to indicate "no shadow"
         self.shadow = vec![Shadow::new(0.0, 0.0, 0.0, Color::TRANSPARENT)];
+        self.inner_shadow.clear();
         self
     }
 }

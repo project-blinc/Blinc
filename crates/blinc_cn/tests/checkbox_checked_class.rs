@@ -2,7 +2,7 @@
 //! in place: they apply when it is checked, stop when it is not, and no
 //! subtree is rebuilt.
 
-mod common;
+use crate::common;
 
 use blinc_layout::LayoutNodeId;
 use blinc_layout::css_parser::Stylesheet;

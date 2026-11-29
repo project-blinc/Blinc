@@ -48,16 +48,19 @@ mod accessibility;
 mod animation;
 mod ime;
 pub use animation::css::css_animation_playing;
+mod backdrop_placeholders;
 mod build;
 mod child_index;
 mod css_backgrounds;
 mod cull;
+pub(crate) mod current_color;
 mod cursor;
 mod events;
 mod held_scrollbars;
 mod keyboard_nav;
 mod owners;
 mod paint;
+pub(crate) use paint::helpers::apply_opacity_to_brush;
 mod property_rows;
 mod queries;
 mod registries;
@@ -616,6 +619,7 @@ pub(crate) struct TextLook {
     weight: crate::div::FontWeight,
     italic: bool,
     letter_spacing: f32,
+    word_spacing: f32,
     family: crate::div::FontFamily,
 }
 
@@ -627,6 +631,7 @@ struct InheritedFont {
     line_height: Option<f32>,
     weight: Option<crate::div::FontWeight>,
     letter_spacing: Option<f32>,
+    word_spacing: Option<f32>,
     family: Option<crate::div::FontFamily>,
 }
 
@@ -639,6 +644,7 @@ impl TextLook {
             weight: text.weight,
             italic: text.italic,
             letter_spacing: text.letter_spacing,
+            word_spacing: text.word_spacing,
             family: text.font_family.clone(),
         }
     }
@@ -683,6 +689,12 @@ impl TextLook {
                     .then_some(inherited.letter_spacing)
                     .flatten())
                 .unwrap_or(built.letter_spacing),
+            word_spacing: props
+                .word_spacing
+                .or(inherit(field::WORD_SPACING)
+                    .then_some(inherited.word_spacing)
+                    .flatten())
+                .unwrap_or(built.word_spacing),
             family: props
                 .font_family
                 .clone()
@@ -861,6 +873,10 @@ pub struct RenderTree {
     cross_stream_groups: RefCell<NodeMap<DeferredContent>>,
     /// What `cross_stream_groups` was planned from: a plan is made again only when it changes.
     cross_stream_plan_key: RefCell<Option<paint::cross_stream::PlanKey>>,
+    /// Images whose glass or blur placeholder shows, planned as glass until they load.
+    pending_backdrop_images: RefCell<NodeSet>,
+    /// The images that have such a placeholder.
+    backdrop_placeholders: RefCell<backdrop_placeholders::Found>,
     /// When `true`, the paint walker skips invoking each
     /// `Canvas` node's `render_fn` while still recording the
     /// `CanvasPaintRecord` for later replay. Used by the layer
@@ -1162,9 +1178,6 @@ pub struct RenderTree {
     /// Previous visual bounds by stable key (what was rendered last frame)
     /// Used to detect bounds changes and initiate FLIP animations
     previous_visual_bounds: HashMap<String, ElementBounds>,
-    /// Pre-computed animated render bounds for this frame
-    /// Calculated after layout, used during rendering
-    animated_render_bounds: NodeMap<AnimatedRenderBounds>,
 
     // ========================================================================
     // CSS Animation/Transition System (shared with AnimationScheduler thread)
@@ -1312,6 +1325,8 @@ impl RenderTree {
             retained_canvas_redraws: RefCell::new(Vec::new()),
             cross_stream_groups: RefCell::new(HashMap::default()),
             cross_stream_plan_key: RefCell::new(None),
+            pending_backdrop_images: RefCell::new(NodeSet::default()),
+            backdrop_placeholders: RefCell::new(None),
             skip_canvas_drawing: Cell::new(false),
             painted_node_ids: RefCell::new(HashSet::default()),
             painted_changes: Cell::new(0),
@@ -1375,7 +1390,6 @@ impl RenderTree {
             visual_animation_last_node: HashMap::new(),
             visual_animations: HashMap::new(),
             previous_visual_bounds: HashMap::new(),
-            animated_render_bounds: HashMap::default(),
             // CSS animation/transition system (shared with scheduler thread)
             css_anim_store: Arc::new(Mutex::new(crate::render_state::CssAnimationStore::new())),
             hover_css_animations: HashSet::default(),
@@ -1653,12 +1667,12 @@ impl RenderTree {
     /// `handler_registry.register(stable, fresh_handlers)`. Only
     /// genuinely-removed nodes lose their entry.
     pub(crate) fn sweep_stale_handlers(&mut self) {
-        let valid: crate::tree::StableSet = self.stable_to_layout.keys().copied().collect();
         // A node that did not survive the build is unmounted: its `on_unmount` handlers run,
         // after the registry no longer holds it. They get its stable id and no live node.
+        let live = &self.stable_to_layout;
         let unmounted = self
             .handler_registry
-            .take_unmounted(|stable| valid.contains(&stable));
+            .take_unmounted(|stable| live.contains_key(&stable));
         for (stable, handlers) in unmounted {
             let mut ctx = crate::event_handler::EventContext::new(
                 blinc_core::events::event_types::UNMOUNT,
@@ -1679,10 +1693,14 @@ impl RenderTree {
     /// see the comment there for why eager drain caused the
     /// cn-context-menu submenu-hover opacity flicker.
     pub(crate) fn sweep_stale_css_animations(&mut self) {
-        let valid: crate::tree::StableSet = self.stable_to_layout.keys().copied().collect();
+        let live = &self.stable_to_layout;
         if let Ok(mut store) = self.css_anim_store.lock() {
-            store.animations.retain(|stable, _| valid.contains(stable));
-            store.transitions.retain(|stable, _| valid.contains(stable));
+            store
+                .animations
+                .retain(|stable, _| live.contains_key(stable));
+            store
+                .transitions
+                .retain(|stable, _| live.contains_key(stable));
         }
     }
 
@@ -1699,14 +1717,12 @@ impl RenderTree {
     /// require a non-empty key, so no companion pass is needed
     /// there.
     pub(crate) fn auto_fill_animation_stable_keys(&mut self) {
-        // Clone the resolution map so we can mutate configs without a
-        // double borrow.
-        let layout_to_stable_snapshot = self.layout_to_stable.clone();
+        let layout_to_stable = &self.layout_to_stable;
         for (node_id, config) in self.layout_animation_configs.iter_mut() {
             if config.stable_key.is_some() {
                 continue;
             }
-            if let Some(stable) = layout_to_stable_snapshot.get(node_id) {
+            if let Some(stable) = layout_to_stable.get(node_id) {
                 config.stable_key = Some(format!("auto:{}", stable.to_raw()));
             }
         }
@@ -2503,6 +2519,7 @@ impl RenderTree {
                 found.line_height = found.line_height.or(p.line_height);
                 found.weight = found.weight.or(p.font_weight);
                 found.letter_spacing = found.letter_spacing.or(p.letter_spacing);
+                found.word_spacing = found.word_spacing.or(p.word_spacing);
                 if found.family.is_none() {
                     found.family = p.font_family.clone();
                 }
@@ -2597,6 +2614,7 @@ impl RenderTree {
         options.italic = look.italic;
         options.line_height = look.line_height;
         options.letter_spacing = look.letter_spacing;
+        options.word_spacing = look.word_spacing;
         let metrics =
             crate::text_measure::measure_text_with_options(&text.content, look.font_size, &options);
 
@@ -2605,6 +2623,7 @@ impl RenderTree {
         text.weight = look.weight;
         text.italic = look.italic;
         text.letter_spacing = look.letter_spacing;
+        text.word_spacing = look.word_spacing;
         text.font_family = look.family.clone();
         text.measured_width = metrics.width;
         text.ascender = metrics.ascender;
@@ -2617,6 +2636,7 @@ impl RenderTree {
             context.font_weight = look.weight.weight();
             context.italic = look.italic;
             context.letter_spacing = look.letter_spacing;
+            context.word_spacing = look.word_spacing;
             context.font_name = look.family.name.clone();
             context.generic_font = look.family.generic;
         });
@@ -2646,6 +2666,8 @@ impl RenderTree {
     /// Compute layout for the given viewport size
     pub fn compute_layout(&mut self, width: f32, height: f32) {
         self.accessibility_viewport = (width, height);
+        // A large subtree that left (a tab, a page) leaves its room in the map.
+        self.render_nodes.shrink_if_sparse();
         // Before measuring: CSS text properties that affect measurement
         // reach the contexts here, not at build time. A text node's font is part of what the
         // revision of the nodes counts, so with none changed there is nothing to bring up to date.
@@ -2723,10 +2745,6 @@ impl RenderTree {
             // This runs AFTER layout is complete and does NOT modify taffy.
             // It detects bounds changes and creates FLIP-style animations.
             self.update_visual_animations();
-
-            // Pre-compute animated render bounds for all nodes
-            // This propagates parent animation offsets to children.
-            self.compute_animated_render_bounds();
         }
     }
 
@@ -3503,7 +3521,7 @@ impl RenderTree {
                 && regions_seen.insert((update.node_id, region))
             {
                 effects = effects.or(self.reconcile_region(update.node_id, region));
-                self.note_layout_restyle(Restyle::Subtree(update.node_id));
+                self.note_layout_restyle(Restyle::Rows(update.node_id));
             }
         }
         crate::stateful::requeue_partial_updates(foreign);
@@ -3538,6 +3556,7 @@ impl RenderTree {
             &text.font_family,
             text.weight,
             text.italic,
+            (text.letter_spacing, text.word_spacing),
         );
         text.content = content.clone();
         self.layout_tree

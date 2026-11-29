@@ -1,4 +1,5 @@
 //! Prepare loaded textures and placeholders at native group paint positions.
+use super::image_rendering::has_backdrop_placeholder;
 use super::{DrawContext, GpuPaintContext, ImageElement, PrimitiveBatch, Rect, RenderContext};
 use blinc_core::{Affine2D, ClipShape, Color, CornerRadius, DrawContextExt, Transform};
 
@@ -11,6 +12,22 @@ impl RenderContext {
         viewport: (u32, u32),
         dpi: f32,
         ordinal: u32,
+    ) -> PrimitiveBatch {
+        // The groups around the image apply their own opacity.
+        self.paint_image(image, image.content_opacity, viewport, dpi, ordinal, true)
+    }
+
+    /// The image, or its placeholder while it is not loaded, at `opacity`. With `backdrop`
+    /// the batch goes where glass can be drawn; without, a glass or blur placeholder is its
+    /// tint.
+    pub(super) fn paint_image(
+        &mut self,
+        image: &ImageElement,
+        opacity: f32,
+        viewport: (u32, u32),
+        dpi: f32,
+        ordinal: u32,
+        backdrop: bool,
     ) -> PrimitiveBatch {
         let mut paint = if let Some(path) = &image.path_clip {
             path.clip_context(None, viewport)
@@ -45,7 +62,7 @@ impl RenderContext {
         }
         let mut content = image.clone();
         content.css_affine = None;
-        content.opacity = image.content_opacity;
+        content.opacity = opacity;
         let loaded = self.image_cache.contains(&image.source);
         let source = if loaded {
             Some(&image.source)
@@ -83,8 +100,14 @@ impl RenderContext {
                 Rect::new(x, y, w, h),
                 style,
             );
-        } else if !loaded && matches!(image.placeholder_type, 1 | 3) {
-            paint.push_opacity(image.content_opacity);
+        } else if !loaded
+            && image.placeholder_type == 4
+            && (backdrop || !has_backdrop_placeholder(image))
+        {
+            paint.push_opacity(opacity);
+            fill_placeholder_brush(&mut paint, image, dpi);
+        } else if !loaded && matches!(image.placeholder_type, 1 | 3 | 4) {
+            paint.push_opacity(opacity);
             let [r, g, b, a] = image.placeholder_color;
             let radius = CornerRadius::uniform(image.border_radius);
             let rect = Rect::new(image.x, image.y, image.width, image.height);
@@ -118,4 +141,21 @@ impl RenderContext {
         paint.end_row_clips(row_clips);
         paint.take_batch()
     }
+}
+
+/// Fills an image's box with its placeholder brush. Gradient coordinates are in
+/// the box's logical pixels, as for a background.
+pub(super) fn fill_placeholder_brush(paint: &mut GpuPaintContext, image: &ImageElement, dpi: f32) {
+    let Some(brush) = image.placeholder_brush.as_deref() else {
+        return;
+    };
+    paint.push_transform(Transform::translate(image.x, image.y));
+    paint.push_transform(Transform::scale(dpi, dpi));
+    paint.fill_rect(
+        Rect::new(0.0, 0.0, image.width / dpi, image.height / dpi),
+        CornerRadius::uniform(image.border_radius / dpi),
+        brush.clone(),
+    );
+    paint.pop_transform();
+    paint.pop_transform();
 }
