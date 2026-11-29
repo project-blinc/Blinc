@@ -1,8 +1,11 @@
 //! Render a layout tree and its text through the native pipelines.
 use super::{
-    CachedTexture, GenericFont, GpuGenericFont, GpuGlyph, GpuPrimitive, RenderContext, RenderState,
-    RenderTree, Result, TextElement, TextVerticalAlign,
+    CachedTexture, GenericFont, GpuGenericFont, GpuGlyph, GpuPrimitive, PrimitiveBatch,
+    RenderContext, RenderState, RenderTree, Result, TextElement, TextVerticalAlign,
 };
+
+/// A glass blurring by less than this many pixels shows the detail of what is behind it.
+const SHARP_GLASS_BLUR: f32 = 2.0;
 
 impl RenderContext {
     /// Render a layout tree, including its text, images, SVGs and effect layers.
@@ -20,19 +23,26 @@ impl RenderContext {
         result
     }
 
-    /// Ensure glass-related textures exist and are the right size.
-    /// Only called when glass elements are present in the scene.
-    ///
-    /// We use a single texture for both rendering and sampling (backdrop_texture).
-    /// The texture is rendered at half resolution to save memory (blur doesn't need full res).
-    pub(super) fn ensure_glass_textures(&mut self, width: u32, height: u32) {
+    /// Size the backdrop the frame's glass samples: the frame's own size when any glass of
+    /// `batch` or of the cached background is nearly clear, half of it otherwise, which the
+    /// blur hides. One texture is both rendered to and sampled.
+    pub(super) fn ensure_glass_textures(
+        &mut self,
+        width: u32,
+        height: u32,
+        batch: &PrimitiveBatch,
+    ) {
         // Use the same texture format as the renderer's pipelines
         let format = self.renderer.texture_format();
 
-        // Use half resolution for glass backdrop - blur effect doesn't need full resolution
-        // This saves 75% of texture memory (e.g., 2.5MB -> 0.6MB for 900x700 window)
-        let backdrop_width = (width / 2).max(1);
-        let backdrop_height = (height / 2).max(1);
+        let sharp = [Some(batch), self.cached_bg_batch.as_ref()]
+            .into_iter()
+            .flatten()
+            .filter_map(PrimitiveBatch::sharpest_glass_blur)
+            .any(|radius| radius < SHARP_GLASS_BLUR);
+        let shrink = if sharp { 1 } else { 2 };
+        let backdrop_width = (width / shrink).max(1);
+        let backdrop_height = (height / shrink).max(1);
 
         let needs_backdrop = self
             .backdrop_texture

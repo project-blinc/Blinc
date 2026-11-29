@@ -14,7 +14,68 @@ pub(super) struct FrameContent<'a> {
     pub(super) fg_decorations_by_layer: &'a std::collections::HashMap<u32, Vec<GpuPrimitive>>,
 }
 
+/// The text, decorations and SVGs behind the glass of a frame.
+struct BackgroundText<'a> {
+    batch: &'a PrimitiveBatch,
+    texts: &'a [TextElement],
+    svgs: &'a [SvgElement],
+    glyphs_by_layer: &'a std::collections::BTreeMap<u32, cached_text::TextBatch>,
+    scale_factor: f32,
+}
+
 impl RenderContext {
+    /// Paints `content` over what `view` holds, layer by layer: each paint layer's primitives
+    /// again over the text under them, then its text and decorations, then the SVGs.
+    fn paint_background_text(&mut self, view: &wgpu::TextureView, content: &BackgroundText) {
+        let BackgroundText {
+            batch,
+            texts,
+            svgs,
+            glyphs_by_layer,
+            scale_factor,
+        } = *content;
+        let max_z = batch.max_z_layer();
+        let max_text_z = glyphs_by_layer.keys().cloned().max().unwrap_or(0);
+        let decorations_by_layer = generate_text_decoration_primitives_by_layer(texts);
+        let max_decoration_z = decorations_by_layer.keys().cloned().max().unwrap_or(0);
+        let max_layer = max_z.max(max_text_z).max(max_decoration_z);
+
+        // z=0 text first, before any z>0 primitives.
+        if let Some(glyphs) = glyphs_by_layer.get(&0) {
+            self.render_text(view, glyphs);
+        }
+        self.render_text_decorations_for_layer(view, &decorations_by_layer, 0);
+
+        if max_layer > 0 {
+            let effect_indices = if batch.has_ordered_draws() {
+                (0..batch.primitives.len()).collect()
+            } else {
+                batch.effect_layer_indices()
+            };
+            for z in 1..=max_layer {
+                let layer_primitives = if effect_indices.is_empty() {
+                    batch.primitives_for_layer(z)
+                } else {
+                    batch.primitives_for_layer_excluding_effects(z, &effect_indices)
+                };
+                if !layer_primitives.is_empty() {
+                    self.renderer.update_aux_data_for_batch(batch);
+                    self.renderer
+                        .render_primitives_overlay(view, &layer_primitives);
+                }
+                if let Some(glyphs) = glyphs_by_layer.get(&z) {
+                    self.render_text(view, glyphs);
+                }
+                self.render_text_decorations_for_layer(view, &decorations_by_layer, z);
+            }
+        }
+
+        // SVGs rasterized for antialiasing.
+        if !svgs.is_empty() {
+            self.render_rasterized_svgs(view, svgs, scale_factor);
+        }
+    }
+
     pub(super) fn render_frame_content(
         &mut self,
         tree: &RenderTree,
@@ -76,7 +137,7 @@ impl RenderContext {
 
         // Only allocate glass textures when glass is actually used
         if has_glass {
-            self.ensure_glass_textures(width, height);
+            self.ensure_glass_textures(width, height, batch);
         }
         let use_msaa_overlay = self.sample_count > 1;
 
@@ -187,6 +248,27 @@ impl RenderContext {
                 }
             }
 
+            // Grouped glass composites later, from the backdrop: the text and SVGs behind it go
+            // into the backdrop as well as onto the target, before any of it is drawn.
+            let grouped = batch.has_grouped_glass()
+                || self
+                    .cached_bg_batch
+                    .as_ref()
+                    .is_some_and(|b| b.has_grouped_glass());
+            let background = BackgroundText {
+                batch,
+                texts,
+                svgs,
+                glyphs_by_layer,
+                scale_factor,
+            };
+            if grouped {
+                self.paint_background_text(target, &background);
+                let backdrop = self.backdrop_texture.take().unwrap();
+                self.paint_background_text(&backdrop.view, &background);
+                self.backdrop_texture = Some(backdrop);
+            }
+
             self.render_images(
                 target,
                 fg_images.iter().copied(),
@@ -202,49 +284,8 @@ impl RenderContext {
                     .render_foreground_with_glass(target, &backdrop.view, batch);
             }
 
-            // Interleaved z-layer rendering for proper text z-ordering in glass path
-            let max_z = batch.max_z_layer();
-            let max_text_z = glyphs_by_layer.keys().cloned().max().unwrap_or(0);
-            let decorations_by_layer = generate_text_decoration_primitives_by_layer(texts);
-            let max_decoration_z = decorations_by_layer.keys().cloned().max().unwrap_or(0);
-            let max_glass_layer = max_z.max(max_text_z).max(max_decoration_z);
-
-            // Render z=0 text first (before any z>0 primitives)
-            if let Some(glyphs) = glyphs_by_layer.get(&0) {
-                self.render_text(target, glyphs);
-            }
-            self.render_text_decorations_for_layer(target, &decorations_by_layer, 0);
-
-            if max_glass_layer > 0 {
-                let effect_indices = if batch.has_ordered_draws() {
-                    (0..batch.primitives.len()).collect()
-                } else {
-                    batch.effect_layer_indices()
-                };
-                for z in 1..=max_glass_layer {
-                    // Render primitives for this layer
-                    let layer_primitives = if effect_indices.is_empty() {
-                        batch.primitives_for_layer(z)
-                    } else {
-                        batch.primitives_for_layer_excluding_effects(z, &effect_indices)
-                    };
-                    if !layer_primitives.is_empty() {
-                        self.renderer.update_aux_data_for_batch(batch);
-                        self.renderer
-                            .render_primitives_overlay(target, &layer_primitives);
-                    }
-
-                    // Render text for this layer (interleaved for proper z-order)
-                    if let Some(glyphs) = glyphs_by_layer.get(&z) {
-                        self.render_text(target, glyphs);
-                    }
-                    self.render_text_decorations_for_layer(target, &decorations_by_layer, z);
-                }
-            }
-
-            // Render SVGs as rasterized images for high-quality anti-aliasing
-            if !svgs.is_empty() {
-                self.render_rasterized_svgs(target, svgs, scale_factor);
+            if !grouped {
+                self.paint_background_text(target, &background);
             }
 
             // Render foreground text (inside foreground-layer elements, after everything else)

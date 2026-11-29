@@ -12,7 +12,7 @@ impl GpuRenderer {
 
     /// Render primitives at a specific viewport size (for reduced-resolution rendering)
     ///
-    /// Used for glass backdrop rendering at half resolution.
+    /// Used for glass backdrop rendering at reduced resolution.
     pub fn render_at_size(
         &mut self,
         target: &wgpu::TextureView,

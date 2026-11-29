@@ -6,6 +6,10 @@ All notable changes to `blinc_app` will be documented in this file.
 
 - `filter: blur()` and `backdrop-filter` blur as a browser does: a Gaussian of the radius in CSS px, smooth at every radius.
 
+- Glass shows the text and SVGs behind it. A desktop window left them out of what the glass samples, and other frames drew them over the glass.
+
+- A glass with a blur under 2 device pixels samples a copy of the background at the frame's size, so what is behind clear glass stays sharp. That copy takes four times the memory of the half-size one that other glass uses.
+
 - A toast, hover card or other overlay with a timer now closes on time in an idle desktop window. Before, it stayed until something else drew a frame, such as a moving pointer.
 
 - A pressed button, or any element whose CSS transition moves it and changes its solid background together, now moves what it painted and writes the new fill into it, instead of repainting the window on each frame. A CSS transition of `transform` also no longer repaints the window on every frame.

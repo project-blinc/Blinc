@@ -117,6 +117,63 @@ fn glass_leaves_the_images_beside_it_drawn() {
 
 #[test]
 #[ignore] // Requires GPU
+fn glass_shows_the_text_behind_it() {
+    for mode in 0..4 {
+        for scale in [1, 2] {
+            let mut context = super::main_text_clip_tests::context(true, 1);
+            let words = blinc_layout::text::text("MMMM")
+                .size(30.0)
+                .color(Color::WHITE)
+                .no_wrap();
+            let lens = div()
+                .absolute()
+                .left(40.0)
+                .top(30.0)
+                .w(60.0)
+                .h(50.0)
+                .effect(blinc_layout::GlassMaterial::new().blur(6.0));
+            let tree = laid_out(page().child(at(20.0, 40.0, words)).child(lens), scale);
+            let drawn = frame(&mut context, &tree, &state(), mode);
+            // Only the white text lights the red channel inside the glass: dark when the text is
+            // missing from what the glass blurs, full when it is drawn over the glass.
+            let brightest = (55..85)
+                .flat_map(|x| (45..70).map(move |y| (x, y)))
+                .map(|(x, y)| drawn.get_pixel(x * scale, y * scale).0[0])
+                .max()
+                .unwrap();
+            assert!(
+                (60..200).contains(&brightest),
+                "mode {mode} at {scale}x: {brightest}"
+            );
+        }
+    }
+}
+
+#[test]
+#[ignore] // Requires GPU
+fn clear_glass_keeps_the_detail_behind_it() {
+    for mode in 0..4 {
+        for scale in [1, 2] {
+            let mut context = super::main_text_clip_tests::context(true, 1);
+            let rule = div().w(1.0).h(120.0).bg(Color::WHITE);
+            let lens = div()
+                .absolute()
+                .left(40.0)
+                .top(30.0)
+                .w(60.0)
+                .h(50.0)
+                .effect(blinc_layout::GlassMaterial::new().blur(0.0));
+            let tree = laid_out(page().child(at(71.0, 0.0, rule)).child(lens), scale);
+            let drawn = frame(&mut context, &tree, &state(), mode);
+            // A thin rule keeps its full strength in a backdrop of the frame's size.
+            let red = drawn.get_pixel(71 * scale, 55 * scale).0[0];
+            assert!(red > 230, "mode {mode} at {scale}x: {red}");
+        }
+    }
+}
+
+#[test]
+#[ignore] // Requires GPU
 fn glass_blurs_the_image_under_it() {
     for mode in 0..4 {
         let mut context = super::main_text_clip_tests::context(true, 1);

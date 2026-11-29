@@ -249,6 +249,25 @@ impl PrimitiveBatch {
             .any(|entry| matches!(entry.command, LayerCommand::Glass(_)))
     }
 
+    /// The smallest blur radius of the glass that samples the frame's backdrop, in pixels of
+    /// the frame. Glass nested in a group samples its owner's paint instead.
+    pub fn sharpest_glass_blur(&self) -> Option<f32> {
+        let grouped = self
+            .layer_commands
+            .iter()
+            .chain(&self.foreground_layer_commands)
+            .filter_map(|entry| match &entry.command {
+                LayerCommand::Glass(glass) if !glass.nested => Some(&glass.primitive),
+                _ => None,
+            });
+        self.glass_primitives
+            .iter()
+            .chain(&self.nested_glass_primitives)
+            .chain(grouped)
+            .map(|glass| glass.params[0])
+            .reduce(f32::min)
+    }
+
     /// Glass retained at a background isolation anchor needs ordered local sampling.
     pub fn has_background_glass(&self) -> bool {
         self.layer_commands

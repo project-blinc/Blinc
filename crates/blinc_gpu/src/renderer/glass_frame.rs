@@ -292,11 +292,10 @@ impl GpuRenderer {
                 label: Some("Blinc Glass Frame Encoder"),
             });
 
-        // Pass 1: Render background primitives to backdrop texture (at half resolution)
-        // NOTE: We use main_uniforms (full viewport size) for coordinate mapping,
-        // even though the texture is half resolution. The GPU automatically maps
-        // NDC space to the texture size. This ensures primitives appear at correct
-        // relative positions for glass sampling.
+        // Pass 1: Render background primitives to the backdrop texture.
+        // NOTE: main_uniforms (full viewport size) map the coordinates whatever the
+        // size of the texture: NDC space covers it, so primitives keep their relative
+        // positions for glass sampling.
         {
             self.uploads.write(
                 &self.device,

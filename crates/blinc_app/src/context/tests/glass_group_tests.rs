@@ -266,11 +266,14 @@ fn glass_group_tight_backdrop_matches_legacy_screen_coordinates() {
                 let legacy = paint.take_batch();
                 assert!(!legacy.has_grouped_glass());
                 let (texture, target) = super::gpu_pass_group_tests::target(&context, scale);
+                // The frame samples clear glass from a backdrop of its own size.
+                let shrink = if blur == 0.0 { 1 } else { 2 };
+                let sampled = (160 * scale / shrink, 120 * scale / shrink);
                 let backdrop = context.device().create_texture(&wgpu::TextureDescriptor {
                     label: Some("Legacy glass reference"),
                     size: wgpu::Extent3d {
-                        width: 80 * scale,
-                        height: 60 * scale,
+                        width: sampled.0,
+                        height: sampled.1,
                         depth_or_array_layers: 1,
                     },
                     mip_level_count: 1,
@@ -285,7 +288,7 @@ fn glass_group_tight_backdrop_matches_legacy_screen_coordinates() {
                 context.renderer.render_glass_frame(
                     &target,
                     &backdrop.create_view(&Default::default()),
-                    (80 * scale, 60 * scale),
+                    sampled,
                     &legacy,
                     false,
                 );
@@ -299,10 +302,7 @@ fn glass_group_tight_backdrop_matches_legacy_screen_coordinates() {
                 context.renderer.clear_target(&target, wgpu::Color::BLUE);
                 context.renderer.render_background_pair(
                     &target,
-                    (
-                        &backdrop.create_view(&Default::default()),
-                        (80 * scale, 60 * scale),
-                    ),
+                    (&backdrop.create_view(&Default::default()), sampled),
                     &legacy,
                     None,
                     false,

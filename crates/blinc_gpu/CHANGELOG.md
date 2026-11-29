@@ -11,6 +11,7 @@ All notable changes to `blinc_gpu` will be documented in this file.
 
 ### Added
 - Liquid glass parts red and blue at its rim by `aberration`, and `bevel` sets the width and strength of the rim, curving it inward below zero. `GpuGlassPrimitive::with_optics` sets them.
+- `PrimitiveBatch::sharpest_glass_blur` gives the smallest blur of the glass in a batch that samples the frame's backdrop.
 
 ### Fixed
 - Glass and `backdrop-filter` blur by a Gaussian of the radius: the renderer blurs a copy of the backdrop for each radius, quality and clip, and glass samples it once, in place of 73 samples a pixel that left copies of fine detail.

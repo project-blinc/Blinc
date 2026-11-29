@@ -190,6 +190,10 @@ has no such rim. `GlassStyle` has the same two methods, and CSS sets them with
 `glass-aberration`, `glass-bevel` and `glass-curvature`. See
 [Liquid Glass Rim](css-styling.md#liquid-glass-rim).
 
+Glass shows what is painted behind it, text and SVGs included. A glass with a
+blur under 2 device pixels keeps full detail. Content that moves behind a glass
+through a motion binding does not show in it yet.
+
 `liquid_glass_demo` in the examples crate shows a range of aberrations and a lens
 that you can drag:
 
