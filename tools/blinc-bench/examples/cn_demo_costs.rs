@@ -99,6 +99,12 @@ impl tracing::Subscriber for PathLog {
     fn exit(&self, _: &tracing::span::Id) {}
 }
 
+/// `COSTS_PAINT_FULL=1`: paint every timed frame in full, to compare with what rows draw. Safe to
+/// run with.
+fn painted_in_full() -> bool {
+    std::env::var_os("COSTS_PAINT_FULL").is_some()
+}
+
 struct Scene<'a> {
     ui: &'a mut Headless,
     log: PathLog,
@@ -128,7 +134,7 @@ impl<'a> Scene<'a> {
     fn step_at(&mut self, dt_ms: u32) {
         self.ui.advance(dt_ms);
         self.log.0.lock().unwrap().clear();
-        let (session, render) = self.ui.paint_timed(true).expect("a frame");
+        let (session, render) = self.ui.paint_timed(!painted_in_full()).expect("a frame");
         self.session.push(session);
         self.render.push(render);
         let seen = self.log.0.lock().unwrap();
@@ -410,11 +416,38 @@ fn open_label(ui: &mut Headless, log: PathLog, label: &str) {
         if i == snap_at
             && let Ok(file) = std::env::var("COSTS_SNAP")
         {
-            let frame = scene.ui.snapshot_fast().expect("a frame");
-            blinc_recorder::ScreenshotExporter::save_png(&frame, &file).expect("saved");
+            let frame = if painted_in_full() {
+                scene.ui.snapshot()
+            } else {
+                scene.ui.snapshot_fast()
+            };
+            blinc_recorder::ScreenshotExporter::save_png(&frame.expect("a frame"), &file)
+                .expect("saved");
         }
     }
     scene.report(&format!("40 frames after clicking {label:?}"));
+    // `COSTS_DISMISS=1`: then press Escape and time the 40 frames after that. `COSTS_SNAP`
+    // saves the frame of this part instead.
+    if std::env::var_os("COSTS_DISMISS").is_some() {
+        let log = scene.log.clone();
+        scene.ui.key(27);
+        let mut scene = Scene::new(scene.ui, log);
+        for i in 0..40 {
+            scene.step();
+            if i == snap_at
+                && let Ok(file) = std::env::var("COSTS_SNAP")
+            {
+                let frame = if painted_in_full() {
+                    scene.ui.snapshot()
+                } else {
+                    scene.ui.snapshot_fast()
+                };
+                blinc_recorder::ScreenshotExporter::save_png(&frame.expect("a frame"), &file)
+                    .expect("saved");
+            }
+        }
+        scene.report("40 frames after Escape");
+    }
 }
 
 fn main() {
