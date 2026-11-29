@@ -1,1 +1,1 @@
-{"author":{"id":"dec876858d28babbadcead4137861bf586626b8518cbce9c5f4fc52ac3b424b8"},"ops":[{"type":3,"timestamp":1795980638,"nonce":"9ltfg/02mSdCCCawwdzgMAWWCXo=","message":"Fixed on main in dc2810b3, with the avatar preview re-recorded in 81085342; the card preview did not change. The full CI list passed on 81085342 before the push.","files":null}]}
+{"author":{"id":"dec876858d28babbadcead4137861bf586626b8518cbce9c5f4fc52ac3b424b8"},"ops":[{"type":4,"timestamp":1795980638,"nonce":"hdrC2GlOfbWXcNN8VHBIMKGaVuE=","status":2}]}
