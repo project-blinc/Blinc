@@ -229,6 +229,15 @@ impl ToastTray {
         }
     }
 
+    /// When the next toast is due to dismiss itself, on the clock [`Self::update`] is given.
+    pub fn next_timer_ms(&self) -> Option<u64> {
+        self.toasts
+            .iter()
+            .filter(|e| !e.exiting)
+            .map(|e| e.spawned_at_ms.saturating_add(e.auto_after_ms))
+            .min()
+    }
+
     /// Click at viewport coords. Returns true if a toast absorbed the click.
     pub fn handle_click_at(
         &mut self,
@@ -760,6 +769,19 @@ mod tests {
             "toast should be reaped on the same update() tick (instant eviction \
              when no motion system is wired)"
         );
+    }
+
+    #[test]
+    fn the_next_timer_is_the_earliest_toast_still_up() {
+        let mut tray = ToastTray::new();
+        assert_eq!(tray.next_timer_ms(), None);
+        let late = tray.push(dummy_toast(&tray, 2_000, 4_000));
+        let soon = tray.push(dummy_toast(&tray, 1_000, 4_000));
+        assert_eq!(tray.next_timer_ms(), Some(5_000));
+        tray.dismiss(soon);
+        assert_eq!(tray.next_timer_ms(), Some(6_000));
+        tray.dismiss(late);
+        assert_eq!(tray.next_timer_ms(), None);
     }
 
     #[test]

@@ -8,6 +8,7 @@ use crate::{ElementBuilder, elapsed_ms};
 use blinc_layout::prelude::*;
 use blinc_platform::{ControlFlow, Event, Window};
 use std::sync::atomic::Ordering;
+use std::time::Duration;
 
 mod acquire;
 mod animate;
@@ -87,7 +88,16 @@ where
                 {
                     keep_alive |= ws.wayland_keep_alive;
                 }
-                if !dirty && !stateful_dirty && !keep_alive {
+                // An overlay or toast timer is checked by drawing a frame, so one that is due
+                // draws.
+                let timer = ws.ctx.as_ref().and_then(|ctx| {
+                    blinc_layout::overlay_state::overlay_timer_in(&ctx.overlay_manager)
+                });
+                if !dirty && !stateful_dirty && !keep_alive && timer != Some(Duration::ZERO) {
+                    // The platform timer keeps only the earliest wake, so ask again.
+                    if let Some(wait) = timer {
+                        wake_proxy_for_pacing.wake_at(wait);
+                    }
                     release_when_idle(ws, wake_proxy_for_pacing);
                     return ControlFlow::Continue;
                 }

@@ -903,6 +903,25 @@ impl OverlayManagerInner {
         handle
     }
 
+    /// When the next auto-dismiss or close delay is due, on the clock [`Self::update`] is
+    /// given.
+    pub fn next_timer_ms(&self) -> Option<u64> {
+        self.overlays
+            .values()
+            .filter_map(|o| match o.state {
+                OverlayState::Open => {
+                    let after = o.config.auto_dismiss_ms?;
+                    Some(o.opened_at_ms?.saturating_add(after as u64))
+                }
+                OverlayState::PendingClose => match o.config.close_delay_ms {
+                    Some(delay) => Some(o.pending_close_at_ms?.saturating_add(delay as u64)),
+                    None => Some(0),
+                },
+                _ => None,
+            })
+            .min()
+    }
+
     /// Update overlay states - call this every frame
     ///
     /// This handles:
@@ -2910,6 +2929,24 @@ mod tests {
 
         // Should still be visible (Closing state)
         assert!(mgr.lock().unwrap().has_visible_overlays());
+    }
+
+    #[test]
+    fn the_next_timer_follows_auto_dismiss_and_close_delay() {
+        let mgr = overlay_manager();
+        let mut m = mgr.lock().unwrap();
+        let handle = m.add(OverlayConfig::toast(), div);
+        // Entering is driven frame by frame, not by a timer.
+        assert_eq!(m.next_timer_ms(), None);
+        let overlay = m.overlays.get_mut(&handle).unwrap();
+        overlay.state = OverlayState::Open;
+        overlay.opened_at_ms = Some(1_000);
+        assert_eq!(m.next_timer_ms(), Some(4_000));
+        let overlay = m.overlays.get_mut(&handle).unwrap();
+        overlay.state = OverlayState::PendingClose;
+        overlay.config.close_delay_ms = Some(300);
+        overlay.pending_close_at_ms = Some(2_000);
+        assert_eq!(m.next_timer_ms(), Some(2_300));
     }
 
     #[test]

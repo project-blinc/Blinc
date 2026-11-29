@@ -32,9 +32,11 @@
 
 use std::cell::Cell;
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
 
 use crate::widgets::overlay::OverlayManager;
 use crate::widgets::overlay_stack::OverlayStack;
+use crate::widgets::text_input::elapsed_ms;
 use crate::widgets::toast_tray::ToastTray;
 
 // Phase 2 of the overlay-stack refactor (see OVERLAY_STACK_DESIGN.md).
@@ -66,6 +68,21 @@ pub fn toast_tray() -> SharedToastTray {
     TOAST_TRAY
         .get_or_init(|| Arc::new(Mutex::new(ToastTray::new())))
         .clone()
+}
+
+/// The longest [`overlay_timer_in`] answers, which a platform timer can take.
+const LONGEST_TIMER_WAIT: Duration = Duration::from_secs(3600);
+
+/// How long until the next auto-dismiss or close delay of the overlay stack, the toast tray or
+/// `manager` is due, on the [`elapsed_ms`] clock. Their `update` checks timers, so a runner that
+/// draws on demand draws a frame then. `None` when no timer is pending.
+pub fn overlay_timer_in(manager: &OverlayManager) -> Option<Duration> {
+    let stack = overlay_stack().lock().ok().and_then(|s| s.next_timer_ms());
+    let toasts = toast_tray().lock().ok().and_then(|t| t.next_timer_ms());
+    let managed = manager.lock().ok().and_then(|m| m.next_timer_ms());
+    let due = [stack, toasts, managed].into_iter().flatten().min()?;
+    let wait = Duration::from_millis(due.saturating_sub(elapsed_ms()));
+    Some(wait.min(LONGEST_TIMER_WAIT))
 }
 
 // =========================================================================

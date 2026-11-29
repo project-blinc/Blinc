@@ -772,6 +772,23 @@ impl OverlayStack {
 
     // ----- Queries used by windowed runner -----
 
+    /// When the next auto-dismiss or mouse-leave close is due, on the clock [`Self::update`] is
+    /// given.
+    pub fn next_timer_ms(&self) -> Option<u64> {
+        self.entries
+            .iter()
+            .filter(|e| !e.exiting)
+            .flat_map(|e| {
+                let auto = e
+                    .dismiss
+                    .auto_after_ms
+                    .map(|after| e.spawned_at_ms.saturating_add(after));
+                [auto, e.pending_close_deadline_ms]
+            })
+            .flatten()
+            .min()
+    }
+
     /// Any live (non-exiting) blocking modal anywhere in the stack? Used to
     /// gate event routing to underlying widgets.
     pub fn has_blocking_overlay(&self) -> bool {
@@ -1741,6 +1758,24 @@ mod tests {
             "toast should have been reaped on the same update() tick \
              that fired auto-dismiss (no motion system in tests = instant eviction)"
         );
+    }
+
+    #[test]
+    fn the_next_timer_is_the_earliest_auto_dismiss_or_close_delay() {
+        let mut stack = OverlayStack::new();
+        assert_eq!(stack.next_timer_ms(), None);
+        let mut toast = dummy_entry(&stack, OverlayKind::Toast);
+        toast.spawned_at_ms = 1_000;
+        let toast = stack.push(toast);
+        assert_eq!(stack.next_timer_ms(), Some(5_000));
+        let mut card = dummy_entry(&stack, OverlayKind::Dropdown);
+        card.pending_close_deadline_ms = Some(1_300);
+        let card = stack.push(card);
+        assert_eq!(stack.next_timer_ms(), Some(1_300));
+        stack.close(card);
+        assert_eq!(stack.next_timer_ms(), Some(5_000));
+        stack.close(toast);
+        assert_eq!(stack.next_timer_ms(), None);
     }
 
     #[test]

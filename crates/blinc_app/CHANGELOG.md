@@ -4,6 +4,8 @@ All notable changes to `blinc_app` will be documented in this file.
 
 ## [Unreleased]
 
+- A toast, hover card or other overlay with a timer now closes on time in an idle desktop window. Before, it stayed until something else drew a frame, such as a moving pointer.
+
 - A pressed button, or any element whose CSS transition moves it and changes its solid background together, now moves what it painted and writes the new fill into it, instead of repainting the window on each frame. A CSS transition of `transform` also no longer repaints the window on every frame.
 
 - In a window, a toast and a dialog, sheet or drawer closing by its CSS rules no longer repaint the whole window on each frame. The window and headless sessions share one rule for when a frame may reuse its paint, `PaintBlockers`.

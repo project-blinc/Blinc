@@ -707,6 +707,13 @@ pub(super) fn render_and_schedule(
     ws.parked_at = (!any_redraw_signal && !keep_alive).then(std::time::Instant::now);
     if ws.parked_at.is_some() {
         wake_proxy_for_pacing.wake_at(crate::windowed::IDLE_RELEASE);
+        // An overlay or toast timer is checked on a frame: wake when the next one is due, and
+        // no sooner than a frame apart.
+        if let Some(wait) =
+            blinc_layout::overlay_state::overlay_timer_in(&windowed_ctx.overlay_manager)
+        {
+            wake_proxy_for_pacing.wake_at(wait.max(std::time::Duration::from_millis(16)));
+        }
         // A shown scrollbar starts its fade on a frame: draw one when it is due.
         if let Some(delay) = ws.render_tree.as_ref().and_then(|t| t.scrollbar_wake_in()) {
             frame_dirty.store(true, Ordering::Release);
