@@ -1214,13 +1214,9 @@ impl RenderTree {
             .any(|p| p.lock().unwrap().is_overscrolling())
     }
 
-    /// Tick all scroll physics and return true if any are animating
-    ///
-    /// Call this each frame with the current time in milliseconds.
-    /// Uses actual time delta for smooth, frame-rate independent animation.
     /// Bring a container's `ScrollRef` up to date with its physics, so what
     /// reads the ref, or watches its offset, sees a scroll as it lands.
-    fn sync_scroll_ref(&self, node_id: LayoutNodeId) {
+    pub(super) fn sync_scroll_ref(&self, node_id: LayoutNodeId) {
         let (Some(scroll_ref), Some(physics)) = (
             self.scroll_refs.get(&node_id),
             self.scroll_physics.get(&node_id),
@@ -1238,6 +1234,10 @@ impl RenderTree {
         scroll_ref.update_state(offset, content, viewport);
     }
 
+    /// Tick all scroll physics and return true if any are animating
+    ///
+    /// Call this each frame with the current time in milliseconds.
+    /// Uses actual time delta for smooth, frame-rate independent animation.
     pub fn tick_scroll_physics(&mut self, current_time_ms: u64) -> bool {
         self.scroll_clock_ms.set(Some(current_time_ms));
         // Delta time from a MICROSECOND clock, not the millisecond

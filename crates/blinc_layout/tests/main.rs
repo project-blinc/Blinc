@@ -57,6 +57,7 @@ mod rich_text_link_geometry;
 mod rich_text_wrap;
 mod scroll_axis_routing;
 mod scroll_content_size;
+mod scroll_into_view_ref;
 mod scroll_offset_pixels;
 mod scroll_ref_wake;
 mod shared_bounds;

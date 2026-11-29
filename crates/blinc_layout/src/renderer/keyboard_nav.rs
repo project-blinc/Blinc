@@ -142,6 +142,7 @@ impl RenderTree {
                 p.velocity_x = 0.0;
                 p.velocity_y = 0.0;
             }
+            self.sync_scroll_ref(container);
             moved = true;
         }
         moved
