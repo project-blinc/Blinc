@@ -82,7 +82,6 @@ internal class BlincNodeProvider(val host: View) : AccessibilityNodeProvider() {
     private var scale = 1f
     private var focused = INVALID
     private var hovered = INVALID
-    private val pendingCheckboxClicks = mutableSetOf<Int>()
 
     fun update(value: JSONObject) {
         val previousScale = scale
@@ -118,14 +117,10 @@ internal class BlincNodeProvider(val host: View) : AccessibilityNodeProvider() {
         if (subtreeChanged) {
             send(AccessibilityNodeProvider.HOST_VIEW_ID, AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
         }
-        pendingCheckboxClicks.retainAll(next.keys)
         for ((id, node) in next) {
             val before = previous[id]
             if (!subtreeChanged && before != node) {
                 send(id, AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
-            }
-            if (node.checked != previous[id]?.checked && pendingCheckboxClicks.remove(id)) {
-                send(id, AccessibilityEvent.TYPE_VIEW_CLICKED)
             }
             if (node.range != null && before != null && node.value != before.value) {
                 // The same announcements a SeekBar makes when its progress changes.
@@ -151,6 +146,12 @@ internal class BlincNodeProvider(val host: View) : AccessibilityNodeProvider() {
                         event.itemCount = node.value.length
                     }
                 }
+            }
+        }
+        value.optJSONArray("clicks")?.let { clicks ->
+            for (i in 0 until clicks.length()) {
+                val id = ids[clicks.getString(i)] ?: continue
+                if (nodes[id] != null) send(id, AccessibilityEvent.TYPE_VIEW_CLICKED)
             }
         }
     }
@@ -263,12 +264,7 @@ internal class BlincNodeProvider(val host: View) : AccessibilityNodeProvider() {
             AccessibilityNodeInfo.ACTION_CLICK -> {
                 val code = if (node.editable) FOCUS else ACTIVATE
                 if (!node.clickable || !BlincNativeBridge.nativeAccessibilityAction(node.blincId, code)) return false
-                if (node.checked == null) {
-                    send(virtualViewId, AccessibilityEvent.TYPE_VIEW_CLICKED)
-                } else {
-                    // Wait for the Rust snapshot so TalkBack receives the new checked state.
-                    pendingCheckboxClicks.add(virtualViewId)
-                }
+                if (node.editable) send(virtualViewId, AccessibilityEvent.TYPE_VIEW_CLICKED)
                 true
             }
             // Focusing a field taps it, which opens the keyboard through the existing IME sync.

@@ -1289,7 +1289,11 @@ impl AndroidApp {
                 }
             }
             if let (Some(windowed_ctx), Some(tree)) = (&mut ctx, &mut render_tree) {
-                if accessibility::drain(tree, &mut windowed_ctx.event_router) {
+                if accessibility::drain(
+                    tree,
+                    &mut windowed_ctx.event_router,
+                    &mut accessibility_published,
+                ) {
                     needs_redraw_next_frame = true;
                     crate::mobile_paint::request_full_paint();
                 }
