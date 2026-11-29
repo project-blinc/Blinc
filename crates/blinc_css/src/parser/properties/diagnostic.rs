@@ -259,6 +259,15 @@ pub(crate) fn apply_property_with_errors(
                 errors.push(ParseError::invalid_value(name, value, line, column));
             }
         }
+        "glass-aberration" | "glass-bevel" => match parse_amount(value) {
+            Some(v) if name == "glass-aberration" => style.glass_aberration = Some(v),
+            Some(v) => style.glass_bevel = Some(v),
+            None => errors.push(ParseError::invalid_value(name, value, line, column)),
+        },
+        "glass-curvature" => match parse_glass_curvature(value) {
+            Some(inset) => style.glass_inset = Some(inset),
+            None => errors.push(ParseError::invalid_value(name, value, line, column)),
+        },
         "overflow-fade" => {
             let trimmed = value.trim();
             let parts: Vec<&str> = trimmed.split_whitespace().collect();

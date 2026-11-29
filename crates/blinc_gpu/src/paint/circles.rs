@@ -27,7 +27,8 @@ impl GpuPaintContext<'_> {
             .with_saturation(style.saturation)
             .with_brightness(style.brightness)
             .with_noise(style.noise)
-            .with_border_thickness(style.border_thickness);
+            .with_border_thickness(style.border_thickness)
+            .with_optics(style.aberration, style.bevel, self.current_uniform_scale());
             if let Some(bc) = style.border_color {
                 glass = glass.with_border_color(bc.r, bc.g, bc.b, bc.a);
             }

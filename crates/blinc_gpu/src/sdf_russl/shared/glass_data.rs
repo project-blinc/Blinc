@@ -32,6 +32,8 @@ russl::russl! {
         pub clip_radius: Vec4,
         // Border color (RGBA): when alpha > 0 a solid border replaces the light-based highlight
         pub border_color: Vec4,
+        // The rim of liquid glass: (aberration, bevel, device pixels per CSS pixel, 0)
+        pub optics: Vec4,
     }
 
     #[group(0)] #[binding(0)] pub static GLASS_UNIFORMS: Uniform<GlassUniforms>;
@@ -69,6 +71,7 @@ russl::russl! {
             p.clip_bounds = PRIM_DATA.load(IVec2::new(6, y), 0);
             p.clip_radius = PRIM_DATA.load(IVec2::new(7, y), 0);
             p.border_color = PRIM_DATA.load(IVec2::new(8, y), 0);
+            p.optics = PRIM_DATA.load(IVec2::new(9, y), 0);
             return p;
         }
     #else

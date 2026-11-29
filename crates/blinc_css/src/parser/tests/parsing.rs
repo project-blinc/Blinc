@@ -221,3 +221,28 @@ fn test_parse_backdrop_filter_metallic() {
     let style = stylesheet.get("test").unwrap();
     assert!(style.material.is_some());
 }
+
+#[test]
+fn liquid_glass_takes_its_rim_from_functions_and_properties() {
+    let sheet = Stylesheet::parse(
+        "#a { backdrop-filter: liquid-glass(aberration(60%) bevel(-0.5)); }
+         #b { glass-aberration: 80%; glass-bevel: 0.4; glass-curvature: inset; }
+         #c { glass-aberration: 2; glass-bevel: -1; glass-curvature: sideways; }",
+    )
+    .unwrap();
+    let Some(Material::Glass(a)) = &sheet.get("a").unwrap().material else {
+        panic!("no glass material");
+    };
+    assert_eq!((a.aberration, a.bevel), (0.6, -0.5));
+    let b = sheet.get("b").unwrap();
+    assert_eq!(
+        (b.glass_aberration, b.glass_bevel, b.glass_inset),
+        (Some(0.8), Some(0.4), Some(true))
+    );
+    // Out of range or unknown values are left unset.
+    let c = sheet.get("c").unwrap();
+    assert_eq!(
+        (c.glass_aberration, c.glass_bevel, c.glass_inset),
+        (None, None, None)
+    );
+}

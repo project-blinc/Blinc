@@ -20,8 +20,9 @@
 //!   concrete `ClipShape` given element bounds. `clip_length_to_percent`
 //!   is a small helper shared with the CSS animation interpolator.
 
+use crate::element::Material;
 use crate::renderer::stylesheet::apply_extra_layout;
-use blinc_core::{BlurQuality, ClipShape, LayerEffect, Point, Rect, Vec2};
+use blinc_core::{BlurQuality, Brush, ClipShape, LayerEffect, Point, Rect, Vec2};
 
 use crate::element::RenderProps;
 use crate::style_tier::{StyleProp, StyleTier};
@@ -29,6 +30,22 @@ use crate::tree::LayoutNodeId;
 
 use super::super::RenderTree;
 use super::uniform_border::reset_uniform_border_sides;
+
+/// Sets the aberration and bevel of the glass `props` draws, from its material or its brush.
+/// An element with no glass is left as it is.
+pub(in crate::renderer) fn tune_glass_rim(
+    props: &mut RenderProps,
+    aberration: Option<f32>,
+    bevel: impl Fn(f32) -> f32,
+) {
+    if let Some(Material::Glass(glass)) = &mut props.material {
+        glass.aberration = aberration.unwrap_or(glass.aberration);
+        glass.bevel = bevel(glass.bevel);
+    } else if let Some(Brush::Glass(glass)) = &mut props.background {
+        glass.aberration = aberration.unwrap_or(glass.aberration);
+        glass.bevel = bevel(glass.bevel);
+    }
+}
 
 impl RenderTree {
     /// Per-side borders. A side without a declaration keeps what the
@@ -191,6 +208,18 @@ impl RenderTree {
         {
             props.tiers.mark(StyleProp::Material, tier);
             props.material = Some(material.clone());
+        }
+        if (style.glass_aberration.is_some()
+            || style.glass_bevel.is_some()
+            || style.glass_inset.is_some())
+            && !skip(StyleProp::GlassRim)
+        {
+            props.tiers.mark(StyleProp::GlassRim, tier);
+            tune_glass_rim(props, style.glass_aberration, |bevel| {
+                let width = style.glass_bevel.unwrap_or(bevel.abs());
+                let inset = style.glass_inset.unwrap_or(bevel < 0.0);
+                if inset { -width } else { width }
+            });
         }
         // 3D transform properties
         if let Some(rx) = style.rotate_x

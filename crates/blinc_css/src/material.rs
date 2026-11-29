@@ -133,6 +133,11 @@ pub struct GlassMaterial {
     pub shadow: Option<MaterialShadow>,
     /// Use simple frosted glass mode (no liquid glass effects)
     pub simple: bool,
+    /// How far the colours part at the rim of liquid glass, 0 (not at all) to 1
+    pub aberration: f32,
+    /// The width and strength of the rim of liquid glass, 1 by default and 0 for none; a
+    /// negative bevel curves the rim inward
+    pub bevel: f32,
 }
 
 impl Default for GlassMaterial {
@@ -146,6 +151,8 @@ impl Default for GlassMaterial {
             border_thickness: 0.8,
             shadow: None,
             simple: false,
+            aberration: 0.0,
+            bevel: 1.0,
         }
     }
 }
@@ -154,6 +161,18 @@ impl GlassMaterial {
     /// Create a new glass material with default settings
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Part the colours at the rim of liquid glass: 0 to 1
+    pub fn aberration(mut self, aberration: f32) -> Self {
+        self.aberration = aberration;
+        self
+    }
+
+    /// Set the width and strength of the rim of liquid glass; negative curves it inward
+    pub fn bevel(mut self, bevel: f32) -> Self {
+        self.bevel = bevel;
+        self
     }
 
     /// Set blur intensity
@@ -251,6 +270,8 @@ impl GlassMaterial {
             border_thickness: 0.0,
             shadow: None,
             simple: true,
+            aberration: 0.0,
+            bevel: 1.0,
         }
     }
 

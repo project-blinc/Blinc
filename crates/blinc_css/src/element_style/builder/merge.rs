@@ -139,6 +139,9 @@ impl ElementStyle {
                 .overflow_y
                 .or(self.overflow_y.filter(|_| other.overflow.is_none())),
             overflow_fade: other.overflow_fade.or(self.overflow_fade),
+            glass_aberration: other.glass_aberration.or(self.glass_aberration),
+            glass_bevel: other.glass_bevel.or(self.glass_bevel),
+            glass_inset: other.glass_inset.or(self.glass_inset),
             border_width: other.border_width.or(self.border_width),
             border_color: other.border_color.or(self.border_color),
             border_top: merge_side(under.border_top, other.border_top),
@@ -249,6 +252,9 @@ impl ElementStyle {
             || self.z_index.is_some()
             || self.visibility.is_some()
             || self.overflow_fade.is_some()
+            || self.glass_aberration.is_some()
+            || self.glass_bevel.is_some()
+            || self.glass_inset.is_some()
     }
 
     /// Check if any layout property is set

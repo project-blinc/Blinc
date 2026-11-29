@@ -24,6 +24,7 @@
 
 use std::collections::HashSet;
 
+use crate::renderer::stylesheet::apply::tune_glass_rim;
 use blinc_core::{BlurQuality, LayerEffect, Shadow};
 
 use crate::css_parser::ElementState;
@@ -1372,8 +1373,15 @@ impl RenderTree {
             // Variant with an identity default — used for filter properties where
             // None means "use default" (e.g. brightness=1.0) rather than "not set"
             ($field:ident, $prop_name:expr, default $def:expr) => {
+                check_transition!($field, $prop_name, or $prop_name, default $def)
+            };
+            // The same for a value that a second property also writes.
+            ($field:ident, $prop_name:expr, or $other:expr, default $def:expr) => {
                 if before.$field.unwrap_or($def) != after.$field.unwrap_or($def) {
-                    if let Some(t) = transition_set.get($prop_name) {
+                    if let Some(t) = transition_set
+                        .get($prop_name)
+                        .or_else(|| transition_set.get($other))
+                    {
                         let from_val = if let Some(active) = store.transitions.get(&stable_id) {
                             if active.current_properties.$field.is_some() {
                                 active.current_properties.$field.clone()
@@ -1441,6 +1449,13 @@ impl RenderTree {
         check_transition!(backdrop_blur, "backdrop-filter", default 0.0);
         check_transition!(backdrop_saturation, "backdrop-filter", default 1.0);
         check_transition!(backdrop_brightness, "backdrop-filter", default 1.0);
+        check_transition!(
+            glass_aberration,
+            "glass-aberration",
+            or "backdrop-filter",
+            default 0.0
+        );
+        check_transition!(glass_bevel, "glass-bevel", or "backdrop-filter", default 1.0);
 
         // Layout properties (require layout recomputation when transitioning)
         check_transition!(width, "width");
@@ -2037,6 +2052,8 @@ impl RenderTree {
                     border_thickness: 0.0,
                     shadow: None,
                     simple: true,
+                    aberration: 0.0,
+                    bevel: 1.0,
                 },
             };
             let mut glass = existing;
@@ -2051,6 +2068,13 @@ impl RenderTree {
             }
             props.material = Some(Material::Glass(glass));
             props.layer = RenderLayer::Glass;
+        }
+
+        // The rim of liquid glass
+        if anim_props.glass_aberration.is_some() || anim_props.glass_bevel.is_some() {
+            tune_glass_rim(props, anim_props.glass_aberration, |bevel| {
+                anim_props.glass_bevel.unwrap_or(bevel)
+            });
         }
 
         // z-index (round from f32 to i32)
@@ -2322,6 +2346,8 @@ impl RenderTree {
             kp.backdrop_blur = Some(glass.blur);
             kp.backdrop_saturation = Some(glass.saturation);
             kp.backdrop_brightness = Some(glass.brightness);
+            kp.glass_aberration = Some(glass.aberration);
+            kp.glass_bevel = Some(glass.bevel);
         }
 
         // z-index (as f32 for smooth interpolation)

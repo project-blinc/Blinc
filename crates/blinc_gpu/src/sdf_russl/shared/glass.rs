@@ -127,6 +127,11 @@ russl::russl! {
         return clamp(d + 0.5, 0.0, 1.0);
     }
 
+    // The highlight line along the rim, `width` across, at `inner` pixels in from the edge.
+    fn rim_line(inner: f32, width: f32) -> f32 {
+        return smoothstep(0.0, width * 0.3, inner) * (1.0 - smoothstep(width, width * 1.5, inner));
+    }
+
     fn adjust_saturation(color: Vec3, saturation: f32) -> Vec3 {
         let luminance = dot(color, Vec3::new(0.299, 0.587, 0.114));
         return mix(Vec3::splat(luminance), color, saturation);
@@ -243,8 +248,15 @@ russl::russl! {
         // Distance from the edge, positive going inward.
         let inner_dist = max(0.0, -d);
 
+        // The rim: its colours part by `aberration`, and its width and strength follow `curve`,
+        // which turns it inward when negative. Its pixel sizes are CSS pixels.
+        let aberration = prim.optics.x;
+        let curve = prim.optics.y;
+        let rim_scale = prim.optics.z;
+        let strength = abs(curve);
+
         // Two layers: an edge bevel with strong light bending, and a flat undistorted centre.
-        let edge_thickness = min(25.0, min(size.x, size.y) * 0.2);
+        let edge_thickness = max(min(25.0 * rim_scale, min(size.x, size.y) * 0.2) * strength, 0.001);
         let edge_progress = clamp(inner_dist / edge_thickness, 0.0, 1.0);
         let bevel = 1.0 - edge_progress;
 
@@ -262,13 +274,23 @@ russl::russl! {
 
         // The backdrop is sampled from outside the shape, so content looks pulled inward at the
         // rim: up to 60 pixels of displacement.
-        let refract_pixels = refract_strength * 60.0 * effective_refract_mult;
-        let refract_offset = edge_normal * refract_pixels;
+        let refract_pixels = refract_strength * 60.0 * rim_scale * effective_refract_mult;
+        let refract_offset = edge_normal * (refract_pixels * curve);
         let refracted_uv = input.screen_uv + refract_offset / GLASS_UNIFORMS.sample_size;
+
+        // The colours part along the bend, red reaching further and blue less far. The parting
+        // keeps its width as the bevel weakens.
+        let dispersion = 0.12 * aberration + 0.38 * aberration * aberration * aberration;
+        let split = edge_normal * (refract_pixels * sign(curve) * dispersion);
 
         // The blur is the user's radius, clamped to the clip so a scroll container's content
         // outside it is not sampled.
-        let blurred = backdrop_at(refracted_uv, prim.clip_bounds);
+        let mut blurred = backdrop_at(refracted_uv, prim.clip_bounds);
+        if dot(split, split) > 1e-6 {
+            let apart = split / GLASS_UNIFORMS.sample_size;
+            blurred.x = backdrop_at(refracted_uv + apart, prim.clip_bounds).x;
+            blurred.z = backdrop_at(refracted_uv - apart, prim.clip_bounds).z;
+        }
         let adjusted = adjust_saturation(blurred.xyz, saturation);
         let backdrop = adjusted * brightness;
 
@@ -276,22 +298,29 @@ russl::russl! {
 
         // The rim: a thin line, with the border colour when its alpha is set and otherwise a
         // highlight that depends on the angle to the light.
-        let edge_line_width = prim.params2.x;
+        let edge_line_width = prim.params2.x * rim_scale;
         let light_angle = prim.params2.y;
         let bc = prim.border_color;
 
-        let edge_line = smoothstep(0.0, edge_line_width * 0.3, inner_dist) *
-                        (1.0 - smoothstep(edge_line_width, edge_line_width * 1.5, inner_dist));
+        let edge_line = rim_line(inner_dist, edge_line_width);
 
-        let light_dir = Vec2::new(cos(light_angle), sin(light_angle));
+        // A rim curved inward is lit from the other side. Its highlight parts as the colours do.
+        let mut light_dir = Vec2::new(cos(light_angle), sin(light_angle));
+        if curve < 0.0 { light_dir = -light_dir; }
         let facing_light = dot(edge_normal, -light_dir);
         let light_factor = 0.2 + 0.8 * max(0.0, facing_light);
-        let highlight_strength = edge_line * 0.6 * light_factor * mask;
+        let shift = aberration * edge_line_width * 0.75;
+        let lines = Vec3::new(
+            rim_line(inner_dist + shift, edge_line_width),
+            edge_line,
+            rim_line(inner_dist - shift, edge_line_width)
+        );
+        let highlight = lines * (0.6 * light_factor * mask * strength);
 
         if bc.w > 0.001 {
             result = mix(result, bc.xyz, edge_line * bc.w * mask);
         } else {
-            result = result + Vec3::splat(highlight_strength);
+            result = result + highlight;
         }
 
         // A very subtle shadow just inside the highlight.
@@ -299,7 +328,7 @@ russl::russl! {
         let shadow_end = edge_line_width * 8.0;
         let inner_shadow = smoothstep(shadow_start, shadow_end, inner_dist) *
                            (1.0 - smoothstep(shadow_end, shadow_end * 3.0, inner_dist));
-        result = result - Vec3::splat(inner_shadow * 0.04 * mask);
+        result = result - Vec3::splat(inner_shadow * 0.04 * mask * strength);
 
         // An almost invisible tint.
         let tint = prim.tint_color;
@@ -319,7 +348,7 @@ russl::russl! {
             }
             3u32 => {
                 // Thick: a stronger edge highlight.
-                result = result + Vec3::splat(highlight_strength * 0.3);
+                result = result + highlight * 0.3;
             }
             4u32 => {
                 // Chrome: a slight metallic tint.

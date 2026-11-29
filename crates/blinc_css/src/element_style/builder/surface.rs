@@ -46,6 +46,24 @@ impl ElementStyle {
         self.material(Material::Glass(glass))
     }
 
+    /// Part the colours at the rim of this element's liquid glass: 0 to 1
+    pub fn glass_aberration(mut self, aberration: f32) -> Self {
+        self.glass_aberration = Some(aberration.clamp(0.0, 1.0));
+        self
+    }
+
+    /// Set the width and strength of the rim of this element's liquid glass, 0 to 1
+    pub fn glass_bevel(mut self, bevel: f32) -> Self {
+        self.glass_bevel = Some(bevel.clamp(0.0, 1.0));
+        self
+    }
+
+    /// Curve the rim of this element's liquid glass inward
+    pub fn glass_inset(mut self, inset: bool) -> Self {
+        self.glass_inset = Some(inset);
+        self
+    }
+
     /// Apply metallic material with default settings
     pub fn metallic(self) -> Self {
         self.material(Material::Metallic(MetallicMaterial::new()))

@@ -81,6 +81,12 @@ pub struct ElementStyle {
     pub skew_in_transform: bool,
     /// Material effect (glass, metallic, wood)
     pub material: Option<Material>,
+    /// `glass-aberration`: how far the colours part at the rim of liquid glass, 0 to 1
+    pub glass_aberration: Option<f32>,
+    /// `glass-bevel`: the width and strength of the rim of liquid glass, 0 to 1
+    pub glass_bevel: Option<f32>,
+    /// `glass-curvature: inset` curves the rim of liquid glass inward, `outset` outward
+    pub glass_inset: Option<bool>,
     /// Render layer ordering
     pub render_layer: Option<RenderLayer>,
     /// Opacity (0.0 = transparent, 1.0 = opaque)

@@ -29,6 +29,8 @@ pub(crate) fn parse_backdrop_filter_functions(value: &str) -> Option<GlassMateri
         border_thickness: 0.0,
         shadow: None,
         simple: true,
+        aberration: 0.0,
+        bevel: 1.0,
     };
     let mut found_any = false;
 
@@ -108,9 +110,33 @@ pub(crate) fn parse_backdrop_filter_functions(value: &str) -> Option<GlassMateri
     if found_any { Some(glass) } else { None }
 }
 
+/// A number, or a percentage as a share of 1.
+fn parse_share(value: &str) -> Option<f32> {
+    match value.trim().strip_suffix('%') {
+        Some(percent) => percent.trim().parse::<f32>().ok().map(|p| p / 100.0),
+        None => value.trim().parse().ok(),
+    }
+}
+
+/// `0` to `1`, or `0%` to `100%`, as `glass-aberration` and `glass-bevel` take it.
+pub(crate) fn parse_amount(value: &str) -> Option<f32> {
+    parse_share(value).filter(|v| (0.0..=1.0).contains(v))
+}
+
+/// `glass-curvature`: whether the rim curves inward.
+pub(crate) fn parse_glass_curvature(value: &str) -> Option<bool> {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "inset" => Some(true),
+        "outset" => Some(false),
+        _ => None,
+    }
+}
+
 /// Parse `liquid-glass(...)` CSS function.
 ///
-/// Syntax: `liquid-glass(blur(Npx) saturate(N%) brightness(N%) border(N) tint(color) noise(N))`
+/// Syntax: `liquid-glass(blur(Npx) saturate(N%) brightness(N%) border(N) tint(color) noise(N)
+/// aberration(N) bevel(N))`, where `aberration` is 0 to 1 and `bevel` -1 to 1, each a number or
+/// a percentage.
 ///
 /// All sub-functions are optional. Produces a `GlassMaterial` with `simple=false`
 /// (liquid glass with refracted bevel borders).
@@ -220,6 +246,18 @@ pub(crate) fn parse_liquid_glass_functions(value: &str) -> Option<GlassMaterial>
                 "noise" => {
                     if let Ok(v) = arg_str.parse::<f32>() {
                         glass.noise = v;
+                        found_any = true;
+                    }
+                }
+                "aberration" => {
+                    if let Some(v) = parse_share(arg_str) {
+                        glass.aberration = v.clamp(0.0, 1.0);
+                        found_any = true;
+                    }
+                }
+                "bevel" => {
+                    if let Some(v) = parse_share(arg_str) {
+                        glass.bevel = v.clamp(-1.0, 1.0);
                         found_any = true;
                     }
                 }

@@ -7,10 +7,14 @@ All notable changes to `blinc_gpu` will be documented in this file.
 ### Breaking
 - `GpuRenderer::apply_blur` takes a `BlurQuality` in place of a pass count. `apply_blur_with_alpha`, `apply_shadow_blur` and `BlurUniforms` are removed.
 - `GpuGlassPrimitive::type_info[0]` holds the blur's quality above the glass type; compare types with `is_type`.
+- `GpuGlassPrimitive` gains `optics`, the aberration, bevel and device scale of its rim, and is 160 bytes.
+
+### Added
+- Liquid glass parts red and blue at its rim by `aberration`, and `bevel` sets the width and strength of the rim, curving it inward below zero. `GpuGlassPrimitive::with_optics` sets them.
 
 ### Fixed
 - Glass and `backdrop-filter` blur by a Gaussian of the radius: the renderer blurs a copy of the backdrop for each radius, quality and clip, and glass samples it once, in place of 73 samples a pixel that left copies of fine detail.
-- A glass blur scales with the display and with transforms, as its shadow does. It was taken in device pixels, half as strong on a 2x display.
+- A glass blur and the rim of liquid glass scale with the display and with transforms, as the glass shadow does. They were taken in device pixels, half the size on a 2x display.
 - `filter: blur()` and `LayerEffect::Blur` blur by a Gaussian of the radius, as CSS does. A wide blur spread several times too far and left a comb pattern. `BlurQuality`, which nothing read, now sets how far the content is shrunk before it is blurred.
 - Translucent shapes and paths drawn through a multisampled overlay are blended once. Their alpha was applied twice, so a stacked layer's 20% background showed at 4%.
 - A corner of no radius with a squircle, superellipse or scoop shape is square. It drew its quarter of the box, or of a clip, half transparent.

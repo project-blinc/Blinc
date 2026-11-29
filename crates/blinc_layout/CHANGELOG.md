@@ -11,6 +11,7 @@ All notable changes to `blinc_layout` will be documented in this file.
 - A CSS keyframe animation inside an overlay is carried by a motion binding, as one in the page is, so that rows can move it. So is one that moves an element with a `transform-origin`: the binding scales and turns about that point.
 
 ### Added
+- CSS transitions and `@keyframes` animate `glass-aberration` and `glass-bevel`. `StyleProp` gains `GlassRim`.
 - `overlay_state::overlay_timer_in` says how long until the next auto-dismiss or close delay is due, for a runner that draws on demand. `OverlayStack`, `ToastTray` and `OverlayManagerInner` give it as `next_timer_ms`.
 - `OverlayStack::needs_walk` and `ToastTray::needs_walk` say whether an entry the motion FSM animates needs a full paint, and `RenderTree::css_bindings_need_paint` whether a CSS binding has begun or turned since the last full paint.
 - `RenderTree::binding_pivot` gives the point a node's motion binding scales and turns it about, for a painter that places content of its own.

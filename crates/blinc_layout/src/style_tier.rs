@@ -54,6 +54,7 @@ pub enum StyleProp {
     Op3d,
     Blend3d,
     WordSpacing,
+    GlassRim,
 }
 
 /// Who wrote a property.

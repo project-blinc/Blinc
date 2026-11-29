@@ -8,8 +8,11 @@ use blinc_core::BlurQuality;
 
 /// A radius under this many pixels leaves the backdrop as it is.
 const SHARP_BELOW: f32 = 0.5;
-/// How far a rim of liquid glass reads outside its element, for each unit of refraction.
+/// How far a rim of liquid glass reads outside its element, in CSS pixels for each unit of
+/// refraction, before its colours part.
 const REFRACTION_REACH: f32 = 60.0;
+/// The most the parting of colours adds to that reach, as a share of it.
+const DISPERSION_REACH: f32 = 0.5;
 
 /// One blurred copy a draw needs.
 pub(super) struct BackdropBlur {
@@ -32,10 +35,13 @@ impl BackdropBlur {
         let refraction = primitive.type_info[3];
         let reach = if primitive.is_type(GlassType::Simple) {
             0.0
-        } else if refraction & 0x8000_0000 != 0 {
-            REFRACTION_REACH * f32::from_bits(refraction).abs().max(1.0)
         } else {
-            REFRACTION_REACH
+            let refraction = if refraction & 0x8000_0000 != 0 {
+                f32::from_bits(refraction).abs().max(1.0)
+            } else {
+                1.0
+            };
+            REFRACTION_REACH * refraction * primitive.optics[2] * (1.0 + DISPERSION_REACH)
         } + 2.0;
         let [x, y, width, height] = primitive.bounds;
         let [cx, cy, cw, ch] = primitive.clip_bounds;

@@ -16,7 +16,7 @@ fn draw(p: &mut GpuPaintContext<'_>, nested: bool) {
 }
 #[test]
 fn glass_path_clip_headers_follow_active_owners_and_repeated_drains() {
-    assert_eq!(std::mem::size_of::<GpuGlassPrimitive>(), 144);
+    assert_eq!(std::mem::size_of::<GpuGlassPrimitive>(), 160);
     let mut p = GpuPaintContext::new(180.0, 150.0);
     p.set_clip_fill_rule(FillRule::EvenOdd);
     p.push_clip(ClipShape::Path(Path::rect(Rect::new(

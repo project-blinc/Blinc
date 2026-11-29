@@ -789,6 +789,39 @@ Apply effects to the area behind an element — essential for glassmorphism:
 In Rust, `.backdrop_blur_style(BlurStyle::with_radius(12.0).quality(...))` picks
 a `BlurQuality` for a backdrop. CSS rules use `Medium`.
 
+### Liquid Glass Rim
+
+The rim of liquid glass bends what is behind it. Three values shape the rim. You
+can set them in `liquid-glass()` or as properties of their own.
+
+| In `liquid-glass()` | Property | Values | Default |
+|---------------------|----------|--------|---------|
+| `aberration()` | `glass-aberration` | 0 to 1, or 0% to 100%. How far red and blue part at the rim. | 0 |
+| `bevel()` | `glass-bevel` | The width and strength of the rim: 0 to 1, or 0% to 100%. 0 removes the rim. | 1 |
+| a negative `bevel()` | `glass-curvature` | `outset` or `inset`. `inset` curves the rim inward. | `outset` |
+
+`bevel()` takes -1 to 1, because the sign gives the curve.
+
+```css
+#lens {
+    backdrop-filter: liquid-glass(blur(0px) aberration(60%) bevel(-0.5));
+}
+
+#card {
+    backdrop-filter: liquid-glass(blur(8px));
+    glass-aberration: 0.25;
+    transition: glass-aberration 0.3s ease;
+}
+#card:hover {
+    glass-aberration: 100%;
+}
+```
+
+The properties change the glass that the element already has. A
+`backdrop-filter: blur()` has no liquid rim, so they do not show on it. You can
+animate `glass-aberration` and `glass-bevel` with a transition or with
+`@keyframes`. A `transition` of `backdrop-filter` also covers them.
+
 ### Backdrop Filter Transitions
 
 ```css

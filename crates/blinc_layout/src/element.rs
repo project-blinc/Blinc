@@ -713,6 +713,8 @@ impl RenderProps {
                 noise: glass.noise,
                 border_thickness: glass.border_thickness,
                 simple: glass.simple,
+                aberration: glass.aberration,
+                bevel: glass.bevel,
                 ..GlassStyle::default()
             },
             (_, Some(Brush::Glass(glass))) => *glass,

@@ -387,6 +387,22 @@ impl CssKeyframes {
             props.backdrop_blur = Some(glass.blur);
             props.backdrop_saturation = Some(glass.saturation);
             props.backdrop_brightness = Some(glass.brightness);
+            props.glass_aberration = Some(glass.aberration);
+            props.glass_bevel = Some(glass.bevel);
+        }
+        if let Some(aberration) = style.glass_aberration {
+            props.glass_aberration = Some(aberration);
+        }
+        if style.glass_bevel.is_some() || style.glass_inset.is_some() {
+            let curve = style
+                .glass_bevel
+                .map(|b| b.abs())
+                .or(props.glass_bevel.map(f32::abs));
+            let inset = style
+                .glass_inset
+                .unwrap_or_else(|| props.glass_bevel.is_some_and(|b| b < 0.0));
+            let curve = curve.unwrap_or(1.0);
+            props.glass_bevel = Some(if inset { -curve } else { curve });
         }
 
         // Layout properties (only Length values are animatable)

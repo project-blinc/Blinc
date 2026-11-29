@@ -170,12 +170,12 @@ fn draw(
                 wgpu::BufferUsages::UNIFORM,
             );
             let prim_bytes: &[u8] = bytemuck::cast_slice(&g.prims);
-            // A row of nine RGBA32F texels for each primitive on the data texture tier.
+            // A row of ten RGBA32F texels for each primitive on the data texture tier.
             let (prims_buffer, prims_view) = if data_texture {
                 let view = harness::texture(
                     device,
                     queue,
-                    (9, g.prims.len() as u32),
+                    (10, g.prims.len() as u32),
                     wgpu::TextureFormat::Rgba32Float,
                     16,
                     prim_bytes,
@@ -577,6 +577,7 @@ fn the_cpu_glass_types_lay_out_as_the_shader_reads_them() {
         clip_bounds,
         clip_radius,
         border_color,
+        optics,
     );
     same_offsets!(
         GlassUniforms,

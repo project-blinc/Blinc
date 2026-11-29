@@ -1203,6 +1203,8 @@ fn hash_glass_style(glass: &GlassStyle, hasher: &mut impl Hasher) {
     hash_f32(glass.noise, hasher);
     hash_f32(glass.border_thickness, hasher);
     glass.simple.hash(hasher);
+    hash_f32(glass.aberration, hasher);
+    hash_f32(glass.bevel, hasher);
     glass.depth.hash(hasher);
     if let Some(color) = &glass.border_color {
         1u8.hash(hasher);

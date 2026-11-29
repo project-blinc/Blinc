@@ -57,6 +57,7 @@ mod code_editor_scroll;
 mod code_editor_selection_drag;
 mod code_folding;
 mod css_late_mount_layout;
+mod glass_rim;
 mod headless_button;
 mod headless_guards;
 mod hidden_content_culling;

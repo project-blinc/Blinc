@@ -5,6 +5,7 @@ All notable changes to `blinc_animation` will be documented in this file.
 ## [Unreleased]
 
 ### Changed
+- Breaking: `KeyframeProperties` gains `glass_aberration` and `glass_bevel`. Exhaustive struct literals need both fields.
 - Breaking: `KeyframeProperties::corner_radius`, `padding` and `margin` hold an `Option<f32>` for each corner or side, and `None` means that it is not animated.
 
 ### Added

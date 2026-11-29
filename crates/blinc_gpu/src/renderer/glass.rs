@@ -97,7 +97,7 @@ impl GpuRenderer {
                 let texture = self.device.create_texture(&wgpu::TextureDescriptor {
                     label: Some("Glass instance data"),
                     size: wgpu::Extent3d {
-                        width: 9,
+                        width: 10,
                         height,
                         depth_or_array_layers: 1,
                     },
@@ -121,11 +121,11 @@ impl GpuRenderer {
                     bytemuck::cast_slice(primitives),
                     wgpu::TexelCopyBufferLayout {
                         offset: 0,
-                        bytes_per_row: Some(144),
+                        bytes_per_row: Some(160),
                         rows_per_image: Some(height),
                     },
                     wgpu::Extent3d {
-                        width: 9,
+                        width: 10,
                         height,
                         depth_or_array_layers: 1,
                     },

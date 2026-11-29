@@ -42,7 +42,8 @@ pub struct ShapeDesc {
 /// - clip_bounds: `vec4<f32>`   (16 bytes)
 /// - clip_radius: `vec4<f32>`   (16 bytes)
 /// - border_color: `vec4<f32>`  (16 bytes)
-///   Total: 144 bytes
+/// - optics: `vec4<f32>`        (16 bytes)
+///   Total: 160 bytes
 #[repr(C)]
 #[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct GpuGlassPrimitive {
@@ -68,6 +69,8 @@ pub struct GpuGlassPrimitive {
     pub clip_radius: [f32; 4],
     /// Border color (RGBA) - when alpha > 0, renders a solid border instead of light-based highlights
     pub border_color: [f32; 4],
+    /// The rim of liquid glass: (aberration, bevel, device pixels per CSS pixel, 0)
+    pub optics: [f32; 4],
 }
 
 impl Default for GpuGlassPrimitive {
@@ -84,6 +87,7 @@ impl Default for GpuGlassPrimitive {
             clip_bounds: [-10000.0, -10000.0, 100000.0, 100000.0],
             clip_radius: [0.0; 4],
             border_color: [0.0, 0.0, 0.0, 0.0], // Transparent = use light-based highlights
+            optics: [0.0, 1.0, 1.0, 0.0],
         }
     }
 }
@@ -128,6 +132,18 @@ impl GpuGlassPrimitive {
     /// Set blur radius
     pub fn with_blur(mut self, radius: f32) -> Self {
         self.params[0] = radius;
+        self
+    }
+
+    /// Set the rim of liquid glass: how far its colours part, 0 to 1; its width and strength,
+    /// -1 to 1, negative curving inward; and how many device pixels a CSS pixel covers
+    pub fn with_optics(mut self, aberration: f32, bevel: f32, scale: f32) -> Self {
+        self.optics = [
+            aberration.clamp(0.0, 1.0),
+            bevel.clamp(-1.0, 1.0),
+            scale.max(1e-3),
+            0.0,
+        ];
         self
     }
 

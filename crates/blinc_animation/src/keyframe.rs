@@ -230,6 +230,11 @@ pub struct KeyframeProperties {
     pub backdrop_saturation: Option<f32>,
     /// backdrop-filter brightness multiplier (1.0 = normal)
     pub backdrop_brightness: Option<f32>,
+    /// glass-aberration: how far the colours part at the rim of liquid glass, 0 to 1
+    pub glass_aberration: Option<f32>,
+    /// The rim of liquid glass, `glass-bevel` signed by `glass-curvature`: negative curves it
+    /// inward
+    pub glass_bevel: Option<f32>,
 
     // --- Layout properties (require layout recomputation) ---
     /// Width in pixels
@@ -373,6 +378,8 @@ keyframe_fields!(
     backdrop_blur,
     backdrop_saturation,
     backdrop_brightness,
+    glass_aberration,
+    glass_bevel,
     width,
     height,
     min_width,
@@ -568,6 +575,8 @@ impl KeyframeProperties {
             || self.backdrop_blur.is_some()
             || self.backdrop_saturation.is_some()
             || self.backdrop_brightness.is_some()
+            || self.glass_aberration.is_some()
+            || self.glass_bevel.is_some()
             // Clip-path geometry.
             || self.clip_inset.is_some()
             || self.clip_circle_radius.is_some()
@@ -809,6 +818,8 @@ impl KeyframeProperties {
             backdrop_blur: lerp_opt(self.backdrop_blur, other.backdrop_blur, t),
             backdrop_saturation: lerp_opt(self.backdrop_saturation, other.backdrop_saturation, t),
             backdrop_brightness: lerp_opt(self.backdrop_brightness, other.backdrop_brightness, t),
+            glass_aberration: lerp_opt(self.glass_aberration, other.glass_aberration, t),
+            glass_bevel: lerp_opt(self.glass_bevel, other.glass_bevel, t),
             // Layout
             width: lerp_opt(self.width, other.width, t),
             height: lerp_opt(self.height, other.height, t),

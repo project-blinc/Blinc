@@ -183,6 +183,21 @@ pub(crate) fn apply_property(style: &mut ElementStyle, name: &str, value: &str) 
                 style.corner_shape = Some(cs);
             }
         }
+        "glass-aberration" => {
+            if let Some(v) = parse_amount(value) {
+                style.glass_aberration = Some(v);
+            }
+        }
+        "glass-bevel" => {
+            if let Some(v) = parse_amount(value) {
+                style.glass_bevel = Some(v);
+            }
+        }
+        "glass-curvature" => {
+            if let Some(inset) = parse_glass_curvature(value) {
+                style.glass_inset = Some(inset);
+            }
+        }
         "overflow-fade" => {
             let trimmed = value.trim();
             let parts: Vec<&str> = trimmed.split_whitespace().collect();

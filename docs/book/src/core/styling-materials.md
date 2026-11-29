@@ -180,7 +180,21 @@ div().effect(
         .brightness(1.0)      // Brightness adjustment
         .noise(0.03)          // Frosted texture
         .border(0.8)          // Border highlight intensity
+        .aberration(0.4)      // Colour fringes at the rim, 0 to 1
+        .bevel(1.0)           // Rim width and strength; negative curves inward
 );
+```
+
+`aberration` and `bevel` shape the rim of liquid glass. `GlassMaterial::simple()`
+has no such rim. `GlassStyle` has the same two methods, and CSS sets them with
+`glass-aberration`, `glass-bevel` and `glass-curvature`. See
+[Liquid Glass Rim](css-styling.md#liquid-glass-rim).
+
+`liquid_glass_demo` in the examples crate shows a range of aberrations and a lens
+that you can drag:
+
+```sh
+cargo run --release -p blinc_app_examples --features cn --example liquid_glass_demo
 ```
 
 **Glass Presets:**
