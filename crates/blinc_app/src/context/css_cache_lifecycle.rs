@@ -10,7 +10,8 @@ pub(super) struct CssCacheOwner {
 }
 
 impl RenderContext {
-    /// Repaint when CSS changes owner or visible output has no captured paint state.
+    /// Repaint when CSS changes owner, visible output has no captured paint state, or a binding
+    /// carries something the cached paint was not drawn for.
     pub(super) fn refresh_css_cache_ownership(&mut self, tree: &RenderTree) -> bool {
         let mut next = std::mem::take(&mut self.scratch_css_cache_owners);
         next.clear();
@@ -53,7 +54,8 @@ impl RenderContext {
                         .contains_key(&node.data().as_ffi())
             })
         };
-        let repaint = next != self.css_cache_owners || missing_paint;
+        let repaint =
+            next != self.css_cache_owners || missing_paint || tree.css_bindings_need_paint();
         if repaint {
             self.invalidate_render_cache_tagged("css_ownership");
         }

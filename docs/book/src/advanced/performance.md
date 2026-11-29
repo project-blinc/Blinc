@@ -181,13 +181,16 @@ icons and nested animations included, with no texture held for it. An element
 with a `clip-path` polygon or path is moved the same way, its clip turning and
 moving with it, so a `cn::spinner` turns without painting again. So is a CSS
 transition of `transform` that scales uniformly, which may start and end on
-poses with a `transform` of their own (a card lifted on hover), and a
-keyframe animation or a transition of `opacity` on an element that paints a
-single filled rectangle: a solid background and no border, outline, shadow,
-children or effect, such as a skeleton placeholder. A transition that
-changes a colour, a shadow or anything else along with the transform is not
-moved that way, and neither is an element that paints more than a filled
-rectangle, because a fade has to treat its overlapping draws as one picture.
+poses with a `transform` of their own (a card lifted on hover) and may change a
+solid background along the way (a button that shrinks and changes shade while
+pressed), and a keyframe animation or a transition of `opacity` on an element
+that paints a single filled rectangle: a solid background and no border,
+outline, shadow, children or effect, such as a skeleton placeholder. A
+transition begins with one full frame, and may end with one. A transition that
+changes a text or border colour, a shadow or anything else along with the
+transform is not moved that way, and neither is an element that paints more
+than a filled rectangle under a fade, because a fade has to treat its
+overlapping draws as one picture.
 Those are painted once into a texture and the compositor moves it each frame,
 or, where the subtree cannot be a texture, painted again every frame. A
 texture holds only while nothing in the subtree is drawn in a pass of its

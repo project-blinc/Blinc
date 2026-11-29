@@ -97,6 +97,7 @@ impl RenderTree {
         // primitive buffer in place.
         self.composite_bindings.borrow_mut().clear();
         self.note_visual_rows_painted();
+        self.note_css_bindings_painted();
         self.binding_clip_bounds.borrow_mut().clear();
         self.binding_ordinals.borrow_mut().clear();
         self.clear_scroll_rows_record();

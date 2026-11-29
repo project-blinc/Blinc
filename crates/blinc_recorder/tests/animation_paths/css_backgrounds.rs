@@ -144,3 +144,140 @@ fn a_retained_fill_repaints_when_its_source_adds_text_color() {
         }
     }
 }
+
+/// The pointer comes over `#target` at step 0, presses at step 12 and lets go at step 26.
+fn press_scene(name: &'static str, css: &'static str, mount: fn(&mut Headless)) -> Scene {
+    Scene {
+        name,
+        steps: 40,
+        step_ms: 16,
+        build: Box::new(move |ui| {
+            *blinc_layout::overlay_state::overlay_stack().lock().unwrap() = Default::default();
+            ui.css(css);
+            mount(ui);
+            Box::new(|ui, step| match step {
+                0 => {
+                    let node = ui.find("#target").unwrap();
+                    let b = ui.tree().get_absolute_bounds(node).unwrap();
+                    ui.move_to(b.x + b.width * 0.5, b.y + b.height * 0.5);
+                }
+                12 => {
+                    ui.mouse_down();
+                }
+                26 => {
+                    ui.mouse_up();
+                }
+                _ => {}
+            })
+        }),
+    }
+}
+
+/// A button's label, hidden: a label under a scale is sampled apart from where it is painted.
+const NO_LABEL: &str = ".cn-button { color: transparent; }";
+
+const PRESS: &str = "
+.press { background: rgb(40, 90, 200); transition: background 150ms linear, transform 100ms linear; }
+.press:hover { background: rgb(60, 130, 230); }
+.press:active { background: rgb(230, 90, 60); transform: scale(0.8); }
+.corner { transform-origin: left top; }
+";
+
+fn pressed_card(ui: &mut Headless) {
+    ui.mount(|_| {
+        stage().child(
+            div()
+                .id("target")
+                .class("press")
+                .w(140.0)
+                .h(64.0)
+                .rounded(8.0)
+                .flex_col()
+                .child(div().w(40.0).h(20.0).bg(Color::WHITE)),
+        )
+    });
+}
+
+fn pressed_corner(ui: &mut Headless) {
+    ui.mount(|_| {
+        stage().child(
+            div()
+                .id("target")
+                .class("press")
+                .class("corner")
+                .w(140.0)
+                .h(64.0)
+                .child(div().w(40.0).h(20.0).bg(Color::WHITE)),
+        )
+    });
+}
+
+fn cn_press(ui: &mut Headless) {
+    ui.mount(|_| cn_stage().child(blinc_cn::cn::button("Press").id("target")));
+}
+
+fn cn_press_in_dialog(ui: &mut Headless) {
+    ui.mount(|_| cn_stage());
+    let _ = blinc_cn::cn::dialog()
+        .content(|| div().child(blinc_cn::cn::button("Press").id("target")))
+        .show();
+}
+
+/// A fill that eases while its box shrinks stays on rows, on the page and in an overlay, about
+/// its `transform-origin`: only the frames that start or end a transition are painted in full,
+/// and every frame matches CSS painting.
+#[test]
+fn a_pressed_fill_that_shrinks_stays_on_rows() {
+    let mut off = Vec::new();
+    for scene in [
+        press_scene("a pressed card", PRESS, pressed_card),
+        press_scene("a card pressed about its corner", PRESS, pressed_corner),
+        press_scene("a pressed cn button", NO_LABEL, cn_press),
+        press_scene(
+            "a pressed cn button in a dialog",
+            NO_LABEL,
+            cn_press_in_dialog,
+        ),
+    ] {
+        // `Path::Full` promotes motion, which keeps transitions off bindings.
+        let Some(reference) = run(&scene, Path::Full) else {
+            return;
+        };
+        for path in [Path::Rows, Path::Table] {
+            let (frames, paths) = run_logged(&scene, path).unwrap();
+            if let Ok(dir) = std::env::var("BLINC_ANIM_PATHS_OUT") {
+                std::fs::create_dir_all(&dir).unwrap();
+                let name = scene.name.replace(' ', "_");
+                ScreenshotExporter::save_png(
+                    &sheet(&reference, &frames, &[1, 6, 14, 18, 29]),
+                    format!("{dir}/{name}-{path:?}.png"),
+                )
+                .unwrap();
+            }
+            let moving: Vec<usize> = (1..frames.len())
+                .filter(|&i| reference[i].data != reference[i - 1].data)
+                .collect();
+            let in_full = moving
+                .iter()
+                .filter(|&&i| paths[i].starts_with("full"))
+                .count();
+            let worst = frames
+                .iter()
+                .zip(&reference)
+                .map(|(a, b)| difference(a, b, 3).differing)
+                .max()
+                .unwrap();
+            let line = format!(
+                "{} on {path:?}: {in_full} of {} moving frames in full, worst {worst} px",
+                scene.name,
+                moving.len()
+            );
+            // The hover, the press and the release each start with a full paint and may end with
+            // one.
+            if moving.len() < 12 || in_full > 6 || worst > 24 {
+                off.push(line);
+            }
+        }
+    }
+    assert!(off.is_empty(), "{}", off.join("\n"));
+}

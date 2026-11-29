@@ -1,4 +1,5 @@
-//! Retain the owning fill of a background-only CSS animation or transition.
+//! Retain the owning fill of a CSS animation or transition that changes a background, alone or
+//! with a move that a motion binding carries, so that frames write its colour into the cached paint.
 
 use super::RenderTree;
 use crate::{element::RenderLayer, tree::LayoutNodeId};
@@ -19,7 +20,47 @@ fn background_only(props: &KeyframeProperties) -> bool {
         } == KeyframeProperties::default()
 }
 
+/// A background that changes along with a move, a scale or a turn, and nothing else.
+fn background_and_pose(props: &KeyframeProperties) -> bool {
+    background_only(&KeyframeProperties {
+        translate_x: None,
+        translate_y: None,
+        scale_x: None,
+        scale_y: None,
+        rotate: None,
+        skew_x: None,
+        skew_y: None,
+        ..props.clone()
+    })
+}
+
 impl RenderTree {
+    /// Whether a new colour for the fill of `node` can be written into its cached paint: a solid
+    /// fill in the background layer, whose alpha no binding changes.
+    pub(super) fn fill_retainable(&self, node: LayoutNodeId) -> bool {
+        !self.motion_promotion.get()
+            && self.render_nodes.get(&node).is_some_and(|render| {
+                render.props.layer == RenderLayer::Background
+                    && !render.props.is_glass()
+                    && matches!(render.props.background, Some(Brush::Solid(_)))
+            })
+            && !self
+                .motion_bindings
+                .get(&node)
+                .is_some_and(|b| b.opacity.is_some())
+    }
+
+    /// Whether a retained fill and, for a move, the node's binding carry all that a playing source
+    /// with `props` changes.
+    fn fill_and_binding_carry(&self, node: LayoutNodeId, props: &KeyframeProperties) -> bool {
+        background_only(props) || (background_and_pose(props) && self.css_bound.contains_key(&node))
+    }
+
+    /// Whether the last paint tagged the fill of `node` for retention.
+    pub(super) fn has_retained_fill(&self, node: LayoutNodeId) -> bool {
+        self.css_backgrounds.borrow().contains_key(&node)
+    }
+
     pub(super) fn retains_css_background(
         &self,
         node: LayoutNodeId,
@@ -39,21 +80,7 @@ impl RenderTree {
         if owner == 0
             || owner > 0x00ff_ffff
             || ctx.bg_batch_is_composite()
-            || self.motion_promotion.get()
-        {
-            return;
-        }
-        let Some(render) = self.render_nodes.get(&node) else {
-            return;
-        };
-        if render.props.layer != RenderLayer::Background
-            || render.props.is_glass()
-            || !matches!(render.props.background, Some(Brush::Solid(_)))
-            || self.inside_overlay_root(node)
-            || self
-                .motion_bindings
-                .get(&node)
-                .is_some_and(|b| b.opacity.is_some())
+            || !self.fill_retainable(node)
         {
             return;
         }
@@ -69,7 +96,8 @@ impl RenderTree {
                 .chain(store.transitions.get(&stable))
                 .filter(|a| a.is_playing)
                 .peekable();
-            active.peek().is_some() && active.all(|a| background_only(&a.current_properties))
+            active.peek().is_some()
+                && active.all(|a| self.fill_and_binding_carry(node, &a.current_properties))
         };
         if source
             && let Some(baked_alpha) =
@@ -108,7 +136,7 @@ impl RenderTree {
                 .get(&stable)
                 .into_iter()
                 .chain(store.transitions.get(&stable))
-                .any(|a| a.is_playing && !background_only(&a.current_properties))
+                .any(|a| a.is_playing && !self.fill_and_binding_carry(*node, &a.current_properties))
             {
                 return None;
             }

@@ -458,6 +458,17 @@ impl RenderTree {
         self.css_bound.contains_key(&node)
     }
 
+    /// Whether the binding of `node` carries all that a source with `props` changes: its move,
+    /// and with a fill that changes alongside it, the retained fill.
+    fn binding_carries(
+        &self,
+        node: LayoutNodeId,
+        props: &blinc_animation::KeyframeProperties,
+    ) -> bool {
+        self.css_bound.contains_key(&node)
+            && (props.background_color.is_none() || self.has_retained_fill(node))
+    }
+
     /// Whether a CSS animation or transition is playing that a binding does not carry, or one has
     /// stopped and its final values are still to be written: what keeps a frame off the rows.
     pub fn css_active_off_rows(&self) -> bool {
@@ -476,7 +487,7 @@ impl RenderTree {
         let off_rows = |stable: &crate::tree::StableNodeId,
                         props: &blinc_animation::KeyframeProperties| {
             self.stable_to_layout.get(stable).is_none_or(|node| {
-                !self.css_bound.contains_key(node) && !self.retains_css_background(*node, props)
+                !self.binding_carries(*node, props) && !self.retains_css_background(*node, props)
             })
         };
         store
@@ -538,7 +549,7 @@ impl RenderTree {
                 continue;
             };
             if !painted.contains(&layout)
-                || self.css_bound.contains_key(&layout)
+                || self.binding_carries(layout, &anim.current_properties)
                 || self.retains_css_background(layout, &anim.current_properties)
             {
                 continue;
@@ -566,10 +577,10 @@ impl RenderTree {
             let Some(layout) = self.stable_to_layout.get(stable).copied() else {
                 continue;
             };
-            if !painted.contains(&layout) {
-                continue;
-            }
-            if self.retains_css_background(layout, &trans.current_properties) {
+            if !painted.contains(&layout)
+                || self.binding_carries(layout, &trans.current_properties)
+                || self.retains_css_background(layout, &trans.current_properties)
+            {
                 continue;
             }
             if Self::keyframe_props_affect_layout(&trans.current_properties) {
@@ -809,6 +820,17 @@ impl RenderTree {
                 if let Some(delta) = self.css_transition_delta(node_id, stable_id, &props) {
                     self.drive_css_binding(node_id, stable_id, &delta, true);
                     carried.insert(stable_id);
+                    // The binding carries the move; the colour is written for the renderer to
+                    // put in the retained fill.
+                    if props.background_color.is_some()
+                        && let Some(mut render_node) = self.render_nodes.get_mut(&node_id)
+                    {
+                        let fill = blinc_animation::KeyframeProperties {
+                            background_color: props.background_color,
+                            ..Default::default()
+                        };
+                        Self::apply_keyframe_props_to_render(&mut render_node.props, &fill);
+                    }
                     continue;
                 }
             } else if self.css_can_bind(node_id, &props) {
@@ -962,6 +984,49 @@ impl RenderTree {
         drive(&bindings.opacity, props.opacity);
     }
 
+    /// The playback of the source that the binding of `node` carries.
+    fn css_bound_playback(
+        &self,
+        store: &crate::render_state::CssAnimationStore,
+        node: LayoutNodeId,
+        stable: crate::tree::StableNodeId,
+    ) -> Option<u64> {
+        let sources = if self.css_trans_bound.contains(&node) {
+            &store.transitions
+        } else {
+            &store.animations
+        };
+        sources
+            .get(&stable)
+            .map(|source| source.animation.playback_id())
+    }
+
+    /// A full paint draws each bound node for the playback its binding carries now.
+    pub(crate) fn note_css_bindings_painted(&self) {
+        let store = self.css_anim_store.lock().unwrap();
+        let mut painted = self.css_painted.borrow_mut();
+        painted.clear();
+        painted.extend(self.css_bound.iter().filter_map(|(node, stable)| {
+            Some((*node, self.css_bound_playback(&store, *node, *stable)?))
+        }));
+    }
+
+    /// Whether a binding carries a CSS animation or transition that the last full paint did not
+    /// draw its node for: one that has begun, or a transition that has turned to another end. A
+    /// binding moves what was painted for the pose its source ends on, so the cached paint cannot
+    /// be moved until the node is painted again.
+    pub fn css_bindings_need_paint(&self) -> bool {
+        if self.css_bound.is_empty() {
+            return false;
+        }
+        let store = self.css_anim_store.lock().unwrap();
+        let painted = self.css_painted.borrow();
+        self.css_bound.iter().any(|(node, stable)| {
+            let now = self.css_bound_playback(&store, *node, *stable);
+            now.is_some() && now.as_ref() != painted.get(node)
+        })
+    }
+
     /// Take away the bindings of CSS animations, or of transitions, that are not carried this
     /// frame: those that have stopped, and those of nodes that were replaced. The node is painted
     /// in full without them.
@@ -986,14 +1051,15 @@ impl RenderTree {
     }
 
     /// The values of the binding that carries the CSS transition of `node`, or `None` when the
-    /// transition changes what a row cannot move.
+    /// transition changes what neither a row can move nor a retained fill can show.
     ///
     /// The node is painted at the pose its rules end on, which its props hold: a transition
     /// carried by a binding does not write its own values into them. The binding is applied over
     /// that pose, so it carries the transform that takes the end pose to the current one. That is
-    /// a translation, a uniform scale and a turn about the node's centre unless the transition
-    /// shears or stretches one axis alone. Opacity is the ratio of the current value to the end
-    /// one, on a node that fades without a group.
+    /// a translation, a uniform scale and a turn about the node's `transform-origin` unless the
+    /// transition shears or stretches one axis alone. Opacity is the ratio of the current value to
+    /// the end one, on a node that fades without a group. A background may change with a move on a
+    /// node whose fill can be retained.
     fn css_transition_delta(
         &self,
         node: LayoutNodeId,
@@ -1014,8 +1080,9 @@ impl RenderTree {
         let unsheared = |p: &KeyframeProperties| {
             p.skew_x.is_none_or(|v| v.abs() < 1e-3) && p.skew_y.is_none_or(|v| v.abs() < 1e-3)
         };
-        // Only transform and opacity may be changing.
+        // Only transform, opacity and a fill that moves may be changing.
         let mut rest = props.clone();
+        rest.background_color = None;
         rest.translate_x = None;
         rest.translate_y = None;
         rest.scale_x = None;
@@ -1036,15 +1103,13 @@ impl RenderTree {
             || !unsheared(&target)
             || self.motion_promotion.get()
             || blinc_animation::try_get_scheduler().is_none()
-            || self.inside_overlay_root(node)
             || (self.motion_bindings.contains_key(&node) && !self.css_trans_bound.contains(&node))
+            // A fill alone is retained without a binding, and one that fades is not retained.
+            || (props.background_color.is_some() && (fades || !self.fill_retainable(node)))
         {
             return None;
         }
         let render = self.render_nodes.get(&node)?;
-        if render.props.transform_origin.is_some() {
-            return None;
-        }
         let mut delta = KeyframeProperties::default();
         if moves {
             let now = transition_affine(props);

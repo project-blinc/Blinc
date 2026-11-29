@@ -1226,6 +1226,8 @@ pub struct RenderTree {
     css_bound: NodeMap<crate::tree::StableNodeId>,
     /// The nodes of `css_bound` whose binding carries a CSS transition rather than an animation.
     css_trans_bound: NodeSet,
+    /// The playback each node of `css_bound` carried when the last full paint drew it.
+    css_painted: RefCell<NodeMap<u64>>,
 
     /// Cached "does the pointer pipeline need to run on a bare mouse-move?"
     /// predicate. Equivalent to:
@@ -1415,6 +1417,7 @@ impl RenderTree {
             visual_carried: None,
             css_bound: HashMap::default(),
             css_trans_bound: HashSet::default(),
+            css_painted: RefCell::new(HashMap::default()),
             mouse_move_pipeline_cache: std::sync::atomic::AtomicI8::new(0),
             // Phase 1 stable-id foundation — see `project_stable_node_id_design`.
             stable_to_layout: HashMap::default(),
