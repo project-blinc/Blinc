@@ -96,16 +96,12 @@ pub unsafe extern "C" fn blinc_accessibility_action(
         return false;
     };
     let action = match action {
-        0 => AccessibilityAction::Activate,
-        1 => AccessibilityAction::Focus,
         2 if !value.is_null() => {
             let Ok(value) = (unsafe { CStr::from_ptr(value) }).to_str() else {
                 return false;
             };
             AccessibilityAction::SetValue(value.to_owned())
         }
-        3 => AccessibilityAction::Increment,
-        4 => AccessibilityAction::Decrement,
         5 if !value.is_null() => {
             let Ok(value) = (unsafe { CStr::from_ptr(value) }).to_str() else {
                 return false;
@@ -126,7 +122,10 @@ pub unsafe extern "C" fn blinc_accessibility_action(
                 text: text.to_owned(),
             }
         }
-        _ => return false,
+        code => match crate::mobile_accessibility::decode_action(i64::from(code)) {
+            Some(action) => action,
+            None => return false,
+        },
     };
     let handled = tree.perform_accessibility_action(StableNodeId::from_raw(id), action);
     if handled {

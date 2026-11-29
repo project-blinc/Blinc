@@ -8,6 +8,8 @@ fn generated_android_host_includes_the_native_editing_connection() {
     assert!(activity.contains("BlincNativeBridge.registerDefaults(this)"));
     let canonical = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../extensions/blinc_platform_android/templates");
+    let example = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../mobile/example/platforms/android/app/src/main/kotlin/com/blinc");
     for name in [
         "BlincNativeBridge.kt",
         "BlincIme.kt",
@@ -17,6 +19,13 @@ fn generated_android_host_includes_the_native_editing_connection() {
             assert_eq!(
                 std::fs::read(canonical.join(name)).unwrap(),
                 std::fs::read(kotlin.join(name)).unwrap()
+            );
+        }
+        if example.exists() {
+            assert_eq!(
+                std::fs::read(example.join(name)).unwrap(),
+                std::fs::read(kotlin.join(name)).unwrap(),
+                "Android example file differs: {name}"
             );
         }
     }

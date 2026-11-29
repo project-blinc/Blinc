@@ -201,6 +201,13 @@ pub mod hotkey;
 /// Drag and drop support.
 pub mod dnd;
 
+#[cfg(any(
+    test,
+    all(feature = "android", target_os = "android"),
+    all(feature = "ios", target_os = "ios"),
+))]
+mod mobile_accessibility;
+
 #[cfg(all(feature = "android", target_os = "android"))]
 pub mod android;
 #[cfg(all(feature = "android", target_os = "android"))]

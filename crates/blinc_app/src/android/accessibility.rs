@@ -19,12 +19,8 @@ pub extern "system" fn Java_com_blinc_BlincNativeBridge_nativeAccessibilityActio
     id: jni::objects::JString,
     action: jni::sys::jint,
 ) -> jni::sys::jboolean {
-    let action = match action {
-        0 => AccessibilityAction::Activate,
-        1 => AccessibilityAction::Focus,
-        3 => AccessibilityAction::Increment,
-        4 => AccessibilityAction::Decrement,
-        _ => return 0,
+    let Some(action) = crate::mobile_accessibility::decode_action(i64::from(action)) else {
+        return 0;
     };
     let Ok(id) = env.get_string(&id) else {
         return 0;
@@ -44,15 +40,22 @@ pub extern "system" fn Java_com_blinc_BlincNativeBridge_nativeAccessibilityActio
 /// Apply queued actions through the widgets' own handlers: activation reaches the same
 /// pointer handlers as a tap, focusing a text field taps it and so opens the keyboard
 /// through the IME sync, and adjustment uses the slider's step.
-pub(super) fn drain(tree: &mut RenderTree, router: &mut EventRouter) -> bool {
+pub(super) fn drain(
+    tree: &mut RenderTree,
+    router: &mut EventRouter,
+    published: &mut Published,
+) -> bool {
     let actions = std::mem::take(&mut *PENDING.lock().unwrap());
     let mut handled = false;
     for (id, action) in actions {
-        handled |= tree.perform_accessibility_action_with_router(
-            router,
-            StableNodeId::from_raw(id),
-            action,
-        );
+        let activated = matches!(action, AccessibilityAction::Activate);
+        if tree.perform_accessibility_action_with_router(router, StableNodeId::from_raw(id), action)
+        {
+            handled = true;
+            if activated {
+                published.clicks.push(id.to_string());
+            }
+        }
     }
     handled
 }
@@ -70,6 +73,7 @@ pub extern "system" fn Java_com_blinc_BlincNativeBridge_nativeAccessibilityEnabl
 #[derive(Default)]
 pub(super) struct Published {
     snapshot: Option<String>,
+    clicks: Vec<String>,
     generation: u64,
     at: u64,
 }
@@ -78,13 +82,15 @@ pub(super) struct Published {
 pub(super) fn synchronize(tree: Option<&RenderTree>, scale: f32, published: &mut Published) {
     if !ENABLED.load(Ordering::Relaxed) {
         published.snapshot = None;
+        published.clicks.clear();
         return;
     }
     // Same budget as the iOS snapshot: walking the semantic tree is the costliest idle-frame step.
     const MAX_AGE_MS: u64 = 500;
     let generation = crate::mobile_paint::paint_generation();
     let now = blinc_layout::prelude::elapsed_ms();
-    if published.snapshot.is_some()
+    if published.clicks.is_empty()
+        && published.snapshot.is_some()
         && published.generation == generation
         && now.saturating_sub(published.at) < MAX_AGE_MS
     {
@@ -127,13 +133,18 @@ pub(super) fn synchronize(tree: Option<&RenderTree>, scale: f32, published: &mut
             })
         })
         .collect();
-    let value = serde_json::json!({ "scale": scale, "nodes": nodes }).to_string();
-    if published.snapshot.as_ref() == Some(&value) {
+    let mut snapshot = serde_json::json!({ "scale": scale, "nodes": nodes });
+    let value = snapshot.to_string();
+    if published.clicks.is_empty() && published.snapshot.as_ref() == Some(&value) {
         return;
     }
-    let result: NativeResult<()> = native_call("accessibility", "sync", (value.as_str(),));
+    // Acknowledge handled activations even when the final checked state is unchanged.
+    snapshot["clicks"] = serde_json::json!(published.clicks);
+    let payload = snapshot.to_string();
+    let result: NativeResult<()> = native_call("accessibility", "sync", (payload.as_str(),));
     if result.is_ok() {
         published.snapshot = Some(value);
+        published.clicks.clear();
     }
 }
 
