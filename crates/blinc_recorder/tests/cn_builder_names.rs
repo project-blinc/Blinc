@@ -49,6 +49,35 @@ fn builders_take_a_class_and_an_id() {
 
     ui.click(".cn-switch-label").settle();
     assert!(on.get(), "the label toggles the switch");
+    ui.click("#a-switch").settle();
+    assert!(!on.get(), "the track toggles the switch once");
+    ui.click("#a-checkbox").settle();
+    assert!(checked.get(), "the box toggles the checkbox once");
+    ui.click("#a-toggle").settle();
+    assert!(pressed.get(), "a press toggles the toggle once");
+}
+
+#[test]
+fn the_keyboard_toggles_a_labelled_switch_once() {
+    if !Headless::available() {
+        eprintln!("no GPU adapter: skipped");
+        return;
+    }
+    let mut ui = session();
+    let on = signal(false);
+    ui.mount(move |_| div().w(800.0).h(600.0).child(switch(on).label("Wifi")));
+    ui.leave().settle();
+    // Tab to the track, then press Space and Enter.
+    ui.key(9).settle();
+    ui.key(32).settle();
+    assert!(on.get(), "Space toggles the switch");
+    ui.key(13).settle();
+    assert!(!on.get(), "Enter toggles it back");
+    ui.click(".cn-switch-label").settle();
+    assert!(
+        on.get(),
+        "the label still toggles it after the keyboard did"
+    );
 }
 
 /// A session with the cn rules, showing an empty page.

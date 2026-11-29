@@ -38,6 +38,7 @@ use blinc_layout::style;
 use blinc_layout::tree::{LayoutNodeId, LayoutTree};
 use blinc_theme::ThemeState;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Switch size variants
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -146,8 +147,7 @@ impl Switch {
             switch = switch.id(id);
         }
 
-        // The track and its label both toggle; the bound `disabled` is read
-        // when the click arrives.
+        // The bound `disabled` is read when the click arrives.
         let toggle = {
             let disabled = config.disabled.clone();
             let on_change = config.on_change.clone();
@@ -164,8 +164,15 @@ impl Switch {
         };
 
         let inner = if let Some(label) = config.label.clone() {
+            // The track keeps a handler of its own, which keyboard activation reaches. A
+            // pointer click on it bubbles to the row too, which then leaves it alone.
+            let clicked_track = Arc::new(AtomicBool::new(false));
+            let (on_press, on_release) = (clicked_track.clone(), clicked_track.clone());
             let row_toggle = toggle.clone();
-            let switch = switch.on_click(move |_| toggle());
+            let switch = switch.on_click(move |_| {
+                clicked_track.store(true, Ordering::Relaxed);
+                toggle();
+            });
             // The row carries `disabled` too, so the label's colour is a rule.
             div()
                 .class("cn-switch-row")
@@ -180,7 +187,12 @@ impl Switch {
                         .class("cn-switch-label")
                         .size(theme.typography().text_sm),
                 )
-                .on_click(move |_| row_toggle())
+                .on_mouse_down(move |_| on_press.store(false, Ordering::Relaxed))
+                .on_click(move |_| {
+                    if !on_release.swap(false, Ordering::Relaxed) {
+                        row_toggle();
+                    }
+                })
         } else {
             // A single switch in a row, so it lays out as a unit.
             div().child(switch.on_click(move |_| toggle()))
