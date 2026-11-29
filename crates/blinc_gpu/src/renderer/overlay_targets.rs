@@ -190,6 +190,35 @@ mod tests {
     }
 
     #[test]
+    fn only_triangles_take_a_multisampled_layer_target() {
+        let Some(mut r) = renderer() else { return };
+        r.viewport_size = (64, 32);
+        let target = r.device.create_texture(&wgpu::TextureDescriptor {
+            label: None,
+            size: wgpu::Extent3d {
+                width: 64,
+                height: 32,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: r.texture_format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+        });
+        let view = target.create_view(&Default::default());
+        let rect = crate::primitives::GpuPrimitive::rect(4.0, 4.0, 20.0, 20.0);
+        r.render_primitives_overlay_msaa(&view, &[rect], 4);
+        assert!(r.overlay_targets.targets.is_empty());
+        let mut triangle = rect;
+        triangle.type_info[0] = crate::primitives::PrimitiveType::Mesh as u32;
+        r.render_primitives_overlay_msaa(&view, &[rect, triangle], 4);
+        assert_eq!(r.overlay_targets.targets.len(), 1);
+        assert!(r.overlay_targets.targets[0].msaa_view.is_some());
+    }
+
+    #[test]
     fn alternating_sizes_keep_their_targets() {
         let Some(mut r) = renderer() else { return };
         let window = target_at(&mut r, (200, 100), 1);

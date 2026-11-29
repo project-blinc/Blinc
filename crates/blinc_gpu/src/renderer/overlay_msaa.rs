@@ -1,7 +1,7 @@
 //! The multisampled overlay passes.
 
 use super::GpuRenderer;
-use crate::primitives::{GpuPrimitive, PrimitiveBatch, Uniforms};
+use crate::primitives::{GpuPrimitive, PrimitiveBatch, PrimitiveType, Uniforms};
 
 impl GpuRenderer {
     /// Render overlay primitives with MSAA anti-aliasing
@@ -379,31 +379,24 @@ impl GpuRenderer {
 
     /// Render a slice of SDF primitives with MSAA anti-aliasing.
     ///
-    /// Mirrors [`Self::render_primitives_overlay`] but dispatches through
-    /// the MSAA-enabled split SDF pipelines so mesh primitives
-    /// (`PRIM_MESH` — tessellated path solid fills) and the other SDF
-    /// categories get the same hardware-resolved smoothing that paths
-    /// and gradients already receive via
-    /// [`Self::render_paths_overlay_msaa`].
+    /// [`Self::render_primitives_overlay`], multisampled when `primitives` hold a tessellated
+    /// triangle (`PrimitiveType::Mesh`), whose edge coverage comes from the samples. Every
+    /// other primitive computes its own coverage, so without a triangle, or at one sample,
+    /// they are drawn straight onto `target` and no multisampled texture is made.
     ///
-    /// Without this, unified-text mode routed solid path fills through
-    /// `render_unified` (single-sampled) and only the gradient / stroke
-    /// paths took the MSAA overlay, which left vector animation output
-    /// visibly rougher than the rasterized-SVG path even though both
-    /// tessellate cubic Beziers at the same tolerance.
-    ///
-    /// Pattern matches `render_paths_overlay_msaa`: render into the
-    /// cached MSAA texture (or directly into the single-sampled resolve
-    /// view when `sample_count == 1`, required by WebGPU spec so Safari
-    /// doesn't reject the pass), then blend the resolved texture onto
-    /// `target` via the composite overlay pipeline.
+    /// The multisampled draw goes into the overlay target and its resolve is blended onto
+    /// `target`, keeping what `target` holds.
     pub fn render_primitives_overlay_msaa(
         &mut self,
         target: &wgpu::TextureView,
         primitives: &[GpuPrimitive],
         sample_count: u32,
     ) {
-        if primitives.is_empty() {
+        let tessellated = primitives
+            .iter()
+            .any(|p| p.type_info[0] == PrimitiveType::Mesh as u32);
+        if sample_count <= 1 || !tessellated {
+            self.render_primitives_overlay(target, primitives);
             return;
         }
 
@@ -414,7 +407,7 @@ impl GpuRenderer {
             Some(p) => p.sample_count != sample_count,
             None => true,
         };
-        if need_new_pipelines && sample_count > 1 {
+        if need_new_pipelines {
             self.msaa_pipelines = Some(Self::create_msaa_pipelines(
                 &self.device,
                 &self.bind_group_layouts,
@@ -430,20 +423,9 @@ impl GpuRenderer {
 
         let overlay = self.overlay_target(sample_count);
 
-        // Update viewport uniform for this pass.
-        //
-        // The msaa flag at 1.0 here tells the SDF
-        // fragment shader that hardware multisample coverage is driving
-        // silhouette AA, so the mesh-primitive branch should skip its
-        // own per-edge barycentric fade. The fade works well on
-        // single-sampled targets (web fallback) but stacks with MSAA
-        // resolve to under-fill partially-covered pixels — a pixel with
-        // 50 % coverage resolves to ~0.05 alpha instead of 0.5 because
-        // each rendered sample already carries a faded-down value
-        // before the average. Removing the redundant shader fade
-        // restores the resolve to hardware-accurate coverage.
-        let msaa_flag = if sample_count > 1 { 1.0 } else { 0.0 };
-        let uniforms = Uniforms::new([width as f32, height as f32]).with_msaa(msaa_flag);
+        // The flag stops the shader fading triangle edges itself: with the samples covering
+        // them too, a half-covered pixel would come out nearly empty.
+        let uniforms = Uniforms::new([width as f32, height as f32]).with_msaa(1.0);
         self.uploads.write(
             &self.device,
             &self.queue,
@@ -458,30 +440,24 @@ impl GpuRenderer {
 
         let cached = self.overlay_targets.get(overlay);
 
+        let msaa_view = cached
+            .msaa_view
+            .as_ref()
+            .expect("a multisampled target has a multisampled view");
+
         let mut encoder = self.uploads.lend(&self.device);
 
-        // Pass 1: draw into MSAA (or single-sampled resolve) texture.
-        // WebGPU: `resolve_target` must be None when the color
-        // attachment is single-sampled, so branch on `sample_count`.
-        let (pass1_view, pass1_resolve, pass1_store) = if let Some(msaa_view) = &cached.msaa_view {
-            (
-                msaa_view,
-                Some(&cached.resolve_view),
-                wgpu::StoreOp::Discard,
-            )
-        } else {
-            (&cached.resolve_view, None, wgpu::StoreOp::Store)
-        };
+        // Pass 1: draw into the multisampled texture and resolve it.
         {
             let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("Primitives MSAA Render Pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: pass1_view,
-                    resolve_target: pass1_resolve,
+                    view: msaa_view,
+                    resolve_target: Some(&cached.resolve_view),
                     depth_slice: None,
                     ops: wgpu::Operations {
                         load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                        store: pass1_store,
+                        store: wgpu::StoreOp::Discard,
                     },
                 })],
                 depth_stencil_attachment: None,
@@ -490,29 +466,11 @@ impl GpuRenderer {
             });
 
             render_pass.set_bind_group(0, &self.bind_groups.sdf, &[]);
-            if sample_count > 1 {
-                if let Some(ref msaa) = self.msaa_pipelines {
-                    Self::draw_split_sdf_msaa(
-                        &mut render_pass,
-                        msaa,
-                        &sdf_ranges,
-                        self.sdf_vb_buffer(),
-                    );
-                } else {
-                    Self::draw_split_sdf(
-                        &mut render_pass,
-                        &self.pipelines,
-                        &sdf_ranges,
-                        true,
-                        self.sdf_vb_buffer(),
-                    );
-                }
-            } else {
-                Self::draw_split_sdf(
+            if let Some(ref msaa) = self.msaa_pipelines {
+                Self::draw_split_sdf_msaa(
                     &mut render_pass,
-                    &self.pipelines,
+                    msaa,
                     &sdf_ranges,
-                    true,
                     self.sdf_vb_buffer(),
                 );
             }

@@ -308,9 +308,12 @@ Approximate soft caps:
 
 ## MSAA
 
-Configurable 1× / 2× / 4×, resolved during composite. The MSAA fast path
-honours per-layer effects so a blurred layer correctly composes through
-the resolve.
+Configurable 1× / 2× / 4×. It antialiases tessellated paths, which draw into
+a multisampled texture of the window's size that is resolved and blended over
+the frame. Shapes and text compute their own edge coverage, so a stacked layer
+without path triangles draws straight onto the frame and needs no such
+texture. The MSAA fast path honours per-layer effects so a blurred layer
+correctly composes through the resolve.
 
 ## What goes through the slow path
 
