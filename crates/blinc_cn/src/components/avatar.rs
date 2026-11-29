@@ -436,6 +436,17 @@ impl AvatarBuilder {
         self
     }
 
+    /// Lay a see-through fallback fill over `base`. A group's avatars cover one another, so
+    /// their fills are opaque.
+    fn opaque_over(self, base: Color) -> Self {
+        if let Some(fill) = self.config.borrow_mut().fallback_bg.as_mut()
+            && fill.a < 1.0
+        {
+            *fill = Color::lerp(&base, &fill.with_alpha(1.0), fill.a);
+        }
+        self
+    }
+
     /// Add a CSS class for selector matching
     pub fn class(self, name: impl AsRef<str>) -> Self {
         self.config
@@ -576,7 +587,9 @@ pub fn avatar() -> AvatarBuilder {
 
 /// Create an avatar group for displaying multiple avatars
 ///
-/// Avatars are stacked with a slight overlap.
+/// Avatars are stacked with a slight overlap, each covering the one before it. A see-through
+/// [`AvatarBuilder::fallback_bg`] is laid over the theme's surface colour, so that nothing shows
+/// through.
 ///
 /// # Example
 ///
@@ -596,8 +609,8 @@ pub fn avatar_group() -> AvatarGroupBuilder {
 struct AvatarGroupConfig {
     /// Avatars in the group
     avatars: Vec<AvatarBuilder>,
-    /// Size for all avatars
-    size: AvatarSize,
+    /// Size for all avatars, when set; each keeps its own otherwise
+    size: Option<AvatarSize>,
     /// Maximum avatars to show (rest shows as +N)
     max: Option<usize>,
     /// Overlap amount in pixels
@@ -612,7 +625,7 @@ impl Default for AvatarGroupConfig {
     fn default() -> Self {
         Self {
             avatars: Vec::new(),
-            size: AvatarSize::default(),
+            size: None,
             max: None,
             overlap: 8.0,
             classes: Vec::new(),
@@ -629,8 +642,10 @@ struct BuiltAvatarGroup {
 impl BuiltAvatarGroup {
     fn from_config(config: AvatarGroupConfig) -> Self {
         let theme = ThemeState::get();
-        let size_px = config.size.pixels();
+        let size = config.size.unwrap_or_default();
+        let size_px = size.pixels();
         let overlap = config.overlap;
+        let surface = theme.color(ColorToken::Surface);
 
         // Convert overlap pixels to margin units (1 unit = 4px)
         let overlap_units = -overlap / 4.0;
@@ -651,22 +666,24 @@ impl BuiltAvatarGroup {
         // bumping to ~3-4px keeps a solid centre that the eye locks
         // onto and pushes the AA fringe into a smaller perceived
         // proportion of the stroke.
-        let ring_width = match config.size {
+        let ring_width = match size {
             AvatarSize::ExtraSmall | AvatarSize::Small => 2.0,
             AvatarSize::Medium => 3.0,
             AvatarSize::Large | AvatarSize::ExtraLarge => 4.0,
         };
         for (i, avatar) in config.avatars.into_iter().take(visible_count).enumerate() {
-            let prepared = avatar.group_ring(ring_width);
-            // Negative margin for overlap. Wrap in a layout-only div
-            // (no bg/border/rounded — purely for the `ml` margin) so
-            // it can't introduce a second primitive at the avatar's
-            // outer edge.
-            let positioned = if i > 0 {
-                div().ml(overlap_units).child(prepared)
-            } else {
-                div().child(prepared)
-            };
+            let mut prepared = avatar.group_ring(ring_width).opaque_over(surface);
+            if let Some(size) = config.size {
+                prepared = prepared.size(size);
+            }
+            // The wrapper only places the avatar: no fill, border or corner, so no second
+            // primitive meets the avatar's outer edge. It is a layer of its own because
+            // pictures draw after the shapes of their layer, and each avatar covers the one
+            // before it, picture included.
+            let mut positioned = div().stack_layer().child(prepared);
+            if i > 0 {
+                positioned = positioned.ml(overlap_units);
+            }
             container = container.child(positioned);
         }
 
@@ -676,6 +693,7 @@ impl BuiltAvatarGroup {
         if remaining > 0 {
             let remaining_indicator = div()
                 .class("cn-avatar-group__more")
+                .stack_layer()
                 .w(size_px)
                 .h(size_px)
                 .rounded(size_px / 2.0)
@@ -686,7 +704,7 @@ impl BuiltAvatarGroup {
                 .ml(overlap_units)
                 .child(
                     text(format!("+{}", remaining))
-                        .size(config.size.font_size())
+                        .size(size.font_size())
                         .weight(FontWeight::Medium)
                         .no_wrap(),
                 );
@@ -769,9 +787,9 @@ impl AvatarGroupBuilder {
         self
     }
 
-    /// Set the size for all avatars in the group
+    /// Set the size for all avatars in the group, over any size an avatar sets itself
     pub fn size(self, size: AvatarSize) -> Self {
-        self.config.borrow_mut().size = size;
+        self.config.borrow_mut().size = Some(size);
         self
     }
 

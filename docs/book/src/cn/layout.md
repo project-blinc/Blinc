@@ -49,8 +49,12 @@ avatar_group()
     .child(avatar().fallback("TW"))
 ```
 
-This shows three avatars and a `+2` chip. The group is `.cn-avatar-group`, and
-the overflow chip is `.cn-avatar-group__more`. CSS sets their rings and fills.
+This shows three avatars and a `+2` chip. Each avatar covers the one before it.
+`.size()` on the group sets the size of every avatar and of the chip. If a
+`fallback_bg` color is see-through, the group puts the surface color behind it.
+
+The group is `.cn-avatar-group`, and the overflow chip is
+`.cn-avatar-group__more`. CSS sets their rings and fills.
 
 ## Separator
 

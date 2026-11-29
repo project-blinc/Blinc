@@ -336,6 +336,75 @@ fn an_avatar_takes_its_colours_from_rules() {
     ui.assert_snapshot("cn_avatar_rules");
 }
 
+/// Each avatar of a group covers the one before it, a picture included, with nothing showing
+/// through a see-through fill, and takes the group's size.
+#[test]
+fn a_grouped_avatar_covers_the_one_before_it() {
+    let Some(mut ui) = session(ColorScheme::Dark) else {
+        return;
+    };
+    let picture = std::env::temp_dir().join(format!("blinc-avatar-{}.png", std::process::id()));
+    let green =
+        blinc_recorder::testing::CapturedFrame::new([0u8, 255, 0, 255].repeat(32 * 32), 32, 32);
+    blinc_recorder::testing::ScreenshotExporter::save_png(&green, &picture).unwrap();
+    let source = picture.to_string_lossy().into_owned();
+    ui.mount(move |_| {
+        div()
+            .w(W as f32)
+            .h(H as f32)
+            .padding(blinc_layout::units::px(12.0))
+            .child(
+                blinc_cn::avatar_group()
+                    .size(blinc_cn::AvatarSize::Large)
+                    // Wide enough that the second reaches into the first one's picture.
+                    .overlap(20.0)
+                    .child(blinc_cn::avatar().src(source.as_str()))
+                    .child(
+                        blinc_cn::avatar()
+                            .fallback(" ")
+                            .fallback_bg(Color::rgba(1.0, 0.0, 0.0, 0.2)),
+                    ),
+            )
+    });
+    ui.leave().settle();
+
+    let avatars = all(&ui, "cn-avatar");
+    let bounds = |node| ui.tree().get_absolute_bounds(node).unwrap();
+    let (first, second) = (bounds(avatars[0]), bounds(avatars[1]));
+    assert_eq!(
+        (first.width, second.width),
+        (48.0, 48.0),
+        "the group's size"
+    );
+    let y = (second.y + second.height / 2.0) as u32;
+    // Inside the second one's ring: a point over the first one's picture, which ends a ring's
+    // width in from its edge, and a point of the second one alone.
+    let shared = (second.x + 10.0) as u32;
+    let alone = (second.x + second.width * 0.75) as u32;
+    assert!((shared as f32) < first.x + first.width - 6.0);
+    assert!((alone as f32) > first.x + first.width);
+    let pixel = |frame: &blinc_recorder::testing::CapturedFrame, x: u32| {
+        let at = ((y * frame.width + x) * 4) as usize;
+        [frame.data[at], frame.data[at + 1], frame.data[at + 2]]
+    };
+    // The picture is decoded off the thread: wait until it is on screen.
+    let in_picture = (first.x + 14.0) as u32;
+    let started = std::time::Instant::now();
+    let frame = loop {
+        ui.advance(50);
+        let frame = ui.snapshot().unwrap();
+        if pixel(&frame, in_picture) == [0, 255, 0] {
+            break frame;
+        }
+        assert!(started.elapsed().as_secs() < 20, "the picture never showed");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    };
+    let _ = std::fs::remove_file(&picture);
+    let (shared, fill) = (pixel(&frame, shared), pixel(&frame, alone));
+    assert_eq!(shared, fill, "the picture shows over or through");
+    assert!(fill[0] > fill[1], "the red fill {fill:?}");
+}
+
 /// An icon takes the text colour around it, the document's when nothing
 /// around it sets one; a token given to it wins.
 #[test]
