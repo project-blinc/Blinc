@@ -1192,10 +1192,14 @@ impl Headless {
 
     /// Paint a recording annotation after the UI and its overlays.
     /// The annotation does not participate in hit testing or change mounted state.
+    /// `BLINC_RECORD_WITHOUT_ANNOTATIONS=1` leaves it out of the frame; safe to run with.
     pub fn snapshot_with_overlay<E: ElementBuilder>(
         &mut self,
         annotation: &E,
     ) -> Result<CapturedFrame> {
+        if std::env::var_os("BLINC_RECORD_WITHOUT_ANNOTATIONS").is_some_and(|v| v == "1") {
+            return self.snapshot();
+        }
         self.paint(false)?;
         let mut tree = RenderTree::from_element(annotation);
         tree.set_scale_factor(self.ctx.scale_factor as f32);
