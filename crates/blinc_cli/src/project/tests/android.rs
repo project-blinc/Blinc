@@ -8,7 +8,11 @@ fn generated_android_host_includes_the_native_editing_connection() {
     assert!(activity.contains("BlincNativeBridge.registerDefaults(this)"));
     let canonical = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../extensions/blinc_platform_android/templates");
-    for name in ["BlincNativeBridge.kt", "BlincIme.kt"] {
+    for name in [
+        "BlincNativeBridge.kt",
+        "BlincIme.kt",
+        "BlincAccessibility.kt",
+    ] {
         if canonical.exists() {
             assert_eq!(
                 std::fs::read(canonical.join(name)).unwrap(),

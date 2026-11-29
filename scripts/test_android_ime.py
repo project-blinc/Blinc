@@ -105,7 +105,8 @@ include(":app")
         host = ROOT / "mobile/example/platforms/android/app/src/main/kotlin/com/blinc"
         shutil.copyfile(host / "MainActivity.kt", kotlin / "MainActivity.kt")
         shutil.copyfile(SOURCE / "ImeTestService.kt", kotlin / "ImeTestService.kt")
-        shutil.copyfile(ROOT / "extensions/blinc_platform_android/templates/BlincNativeBridge.kt", kotlin / "BlincNativeBridge.kt")
+        for name in ["BlincNativeBridge.kt", "BlincAccessibility.kt"]:
+            shutil.copyfile(ROOT / "extensions/blinc_platform_android/templates" / name, kotlin / name)
     else:
         shutil.copyfile(SOURCE / "ImeActivity.kt", kotlin / "ImeActivity.kt")
         shutil.copyfile(SOURCE / "ImeTests.kt", tests / "ImeTests.kt")
@@ -178,7 +179,9 @@ def main():
 
     if args.native:
         fixture = ROOT / "mobile/tests/accessibility"
-        shutil.copyfile(ROOT / "Cargo.lock", fixture / "Cargo.lock")
+        # The workspace lock is gitignored; pin the fixture to it only when one exists.
+        if (ROOT / "Cargo.lock").exists():
+            shutil.copyfile(ROOT / "Cargo.lock", fixture / "Cargo.lock")
         run("rust-build", ["cargo", "build", "--offline", "--manifest-path", str(fixture / "Cargo.toml"), "--target", "aarch64-linux-android"], timeout=900)
         libraries = project / "app/src/main/jniLibs/arm64-v8a"
         libraries.mkdir(parents=True, exist_ok=True)

@@ -2,7 +2,7 @@ use crate::common;
 
 use blinc_core::reactive::signal;
 use blinc_layout::{
-    accessibility::{AccessibilityAction, AccessibilityRole},
+    accessibility::{AccessibilityAction, AccessibilityRange, AccessibilityRole},
     div::div,
     renderer::RenderTree,
 };
@@ -39,6 +39,14 @@ fn slider_semantics_follow_the_value_label_bounds_and_disabled_state() {
         assert_eq!(nodes[0].role, AccessibilityRole::Slider);
         assert_eq!(nodes[0].label, "Volume");
         assert_eq!(nodes[0].value, "0");
+        assert_eq!(
+            nodes[0].range,
+            Some(AccessibilityRange {
+                min: -10.0,
+                max: 10.0,
+                value: 0.0
+            })
+        );
         let id = nodes[0].id;
 
         assert!(tree.perform_accessibility_action(id, AccessibilityAction::Increment));
@@ -47,6 +55,7 @@ fn slider_semantics_follow_the_value_label_bounds_and_disabled_state() {
         value.set(6.0);
         label.set("Output volume".to_string());
         assert_eq!(tree.accessibility_nodes()[0].value, "6");
+        assert_eq!(tree.accessibility_nodes()[0].range.unwrap().value, 6.0);
         assert_eq!(tree.accessibility_nodes()[0].label, "Output volume");
         assert!(tree.perform_accessibility_action(id, AccessibilityAction::Decrement));
         assert_eq!(value.get(), 4.0);

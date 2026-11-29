@@ -209,6 +209,15 @@ pub struct AccessibilityValue {
     pub secure: bool,
     pub focused: bool,
     pub selection: Option<[usize; 2]>,
+    pub range: Option<AccessibilityRange>,
+}
+
+/// The numeric bounds and current position of an adjustable control.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct AccessibilityRange {
+    pub min: f32,
+    pub max: f32,
+    pub value: f32,
 }
 
 /// Connects a widget's live value and editing actions to its semantic node.
@@ -239,6 +248,7 @@ pub struct AccessibilityNode {
     pub focusable: bool,
     pub modal: bool,
     pub selection: Option<[usize; 2]>,
+    pub range: Option<AccessibilityRange>,
     pub live: AccessibilityLiveRegion,
     pub actions: AccessibilityActions,
 }

@@ -23,7 +23,9 @@
 use super::names::{Names, name_methods};
 use blinc_core::reactive::{Computed, ReactiveGraph, computed};
 use blinc_layout::InstanceKey;
-use blinc_layout::accessibility::{AccessibilityAction, AccessibilityBinding, AccessibilityValue};
+use blinc_layout::accessibility::{
+    AccessibilityAction, AccessibilityBinding, AccessibilityRange, AccessibilityValue,
+};
 use blinc_layout::binding::{IntoReactive, Reactive};
 use blinc_layout::div::ElementTypeId;
 use blinc_layout::element::RenderProps;
@@ -266,6 +268,11 @@ impl Slider {
                 read: Arc::new(move || AccessibilityValue {
                     label: label.as_ref().and_then(|label| label.now()),
                     value: travel.format(value.get()),
+                    range: Some(AccessibilityRange {
+                        min: travel.min,
+                        max: travel.max,
+                        value: value.get(),
+                    }),
                     ..Default::default()
                 }),
                 action: Arc::new(move |action| {

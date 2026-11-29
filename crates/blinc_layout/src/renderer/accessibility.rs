@@ -144,6 +144,7 @@ impl RenderTree {
                         focusable: self.is_focusable(node),
                         modal: attr("aria-modal").as_deref() == Some("true"),
                         selection: live.as_ref().and_then(|v| v.selection),
+                        range: live.as_ref().and_then(|v| v.range),
                         live: live_region,
                         actions: self.accessibility_actions(node, role),
                     });

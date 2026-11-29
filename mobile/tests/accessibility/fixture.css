@@ -20,7 +20,8 @@
   font-weight: 600;
 }
 
-.a11y-counter {
+.a11y-counter,
+.a11y-result {
   font-size: 18px;
 }
 

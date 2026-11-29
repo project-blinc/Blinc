@@ -75,6 +75,7 @@ object BlincNativeBridge {
         if (context is android.app.Activity) {
             activityRef = java.lang.ref.WeakReference(context)
             attachWindowInsetsListener(context)
+            BlincAccessibility.install(context)
         }
     }
 
@@ -439,6 +440,24 @@ object BlincNativeBridge {
         }
 
         // =====================================================================
+        // Accessibility namespace
+        // =====================================================================
+
+        register("accessibility", "sync") { args ->
+            val json = args.getString(0)
+            currentActivity()?.let { activity ->
+                activity.runOnUiThread { BlincAccessibility.synchronize(activity, json) }
+            }
+            null
+        }
+
+        register("accessibility", "hover") { args ->
+            val json = args.getString(0)
+            currentActivity()?.runOnUiThread { BlincAccessibility.hover(json) }
+            null
+        }
+
+        // =====================================================================
         // Keyboard namespace
         // =====================================================================
 
@@ -776,6 +795,12 @@ object BlincNativeBridge {
 
     @JvmStatic
     external fun nativeDispatchImeEdit(json: String): Boolean
+
+    @JvmStatic
+    external fun nativeAccessibilityEnabled(enabled: Boolean)
+
+    @JvmStatic
+    external fun nativeAccessibilityAction(id: String, action: Int): Boolean
 
     // JNI bridge for system-bar safe-area inset updates.
     //

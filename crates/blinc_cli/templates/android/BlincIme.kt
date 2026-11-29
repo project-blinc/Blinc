@@ -10,6 +10,8 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityNodeProvider
 import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
@@ -25,6 +27,7 @@ import java.lang.ref.WeakReference
 /** Keeps the system keyboard's composing document alongside the GPU editor. */
 internal object BlincIme {
     private var current = WeakReference<BlincImeEditor>(null)
+    var accessibilityInputFocus: () -> AccessibilityNodeInfo? = { null }
 
     fun synchronize(activity: Activity, json: String) {
         val value = if (json == "null") null else JSONObject(json)
@@ -67,6 +70,24 @@ internal class BlincImeEditor(context: Context, private val dispatch: (String) -
         background = null
         isCursorVisible = false
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        // This editor holds Android's input focus. Resolve that focus to the field's virtual view
+        // so TalkBack returns to the field, not this hidden view, when the keyboard closes.
+        accessibilityDelegate = object : View.AccessibilityDelegate() {
+            private val provider = object : AccessibilityNodeProvider() {
+                override fun findFocus(focus: Int): AccessibilityNodeInfo? =
+                    if (focus == AccessibilityNodeInfo.FOCUS_INPUT) BlincIme.accessibilityInputFocus() else null
+
+                override fun createAccessibilityNodeInfo(virtualViewId: Int): AccessibilityNodeInfo? {
+                    if (virtualViewId != AccessibilityNodeProvider.HOST_VIEW_ID) return null
+                    // The public constructors require API 30. Blinc supports API 24.
+                    @Suppress("DEPRECATION")
+                    val info = AccessibilityNodeInfo.obtain(this@BlincImeEditor)
+                    this@BlincImeEditor.onInitializeAccessibilityNodeInfo(info)
+                    return info
+                }
+            }
+            override fun getAccessibilityNodeProvider(host: View): AccessibilityNodeProvider = provider
+        }
         setPadding(0, 0, 0, 0)
         isFocusableInTouchMode = true
         addTextChangedListener(object : TextWatcher {
