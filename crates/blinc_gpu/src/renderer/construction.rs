@@ -458,8 +458,8 @@ impl GpuRenderer {
     /// a slightly slower `with_surface` for a snappy first paint.
     ///
     /// Only pipelines whose required bind groups exist at this point
-    /// are pre-warmed (SDF family + path + clear_quad). text_overlay,
-    /// composite_overlay, and layer_composite need per-call bind
+    /// are pre-warmed (SDF family + path + clear_quad). text_overlay
+    /// and layer_composite need per-call bind
     /// groups created at first use, so they're left to JIT-compile on
     /// the first real frame — those are individually cheap. MSAA
     /// variants are created lazily for the active sample_count and

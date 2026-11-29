@@ -5,6 +5,7 @@ All notable changes to `blinc_gpu` will be documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- Translucent shapes and paths drawn through a multisampled overlay are blended once. Their alpha was applied twice, so a stacked layer's 20% background showed at 4%.
 - A corner of no radius with a squircle, superellipse or scoop shape is square. It drew its quarter of the box, or of a clip, half transparent.
 - Glyphs drawn as primitives, such as moving text, are cut at a square clip edge exactly as still text is.
 - The staging buffers a burst of uploads makes, such as a long scroll, are freed: the renderer starts a new staging belt every 600 frames, and `release_idle_memory` starts one too.

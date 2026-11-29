@@ -255,6 +255,8 @@ impl GpuRenderer {
             return;
         }
 
+        self.ensure_overlay_alpha();
+
         // Ensure we have MSAA pipelines for this sample count
         let need_new_pipelines = match &self.msaa_pipelines {
             Some(p) => p.sample_count != sample_count,
@@ -367,7 +369,7 @@ impl GpuRenderer {
                 occlusion_query_set: None,
             });
 
-            render_pass.set_pipeline(&self.pipelines.composite_overlay);
+            render_pass.set_pipeline(&self.overlay_alpha.as_ref().unwrap().premultiplied);
             render_pass.set_bind_group(0, &cached.composite_bind_group, &[]);
             render_pass.draw(0..3, 0..1);
         }
@@ -404,6 +406,8 @@ impl GpuRenderer {
         if primitives.is_empty() {
             return;
         }
+
+        self.ensure_overlay_alpha();
 
         // Ensure MSAA pipelines exist at the requested sample count.
         let need_new_pipelines = match &self.msaa_pipelines {
@@ -533,11 +537,125 @@ impl GpuRenderer {
                 occlusion_query_set: None,
             });
 
-            render_pass.set_pipeline(&self.pipelines.composite_overlay);
+            render_pass.set_pipeline(&self.overlay_alpha.as_ref().unwrap().premultiplied);
             render_pass.set_bind_group(0, &cached.composite_bind_group, &[]);
             render_pass.draw(0..3, 0..1);
         }
 
         self.uploads.give_back(&self.queue, encoder);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::path::PathVertex;
+    use crate::primitives::{GpuPrimitive, PrimitiveBatch, PrimitiveType};
+    use crate::renderer::{GpuRenderer, RendererConfig};
+
+    const SIZE: u32 = 64;
+    const HALF_RED: [f32; 4] = [1.0, 0.0, 0.0, 0.5];
+
+    fn renderer() -> Option<GpuRenderer> {
+        let mut r = pollster::block_on(GpuRenderer::new(RendererConfig::default())).ok()?;
+        r.viewport_size = (SIZE, SIZE);
+        Some(r)
+    }
+
+    /// The middle pixel of an opaque blue target after `draw`.
+    fn over_blue(
+        r: &mut GpuRenderer,
+        draw: impl FnOnce(&mut GpuRenderer, &wgpu::TextureView),
+    ) -> [u8; 4] {
+        let size = wgpu::Extent3d {
+            width: SIZE,
+            height: SIZE,
+            depth_or_array_layers: 1,
+        };
+        let target = r.device.create_texture(&wgpu::TextureDescriptor {
+            label: None,
+            size,
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: r.texture_format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        let view = target.create_view(&Default::default());
+        r.clear_target(&view, wgpu::Color::BLUE);
+        draw(r, &view);
+        let buffer = r.device.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size: u64::from(SIZE * SIZE * 4),
+            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let mut encoder = r.device.create_command_encoder(&Default::default());
+        encoder.copy_texture_to_buffer(
+            target.as_image_copy(),
+            wgpu::TexelCopyBufferInfo {
+                buffer: &buffer,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(SIZE * 4),
+                    rows_per_image: None,
+                },
+            },
+            size,
+        );
+        r.queue.submit([encoder.finish()]);
+        buffer.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+        r.device.poll(wgpu::PollType::Wait).expect("the copy");
+        let bytes = buffer.slice(..).get_mapped_range();
+        let at = ((SIZE / 2 * SIZE + SIZE / 2) * 4) as usize;
+        bytes[at..at + 4].try_into().expect("a pixel")
+    }
+
+    fn near(a: [u8; 4], b: [u8; 4]) -> bool {
+        a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= 2)
+    }
+
+    #[test]
+    fn a_translucent_shape_in_a_multisampled_layer_blends_once() {
+        let Some(mut r) = renderer() else { return };
+        let mut rect = GpuPrimitive::rect(0.0, 0.0, SIZE as f32, SIZE as f32);
+        rect.color = HALF_RED;
+        // An empty triangle, which makes the layer multisampled.
+        let mut triangle = GpuPrimitive::rect(0.0, 0.0, 0.0, 0.0);
+        triangle.type_info[0] = PrimitiveType::Mesh as u32;
+        let direct = over_blue(&mut r, |r, view| r.render_primitives_overlay(view, &[rect]));
+        let multisampled = over_blue(&mut r, |r, view| {
+            r.render_primitives_overlay_msaa(view, &[rect, triangle], 4)
+        });
+        assert!(near(direct, multisampled), "{direct:?} {multisampled:?}");
+    }
+
+    #[test]
+    fn a_translucent_multisampled_path_blends_once() {
+        let Some(mut r) = renderer() else { return };
+        let mut batch = PrimitiveBatch::new();
+        let far = SIZE as f32;
+        for position in [[0.0, 0.0], [far, 0.0], [far, far], [0.0, far]] {
+            batch.paths.vertices.push(PathVertex {
+                position,
+                color: HALF_RED,
+                end_color: HALF_RED,
+                uv: [0.0; 2],
+                gradient_params: [0.0; 4],
+                gradient_type: 0,
+                edge_distance: 0.0,
+                clip_bounds: [-10000.0, -10000.0, 100000.0, 100000.0],
+                clip_radius: [0.0; 4],
+                clip_type: 0,
+                clip_shape: 0,
+                _padding: [0; 2],
+            });
+        }
+        batch.paths.indices = vec![0, 1, 2, 0, 2, 3];
+        let direct = over_blue(&mut r, |r, view| r.render_paths_overlay(view, &batch));
+        let multisampled = over_blue(&mut r, |r, view| {
+            r.render_paths_overlay_msaa(view, &batch, 4)
+        });
+        assert!(near(direct, multisampled), "{direct:?} {multisampled:?}");
     }
 }

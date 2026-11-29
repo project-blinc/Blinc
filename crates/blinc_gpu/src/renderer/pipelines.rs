@@ -267,29 +267,6 @@ impl GpuRenderer {
             cache: pipeline_cache,
         });
 
-        // Composite overlay pipeline - single-sampled for blending onto resolved textures
-        let composite_overlay = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("Composite Overlay Pipeline"),
-            layout: Some(&composite_layout),
-            vertex: wgpu::VertexState {
-                module: composite_shader,
-                entry_point: Some("vs_main"),
-                buffers: &[],
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: composite_shader,
-                entry_point: Some("fs_main"),
-                targets: color_targets,
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
-            }),
-            primitive: primitive_state,
-            depth_stencil: None,
-            multisample: overlay_multisample_state,
-            multiview: None,
-            cache: pipeline_cache,
-        });
-
         // Path pipeline - uses vertex buffers for tessellated geometry
         let path_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("Path Pipeline Layout"),
@@ -547,7 +524,6 @@ impl GpuRenderer {
             sdf_notch_overlay,
             text_overlay,
             composite,
-            composite_overlay,
             path,
             path_overlay,
             layer_composite,

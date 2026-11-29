@@ -159,8 +159,6 @@ struct Pipelines {
     text_overlay: wgpu::RenderPipeline,
     /// Pipeline for final compositing (MSAA)
     composite: wgpu::RenderPipeline,
-    /// Pipeline for final compositing (1x sampled, for overlay blending)
-    composite_overlay: wgpu::RenderPipeline,
     /// Pipeline for tessellated path rendering
     path: wgpu::RenderPipeline,
     /// Pipeline for tessellated path overlay (1x sampled)
