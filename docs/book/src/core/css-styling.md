@@ -738,6 +738,11 @@ Apply visual effects to elements:
 }
 ```
 
+`blur(r)` is a Gaussian blur with a standard deviation of `r` pixels, as in a
+browser. In Rust, `.blur_with_quality(r, quality)` picks a `BlurQuality`. `Low`
+costs less for a wide blur and is less exact. `Medium`, the default, is what CSS
+uses. `High` is the closest to an exact blur and costs the most.
+
 ### Filter Animation
 
 ```css
@@ -756,7 +761,7 @@ Apply visual effects to elements:
 Apply effects to the area behind an element — essential for glassmorphism:
 
 ```css
-/* Simple blur */
+/* Simple blur: a Gaussian of 12 px, as for `filter` */
 #panel { backdrop-filter: blur(12px); }
 
 /* Combined */
@@ -780,6 +785,9 @@ Apply effects to the area behind an element — essential for glassmorphism:
     );
 }
 ```
+
+In Rust, `.backdrop_blur_style(BlurStyle::with_radius(12.0).quality(...))` picks
+a `BlurQuality` for a backdrop. CSS rules use `Medium`.
 
 ### Backdrop Filter Transitions
 

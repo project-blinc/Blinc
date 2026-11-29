@@ -362,45 +362,19 @@ fn sample(u: f32, v: f32) -> Rgb {
     rgb
 }
 
-/// The backdrop blurred around `uv`: 6 rings of 12 samples on a golden-angle spiral out to 2.5
-/// sigma, weighted as a Gaussian and clamped to the clip. The liquid shader clamps a blur under
-/// half a pixel to the clip too; the simple one does not.
-fn blur(uv: [f32; 2], radius: f32, clip: [f32; 4], clamp_small: bool) -> Rgb {
-    let has_clip = clip[0] > -5000.0;
+/// The backdrop at `uv`, held half a texel inside the clip. The renderer blurs a backdrop before
+/// the shaders sample it.
+fn backdrop(uv: [f32; 2], clip: [f32; 4]) -> Rgb {
+    if clip[0] <= -5000.0 {
+        return sample(uv[0], uv[1]);
+    }
     let size = BACKDROP as f32;
-    let (low, high) = (
-        [clip[0] / size, clip[1] / size],
-        [(clip[0] + clip[2]) / size, (clip[1] + clip[3]) / size],
-    );
-    let clamped = |p: [f32; 2]| {
-        if has_clip {
-            [p[0].clamp(low[0], high[0]), p[1].clamp(low[1], high[1])]
-        } else {
-            p
-        }
-    };
-    if radius < 0.5 {
-        let at = if clamp_small { clamped(uv) } else { uv };
-        return sample(at[0], at[1]);
-    }
-    let centre = clamped(uv);
-    let mut sum = sample(centre[0], centre[1]);
-    let mut total = 1.0;
-    for ring in 1..=6 {
-        let ring_radius = radius * 2.5 * (ring as f32 / 6.0);
-        let offset = ring_radius / size;
-        for i in 0..12 {
-            let angle = i as f32 * (std::f32::consts::TAU / 12.0) + ring as f32 * 2.399_963_2;
-            let at = clamped([uv[0] + angle.cos() * offset, uv[1] + angle.sin() * offset]);
-            let weight = (-(ring_radius * ring_radius) / (2.0 * radius * radius)).exp();
-            let c = sample(at[0], at[1]);
-            for k in 0..3 {
-                sum[k] += c[k] * weight;
-            }
-            total += weight;
-        }
-    }
-    sum.map(|c| c / total)
+    let at = [0, 1].map(|axis| {
+        let low = (clip[axis] + 0.5) / size;
+        let high = (clip[axis] + clip[axis + 2] - 0.5) / size;
+        uv[axis].clamp(low, high.max(low))
+    });
+    sample(at[0], at[1])
 }
 
 /// Signed distance to a rounded rect with the same radius at every corner.
@@ -413,21 +387,16 @@ fn rounded_rect_sdf(p: [f32; 2], origin: [f32; 2], size: [f32; 2], radius: f32) 
 }
 
 /// What simple frosted glass draws at the pixel `(px, py)` for a primitive with no noise and no
-/// shadow: the blurred backdrop, its saturation and brightness, a light additive tint and a border
-/// colour along the rim, over the clear colour at the mask.
-fn simple_glass(prim: &GpuGlassPrimitive, clamp_small: bool, px: u32, py: u32) -> Rgb {
+/// shadow: the backdrop, its saturation and brightness, a light additive tint and a border colour
+/// along the rim, over the clear colour at the mask.
+fn simple_glass(prim: &GpuGlassPrimitive, px: u32, py: u32) -> Rgb {
     let p = [px as f32 + 0.5, py as f32 + 0.5];
     let size = BACKDROP as f32;
     let [x, y, w, h] = prim.bounds;
     let d = rounded_rect_sdf(p, [x, y], [w, h], prim.corner_radius[0]);
     let mask = 1.0 - smoothstep(-1.5, 1.5, d);
-    let [blur_radius, saturation, brightness, _] = prim.params;
-    let backdrop = blur(
-        [p[0] / size, p[1] / size],
-        blur_radius,
-        prim.clip_bounds,
-        clamp_small,
-    );
+    let [_, saturation, brightness, _] = prim.params;
+    let backdrop = backdrop([p[0] / size, p[1] / size], prim.clip_bounds);
     let gray = backdrop[0] * 0.299 + backdrop[1] * 0.587 + backdrop[2] * 0.114;
     let mut rgb = [0, 1, 2].map(|c| mix(gray, backdrop[c], saturation) * brightness);
     let tint = prim.tint_color;
@@ -460,8 +429,8 @@ fn assert_near(pixel: [u8; 4], expected: Rgb, tolerance: f32, what: &str) {
     }
 }
 
-/// Four frosted primitives with no noise and no shadow: a tint with saturation and brightness, a
-/// blur under half a pixel inside a clip, a blur held inside a clip, and a border colour.
+/// Four frosted primitives with no noise and no shadow: a tint with saturation and brightness, two
+/// held inside clips, and a border colour.
 fn probe_prims() -> Vec<GpuGlassPrimitive> {
     vec![
         cell(0, 0, GlassType::Simple)
@@ -487,7 +456,7 @@ fn probe_prims() -> Vec<GpuGlassPrimitive> {
 }
 
 /// The frosted glass of both shaders, the simple one and the liquid one's simple type, against the
-/// CPU: blur, saturation, brightness, tint, a clip, and a border colour.
+/// CPU: saturation, brightness, tint, a clip, and a border colour.
 #[test]
 fn frosted_glass_draws_through_the_formulas() {
     let Some((device, queue)) = harness::device() else {
@@ -511,7 +480,7 @@ fn frosted_glass_draws_through_the_formulas() {
         (3, 72, 96),
         (3, 96, 100),
     ];
-    // The liquid shader's simple type has no border colour and clamps a small blur to the clip.
+    // The liquid shader's simple type has no border colour.
     for (source, liquid, name) in [
         (crate::sdf_russl::simple_glass::WGSL, false, "simple glass"),
         (
@@ -524,7 +493,7 @@ fn frosted_glass_draws_through_the_formulas() {
         for &(i, x, y) in probes.iter().filter(|(i, ..)| !(liquid && *i == 3)) {
             assert_near(
                 pixel(&pixels, x, y),
-                simple_glass(&prims[i], liquid, x, y),
+                simple_glass(&prims[i], x, y),
                 3.0,
                 &format!("{name}, primitive {i} at {x},{y}"),
             );
@@ -561,7 +530,7 @@ fn the_data_texture_tier_draws_the_pixels_the_storage_tier_draws() {
     }
 }
 
-/// Each shader's scene against this machine's golden, the output of the shader it replaced.
+/// Each shader's scene against this machine's golden.
 #[test]
 fn the_scenes_match_this_machines_goldens() {
     let Some((device, queue)) = harness::device() else {
@@ -620,55 +589,55 @@ fn the_cpu_glass_types_lay_out_as_the_shader_reads_them() {
     );
 }
 
-/// Pixels of the liquid glass scene as the shader drew them when it was checked against the
-/// hand-written WGSL it replaced: four to a cell (centre, left, top, right), where the bevel,
-/// refraction, highlight and clips differ. A pixel can move a level or two between GPUs.
+/// Pixels of the liquid glass scene, over a backdrop that has not been blurred: four to a cell
+/// (centre, left, top, right), where the bevel, refraction, highlight and clips differ. A pixel
+/// can move a level or two between GPUs.
 const PINS: &[(u32, u32, [u8; 3])] = &[
     // Regular with a tint, shadow and noise.
-    (32, 32, [141, 45, 31]),
-    (12, 32, [242, 23, 31]),
-    (32, 12, [133, 28, 37]),
-    (52, 38, [155, 93, 50]),
+    (32, 32, [251, 39, 25]),
+    (12, 32, [255, 22, 30]),
+    (32, 12, [6, 35, 43]),
+    (52, 38, [198, 91, 48]),
     // Ultra thin with a border colour.
-    (96, 32, [131, 89, 44]),
-    (76, 32, [117, 69, 43]),
-    (96, 12, [95, 73, 31]),
-    (116, 38, [179, 163, 60]),
+    (96, 32, [217, 90, 44]),
+    (76, 32, [161, 69, 43]),
+    (96, 12, [1, 73, 31]),
+    (116, 38, [191, 163, 60]),
     // Thick, refracting, tinted.
-    (160, 32, [136, 143, 67]),
-    (140, 32, [139, 117, 55]),
-    (160, 12, [124, 117, 33]),
-    (180, 38, [134, 166, 77]),
+    (160, 32, [225, 143, 67]),
+    (140, 32, [126, 117, 55]),
+    (160, 12, [30, 117, 32]),
+    (180, 38, [144, 166, 78]),
     // Chrome, flat, with a shadow.
-    (32, 96, [147, 112, 72]),
-    (12, 96, [129, 93, 55]),
-    (32, 76, [133, 93, 62]),
-    (52, 102, [136, 127, 83]),
+    (32, 96, [169, 112, 72]),
+    (12, 96, [92, 93, 55]),
+    (32, 76, [39, 93, 63]),
+    (52, 102, [133, 127, 83]),
     // Simple type with a rounded clip.
-    (96, 96, [143, 170, 149]),
-    (76, 96, [128, 155, 137]),
-    (96, 76, [139, 153, 135]),
+    (96, 96, [173, 170, 149]),
+    (76, 96, [93, 155, 136]),
+    (96, 76, [32, 154, 134]),
     (116, 102, [64, 128, 191]),
     // Regular in a rect clip.
-    (160, 96, [128, 192, 133]),
-    (140, 96, [156, 169, 113]),
-    (160, 76, [141, 169, 103]),
-    (180, 102, [157, 210, 151]),
+    (160, 96, [161, 193, 133]),
+    (140, 96, [198, 170, 113]),
+    (160, 76, [2, 170, 103]),
+    (180, 102, [179, 210, 151]),
     // Thin, a small blur in a wide clip.
     (32, 160, [97, 145, 66]),
     (12, 160, [91, 115, 26]),
-    (32, 140, [196, 122, 54]),
+    (32, 140, [199, 123, 54]),
     (52, 166, [64, 128, 191]),
     // Regular in an abi shape clip.
-    (96, 160, [136, 192, 133]),
+    (96, 160, [97, 193, 133]),
     (76, 160, [64, 128, 191]),
     (96, 140, [64, 128, 191]),
     (116, 166, [64, 128, 191]),
     // A circle with a shadow.
-    (160, 160, [128, 240, 201]),
-    (140, 160, [169, 230, 190]),
-    (160, 140, [98, 230, 190]),
-    (180, 166, [122, 126, 221]),
+    (160, 160, [97, 240, 200]),
+    (140, 160, [139, 231, 190]),
+    (160, 140, [63, 231, 190]),
+    (180, 166, [107, 252, 221]),
 ];
 
 #[test]

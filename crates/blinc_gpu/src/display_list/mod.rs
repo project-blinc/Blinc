@@ -37,7 +37,7 @@ pub mod backdrop;
 pub mod canvas;
 mod clip;
 pub mod effects;
-mod gaussian;
+pub(crate) mod gaussian;
 pub mod image;
 mod mask;
 pub mod plan;

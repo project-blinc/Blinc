@@ -22,7 +22,7 @@ impl GpuPaintContext<'_> {
                 transformed_center.y,
                 transformed_radius,
             )
-            .with_blur(style.blur)
+            .with_blur(style.blur * self.current_uniform_scale())
             .with_tint(style.tint.r, style.tint.g, style.tint.b, style.tint.a)
             .with_saturation(style.saturation)
             .with_brightness(style.brightness)

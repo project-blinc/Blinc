@@ -162,7 +162,7 @@ impl GpuRenderer {
             path_uniforms,
             path_vertices: None,
             path_indices: None,
-            blur_uniforms_pool: None,
+            blur_uniforms: None,
             composite_uniforms: None,
             drop_shadow_uniforms: None,
             glow_uniforms: None,

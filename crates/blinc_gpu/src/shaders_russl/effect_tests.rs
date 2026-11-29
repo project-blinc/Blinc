@@ -153,50 +153,6 @@ fn composite_draws_what_the_inline_shader_drew() {
 }
 
 #[test]
-fn blur_draws_what_the_inline_shader_drew_in_every_pass_and_mode() {
-    let (device, queue) = need_device!();
-    let input = upload(&device, &queue, &disc_bytes(4));
-    let sampler = linear(&device);
-    let texel = 1.0 / SIZE as f32;
-    let cases = [
-        ("fs_kawase_blur", 6.0, 1, 0),
-        ("fs_kawase_blur", 6.0, 2, 1),
-        ("fs_kawase_blur", 6.0, 0, 2),
-        ("fs_box_blur", 2.0, 0, 0),
-        ("fs_box_blur", 2.0, 0, 1),
-    ];
-    for (fragment, radius, iteration, blur_alpha) in cases {
-        let uniforms = words(&[
-            W::F(texel),
-            W::F(texel),
-            W::F(radius),
-            W::U(iteration),
-            W::U(blur_alpha),
-            W::F(0.0),
-            W::F(0.0),
-            W::F(0.0),
-        ]);
-        let pass = Pass {
-            vertex: "vs_main",
-            fragment,
-            inputs: &[
-                (0, Input::Uniform(&uniforms)),
-                (1, Input::Texture(&input)),
-                (2, Input::Sampler(&sampler)),
-            ],
-            vertices: 6,
-        };
-        check(
-            &device,
-            &queue,
-            &format!("blur_{fragment}_{iteration}_{blur_alpha}"),
-            super::blur::WGSL,
-            &pass,
-        );
-    }
-}
-
-#[test]
 fn glow_draws_what_the_inline_shader_drew() {
     let (device, queue) = need_device!();
     let source = upload(&device, &queue, &disc_bytes(5));

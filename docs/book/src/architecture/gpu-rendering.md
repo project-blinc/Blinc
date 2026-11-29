@@ -248,9 +248,11 @@ Apple-style frosted glass with backdrop blur. Five presets:
 | `Thick`     | 30px | 1.2×       | Strong blur       |
 | `Chrome`    | 25px | 0.0×       | Metallic effect   |
 
-The glass shader samples a backbuffer (or a per-layer texture for stacked
-glass), applies Kawase blur, saturates, tints, adds procedural noise, and
-optionally refracts rim light. The backbuffer is re-blitted before the
+The renderer blurs a copy of the backbuffer (or of a per-layer texture for
+stacked glass) once for each blur radius in use: the copy is shrunk by halvings,
+blurred along rows and columns, and drawn back. `filter: blur()` takes the same
+Gaussian. The glass shader samples that copy once per pixel, saturates, tints,
+adds procedural noise, and optionally refracts rim light. The backbuffer is re-blitted before the
 glass pass, so glass composes correctly with damage-rect repainting.
 
 ## Three-layer rendering

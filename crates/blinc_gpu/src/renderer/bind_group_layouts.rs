@@ -1,9 +1,7 @@
 //! The bind group layouts the pipelines are built against.
 
 use super::{BindGroupLayouts, GpuRenderer};
-use crate::primitives::{
-    BlurUniforms, ColorMatrixUniforms, DropShadowUniforms, GlowUniforms, Uniforms,
-};
+use crate::primitives::{ColorMatrixUniforms, DropShadowUniforms, GlowUniforms, Uniforms};
 use crate::shaders::TEXT_DT_SHADER;
 
 impl GpuRenderer {
@@ -500,13 +498,13 @@ impl GpuRenderer {
         let blur = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("Blur Effect Bind Group Layout"),
             entries: &[
-                // BlurUniforms
+                // BlurUniforms, one slot per pass
                 wgpu::BindGroupLayoutEntry {
                     binding: 0,
                     visibility: wgpu::ShaderStages::VERTEX | wgpu::ShaderStages::FRAGMENT,
                     ty: wgpu::BindingType::Buffer {
                         ty: wgpu::BufferBindingType::Uniform,
-                        has_dynamic_offset: false,
+                        has_dynamic_offset: true,
                         min_binding_size: None,
                     },
                     count: None,

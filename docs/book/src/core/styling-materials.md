@@ -174,7 +174,7 @@ div().glass();
 // Customized glass
 div().effect(
     GlassMaterial::new()
-        .blur(20.0)           // Blur intensity (0-50)
+        .blur(20.0)           // Blur radius, as in CSS blur()
         .tint(Color::rgba(1.0, 1.0, 1.0, 0.1))
         .saturation(1.2)      // Color saturation
         .brightness(1.0)      // Brightness adjustment

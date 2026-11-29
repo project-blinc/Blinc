@@ -20,7 +20,7 @@ mod viewport3d;
 
 pub use batch::{DynamicImage, ImagePaintOrder, PathBatch, PrimitiveBatch, RetainedImage};
 pub use effect_uniforms::{
-    BlurUniforms, ColorMatrixUniforms, DropShadowUniforms, GlowUniforms, MaskImageUniforms,
+    ColorMatrixUniforms, DropShadowUniforms, GlowUniforms, MaskImageUniforms,
 };
 pub use glass_primitive::{GpuGlassPrimitive, MAX_GROUP_SHAPES, ShapeDesc};
 pub use glyph::GpuGlyph;

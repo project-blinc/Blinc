@@ -1,20 +1,21 @@
 //! What a layer's blur costs by deviation: the Gaussian a display list asks for,
-//! against the Kawase approximation Blinc's own layer effects use.
+//! against the renderer's blur of a layer at each quality.
 //!
 //! This measures, it does not assert. Run it with `--ignored --nocapture`.
 //! Times are wall clock: a batch of calls and then a wait on the GPU, divided by
 //! the batch, so the wait is shared. They carry the machine's own overhead and
-//! are for comparing the two against each other. The Gaussian's time includes its
-//! composite over a target, which the Kawase time does not.
+//! are for comparing them against each other. The display list's time includes its
+//! composite over a target, which the others do not.
 //!
 //! Two layers are measured. The first is the whole of a 1920 by 1080 target. The
 //! second is an element of 400 by 300 on that target, its content in a texture of
-//! just that size, as layers are drawn: the Gaussian's passes are confined to its
-//! region, and Kawase blurs the same texture.
+//! just that size, as layers are drawn: the display list's passes are confined to its
+//! region, and the renderer blurs the same texture.
 
 #[cfg(test)]
 mod tests {
     use crate::harness::TestHarness;
+    use blinc_core::BlurQuality;
     use blinc_gpu::GpuPrimitive;
     use blinc_gpu::LayerTexture;
     use blinc_gpu::display_list::effects::{LayerEffects, LayerFrame, LayerFx};
@@ -83,17 +84,15 @@ mod tests {
                                 .collect(),
                         )
                     };
-                    let gaussian_whole = gaussian(&content, whole);
-                    let gaussian_element = gaussian(&tight, element);
+                    let display_list = [gaussian(&content, whole), gaussian(&tight, element)];
 
-                    let passes = ((sigma / 2.0).ceil().max(2.0) as u32).min(8);
-                    let mut kawase = |texture: &LayerTexture| {
+                    let mut layer = |texture: &LayerTexture, quality: BlurQuality| {
                         median_ms(
                             (0..RUNS + 3)
                                 .map(|_| {
                                     let start = Instant::now();
                                     let blurred: Vec<_> = (0..BATCH)
-                                        .map(|_| renderer.apply_blur(texture, sigma, passes))
+                                        .map(|_| renderer.apply_blur(texture, sigma, quality))
                                         .collect();
                                     wait(&device);
                                     let elapsed =
@@ -107,27 +106,29 @@ mod tests {
                                 .collect(),
                         )
                     };
-                    let kawase_whole = kawase(&content);
-                    let kawase_element = kawase(&tight);
-                    table.push((
-                        sigma,
-                        gaussian_whole,
-                        kawase_whole,
-                        gaussian_element,
-                        kawase_element,
-                    ));
+                    let layers = [&content, &tight].map(|texture| {
+                        [BlurQuality::Low, BlurQuality::Medium, BlurQuality::High]
+                            .map(|quality| layer(texture, quality))
+                    });
+                    table.push((sigma, display_list, layers));
                 }
             })
             .unwrap();
 
         println!("blur per call, median of {RUNS} batches of {BATCH}, in ms");
-        println!(
-            "      | whole {}x{}          | element {}x{}",
-            SIZE.0, SIZE.1, ELEMENT.0, ELEMENT.1
-        );
-        println!("sigma | gaussian | kawase   | gaussian | kawase");
-        for (sigma, gw, kw, ge, ke) in table {
-            println!("{sigma:>5} | {gw:>8.3} | {kw:>8.3} | {ge:>8.3} | {ke:>6.3}");
+        for (at, (what, (width, height))) in [("whole", SIZE), ("element", ELEMENT)]
+            .into_iter()
+            .enumerate()
+        {
+            println!("{what} {width}x{height}");
+            println!("sigma | display list | low      | medium   | high");
+            for (sigma, display_list, layers) in &table {
+                let [low, medium, high] = layers[at];
+                println!(
+                    "{sigma:>5} | {:>12.3} | {low:>8.3} | {medium:>8.3} | {high:>6.3}",
+                    display_list[at]
+                );
+            }
         }
     }
 

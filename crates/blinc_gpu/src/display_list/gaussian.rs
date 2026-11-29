@@ -1,9 +1,9 @@
-//! Gaussian tap pairs shared by layer effects and backdrops.
+//! Gaussian tap pairs shared by layer effects, backdrops and the renderer's blur.
 
 /// The pairs of a Gaussian's taps: where each fetch falls from the pixel, and
 /// its weight, the weights summing to one. Each fetch lies between two texels
 /// and stands for both, so the pairs are the Gaussian over whole texels.
-pub(super) fn taps(deviation: f32) -> Vec<[f32; 2]> {
+pub(crate) fn taps(deviation: f32) -> Vec<[f32; 2]> {
     let sigma = deviation.max(1e-4);
     let reach = (sigma * 3.0).ceil();
     let mut pairs = Vec::new();

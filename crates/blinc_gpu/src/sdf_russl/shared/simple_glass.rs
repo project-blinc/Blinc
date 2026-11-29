@@ -7,7 +7,7 @@
 russl::russl! {
     use super::clip::abi_shape_clip_alpha;
     use super::common::sd_rounded_rect;
-    use super::glass_data::{GLASS_UNIFORMS, BACKDROP_TEXTURE, BACKDROP_SAMPLER, glass_primitive};
+    use super::glass_data::{GLASS_UNIFORMS, backdrop_at, glass_primitive};
 
     #[pipeline] const TIER: u32 = 0;
     #[pipeline] const AUX_SLOT: u32 = 5;
@@ -91,58 +91,6 @@ russl::russl! {
         return mix(Vec3::splat(luminance), color, saturation);
     }
 
-    fn gaussian_weight(x: f32, sigma: f32) -> f32 {
-        return exp(-(x * x) / (2.0 * sigma * sigma));
-    }
-
-    // Blur of the backdrop around `uv` with samples on a golden-angle spiral, clamped to the clip.
-    // The radius is the Gaussian's standard deviation, as in CSS. Level 0 explicitly: the fragment
-    // stage discards shadow-only fragments first, which makes the control flow non-uniform, where
-    // an implicit-derivative sample is not allowed.
-    fn blur_backdrop(uv: Vec2, radius: f32, clip_bounds: Vec4) -> Vec4 {
-        if radius < 0.5 {
-            return textureSampleLevel(BACKDROP_TEXTURE, BACKDROP_SAMPLER, uv, 0.0);
-        }
-
-        let texel_size = Vec2::splat(1.0) / GLASS_UNIFORMS.sample_size;
-        let sigma = radius;
-
-        let clip_min = clip_bounds.xy / GLASS_UNIFORMS.sample_size;
-        let clip_max = (clip_bounds.xy + clip_bounds.zw) / GLASS_UNIFORMS.sample_size;
-        let has_clip = clip_bounds.x > -5000.0;
-
-        // The centre sample first, then 6 rings of 12 samples out to 2.5 sigma.
-        let mut center_uv = uv;
-        if has_clip { center_uv = clamp(uv, clip_min, clip_max); }
-        let mut color = textureSampleLevel(BACKDROP_TEXTURE, BACKDROP_SAMPLER, center_uv, 0.0);
-        let mut total_weight = 1.0;
-
-        let golden_angle = 2.39996323;
-        let sample_extent = radius * 2.5;
-        let num_rings = 6i32;
-        let samples_per_ring = 12i32;
-
-        for ring in 1i32..(num_rings + 1i32) {
-            let ring_t = (ring as f32) / (num_rings as f32);
-            let ring_radius = sample_extent * ring_t;
-            let ring_offset = ring_radius * texel_size;
-
-            for i in 0i32..samples_per_ring {
-                let angle = (i as f32) * (6.283185 / (samples_per_ring as f32)) + (ring as f32) * golden_angle;
-                let offset = Vec2::new(cos(angle), sin(angle)) * ring_offset;
-
-                let mut sample_pos = uv + offset;
-                if has_clip { sample_pos = clamp(sample_pos, clip_min, clip_max); }
-
-                let weight = gaussian_weight(ring_radius, sigma);
-                color = color + textureSampleLevel(BACKDROP_TEXTURE, BACKDROP_SAMPLER, sample_pos, 0.0) * weight;
-                total_weight = total_weight + weight;
-            }
-        }
-
-        return color / total_weight;
-    }
-
     // Value noise for the frosted texture.
     fn noise(p: Vec2) -> f32 {
         let i = floor(p);
@@ -207,13 +155,12 @@ russl::russl! {
             }
         }
 
-        let blur_radius = prim.params.x;
         let saturation = prim.params.y;
         let brightness = prim.params.z;
         let noise_amount = prim.params.w;
 
         // The backdrop blurred where it is: no refraction, no distortion.
-        let backdrop = blur_backdrop(input.screen_uv, blur_radius, prim.clip_bounds);
+        let backdrop = backdrop_at(input.screen_uv, prim.clip_bounds);
 
         let mut result_rgb = adjust_saturation(backdrop.xyz, saturation);
         result_rgb = result_rgb * brightness;

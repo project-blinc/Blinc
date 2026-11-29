@@ -135,7 +135,8 @@ impl GpuPaintContext<'_> {
                 scaled_radius.bottom_right,
                 scaled_radius.bottom_left,
             )
-            .with_blur(style.blur)
+            // CSS px, as the glass bounds are device px.
+            .with_blur(style.blur * self.current_uniform_scale())
             .with_tint(style.tint.r, style.tint.g, style.tint.b, style.tint.a)
             .with_saturation(style.saturation)
             .with_brightness(style.brightness)
@@ -223,7 +224,8 @@ impl GpuPaintContext<'_> {
                 scaled_radius.bottom_right,
                 scaled_radius.bottom_left,
             )
-            .with_blur(style.radius)
+            .with_blur(style.radius * self.current_uniform_scale())
+            .with_blur_quality(style.quality)
             .with_saturation(1.0) // No saturation adjustment for pure blur
             .with_brightness(1.0); // No brightness adjustment
 

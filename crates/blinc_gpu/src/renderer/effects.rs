@@ -2,193 +2,11 @@
 
 use super::{GpuRenderer, LayerTexture};
 use crate::primitives::{
-    BlurUniforms, ColorMatrixUniforms, DropShadowUniforms, GlowUniforms, MaskImageUniforms,
-    Uniforms,
+    ColorMatrixUniforms, DropShadowUniforms, GlowUniforms, MaskImageUniforms, Uniforms,
 };
 use wgpu::util::DeviceExt;
 
 impl GpuRenderer {
-    /// Apply a single Kawase blur pass
-    ///
-    /// Renders from `input` to `output` using the blur shader with the specified
-    /// radius and iteration index.
-    ///
-    /// `blur_alpha`: if true, blurs both RGB and alpha (for soft shadow edges);
-    ///               if false, preserves alpha while blurring RGB (for element blur)
-    /// Apply multi-pass Kawase blur, batched into a single GPU submission.
-    ///
-    /// Uses ping-pong rendering between two textures. All passes share one
-    /// command encoder for minimal GPU synchronization overhead.
-    ///
-    /// `blur_alpha`: if true, blurs both RGB and alpha (for soft shadow edges);
-    ///               if false, preserves alpha while blurring RGB (for element blur)
-    ///
-    /// Returns the final output texture (caller should release temp textures).
-    pub fn apply_blur_with_alpha(
-        &mut self,
-        input: &LayerTexture,
-        radius: f32,
-        passes: u32,
-        blur_alpha: bool,
-    ) -> LayerTexture {
-        self.ensure_blur_pipeline();
-
-        if passes == 0 {
-            // No blur needed, return a copy
-            let output = self
-                .layer_texture_cache
-                .acquire_exact(&self.device, input.size, false);
-            let mut encoder = self.uploads.lend(&self.device);
-            encoder.copy_texture_to_texture(
-                wgpu::TexelCopyTextureInfo {
-                    texture: &input.texture,
-                    mip_level: 0,
-                    origin: wgpu::Origin3d::ZERO,
-                    aspect: wgpu::TextureAspect::All,
-                },
-                wgpu::TexelCopyTextureInfo {
-                    texture: &output.texture,
-                    mip_level: 0,
-                    origin: wgpu::Origin3d::ZERO,
-                    aspect: wgpu::TextureAspect::All,
-                },
-                wgpu::Extent3d {
-                    width: input.size.0,
-                    height: input.size.1,
-                    depth_or_array_layers: 1,
-                },
-            );
-            self.uploads.give_back(&self.queue, encoder);
-            return output;
-        }
-
-        let size = input.size;
-        let blur_alpha_u32: u32 = if blur_alpha { 1 } else { 0 };
-
-        // Write per-pass uniforms to pre-allocated buffer pool (no allocation)
-        let blur_pool = self.buffers.blur_uniforms_pool.as_ref().unwrap();
-        for i in 0..passes {
-            self.uploads.write(
-                &self.device,
-                &self.queue,
-                &blur_pool[i as usize],
-                0,
-                bytemuck::bytes_of(&BlurUniforms {
-                    texel_size: [1.0 / size.0 as f32, 1.0 / size.1 as f32],
-                    radius,
-                    iteration: i,
-                    blur_alpha: blur_alpha_u32,
-                    _pad1: 0.0,
-                    _pad2: 0.0,
-                    _pad3: 0.0,
-                }),
-            );
-        }
-
-        // For ping-pong we need two temp textures
-        let temp_a = self
-            .layer_texture_cache
-            .acquire_exact(&self.device, size, false);
-        let temp_b = self
-            .layer_texture_cache
-            .acquire_exact(&self.device, size, false);
-
-        // Pre-create bind groups: pass 0 reads input, subsequent passes alternate temp_a/temp_b
-        let bind_groups: Vec<wgpu::BindGroup> = (0..passes)
-            .map(|i| {
-                let input_view = if i == 0 {
-                    &input.view
-                } else if i % 2 == 1 {
-                    &temp_a.view
-                } else {
-                    &temp_b.view
-                };
-                let blur_pool = self.buffers.blur_uniforms_pool.as_ref().unwrap();
-                self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                    label: Some("Blur Effect Bind Group"),
-                    layout: &self.bind_group_layouts.blur,
-                    entries: &[
-                        wgpu::BindGroupEntry {
-                            binding: 0,
-                            resource: blur_pool[i as usize].as_entire_binding(),
-                        },
-                        wgpu::BindGroupEntry {
-                            binding: 1,
-                            resource: wgpu::BindingResource::TextureView(input_view),
-                        },
-                        wgpu::BindGroupEntry {
-                            binding: 2,
-                            resource: wgpu::BindingResource::Sampler(&self.path_image_sampler),
-                        },
-                    ],
-                })
-            })
-            .collect();
-
-        // Single command encoder for all passes
-        let mut encoder = self.uploads.lend(&self.device);
-
-        for i in 0..passes {
-            let output_view = if i % 2 == 0 {
-                &temp_a.view
-            } else {
-                &temp_b.view
-            };
-
-            let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("Blur Pass"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: output_view,
-                    resolve_target: None,
-                    depth_slice: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: None,
-                timestamp_writes: None,
-                occlusion_query_set: None,
-            });
-
-            render_pass.set_pipeline(self.effect_pipelines.blur.as_ref().unwrap());
-            render_pass.set_bind_group(0, &bind_groups[i as usize], &[]);
-            render_pass.draw(0..6, 0..1);
-        }
-
-        // Single GPU submission for all blur passes
-        self.uploads.give_back(&self.queue, encoder);
-
-        // Determine which texture has the final blurred result
-        let (result, unused) = if passes % 2 == 1 {
-            (temp_a, temp_b)
-        } else {
-            (temp_b, temp_a)
-        };
-        self.layer_texture_cache.release(unused);
-
-        result
-    }
-
-    /// Apply multi-pass Kawase blur (CSS filter blur)
-    ///
-    /// Blurs both RGB and alpha channels, producing soft edges.
-    pub fn apply_blur(&mut self, input: &LayerTexture, radius: f32, passes: u32) -> LayerTexture {
-        self.apply_blur_with_alpha(input, radius, passes, false)
-    }
-
-    /// Apply multi-pass Kawase blur (shadow blur - blurs alpha for soft edges)
-    ///
-    /// Used for drop shadow and glow effects where we need soft alpha falloff.
-    pub fn apply_shadow_blur(
-        &mut self,
-        input: &LayerTexture,
-        radius: f32,
-        passes: u32,
-    ) -> LayerTexture {
-        self.apply_blur_with_alpha(input, radius, passes, true)
-    }
-
     /// Apply color matrix transformation
     ///
     /// Transforms colors using a 4x5 matrix (4x4 matrix + offset column).
@@ -529,9 +347,9 @@ impl GpuRenderer {
         for effect in effects {
             match effect {
                 LayerEffect::Blur { radius, .. } => {
-                    // Blur softens edges, which extends beyond original bounds.
-                    // ~2x radius covers the visible falloff of Kawase blur.
-                    let expand = radius * 2.0;
+                    // The radius is a Gaussian's deviation, whose falloff reaches three of
+                    // them past the content.
+                    let expand = radius * 3.0;
                     left = left.max(expand);
                     top = top.max(expand);
                     right = right.max(expand);
@@ -759,10 +577,9 @@ impl GpuRenderer {
             let working = current.as_ref().unwrap_or(input);
 
             match effect {
-                LayerEffect::Blur { radius, quality: _ } => {
+                LayerEffect::Blur { radius, quality } => {
                     // Blur reads from working and produces a new texture (no copy needed)
-                    let passes = ((*radius / 2.0).ceil().max(2.0) as u32).min(8);
-                    let blurred = self.apply_blur(working, *radius, passes);
+                    let blurred = self.apply_blur(working, *radius, *quality);
                     if let Some(prev) = current.take() {
                         self.layer_texture_cache.release(prev);
                     }

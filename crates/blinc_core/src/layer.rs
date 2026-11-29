@@ -1528,13 +1528,13 @@ impl BlurStyle {
         Self::with_radius(50.0)
     }
 
-    /// High quality blur (Kawase multi-pass)
+    /// The closest to an exact Gaussian
     pub fn high_quality(mut self) -> Self {
         self.quality = crate::draw::BlurQuality::High;
         self
     }
 
-    /// Low quality blur (fast box blur)
+    /// The cheapest blur
     pub fn low_quality(mut self) -> Self {
         self.quality = crate::draw::BlurQuality::Low;
         self

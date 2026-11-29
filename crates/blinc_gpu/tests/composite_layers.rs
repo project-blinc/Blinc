@@ -94,7 +94,7 @@ fn composite_layers_footprint_includes_paths_and_nested_effect_margins() {
         Color::RED.into(),
     );
     // The outer group is still open when the walker records its region.
-    assert_eq!(ctx.composite_layer_bounds(), Some([13.0, 13.0, 74.0, 74.0]));
+    assert_eq!(ctx.composite_layer_bounds(), Some([10.0, 10.0, 80.0, 80.0]));
     ctx.pop_layer();
     ctx.pop_composite_layer();
     ctx.push_composite_layer(8);

@@ -1243,15 +1243,16 @@ pub struct SkinningData {
 // Layer Effects
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// Post-processing effect quality levels
+/// How a blur trades cost for accuracy. Every level is a Gaussian of the blur's radius, as CSS
+/// `blur()` is; they differ in how far the content is shrunk before it is blurred.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum BlurQuality {
-    /// Single-pass box blur (fastest, lowest quality)
+    /// Shrinks early: the cheapest for a wide blur, and the furthest from an exact one.
     Low,
-    /// Two-pass separable Gaussian (balanced)
+    /// The default, and what CSS rules use: close to an exact Gaussian.
     #[default]
     Medium,
-    /// Multi-pass Kawase blur (slowest, highest quality)
+    /// Shrinks late: the closest to an exact Gaussian, and the dearest for a wide blur.
     High,
 }
 
@@ -1260,7 +1261,7 @@ pub enum BlurQuality {
 pub enum LayerEffect {
     /// Gaussian blur effect
     Blur {
-        /// Blur radius in pixels
+        /// The Gaussian's standard deviation in pixels, as CSS `blur()` takes it
         radius: f32,
         /// Quality level (affects performance and visual quality)
         quality: BlurQuality,

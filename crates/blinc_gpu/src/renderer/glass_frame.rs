@@ -45,7 +45,7 @@ impl GpuRenderer {
         let mut liquid_primitives: Vec<GpuGlassPrimitive> = Vec::new();
 
         for prim in &batch.glass_primitives {
-            if prim.type_info[0] == GlassType::Simple as u32 {
+            if prim.is_type(GlassType::Simple) {
                 simple_primitives.push(*prim);
             } else {
                 liquid_primitives.push(*prim);
@@ -64,20 +64,13 @@ impl GpuRenderer {
         ordered_primitives.extend(liquid_primitives);
 
         self.update_aux_data_buffer(batch);
-        self.prepare_glass_draw_at(
+        let glass = self.prepare_glass_draw_at(
             backdrop,
             &ordered_primitives,
             sample_size,
             origin,
             clip_in_image,
         );
-        let glass_bind_group = self
-            .cached_glass
-            .as_ref()
-            .unwrap()
-            .bind_group
-            .as_ref()
-            .unwrap();
 
         // Create command encoder
         let mut encoder = self
@@ -104,27 +97,13 @@ impl GpuRenderer {
                 occlusion_query_set: None,
             });
 
-            // Render simple glass primitives with the simple_glass pipeline
-            if simple_count > 0 {
-                render_pass.set_pipeline(self.effect_pipelines.simple_glass.as_ref().unwrap());
-                render_pass.set_bind_group(0, glass_bind_group, &[]);
-                render_pass.draw(0..6, 0..simple_count as u32);
-            }
-
-            // Render liquid glass primitives with the glass pipeline
-            if liquid_count > 0 {
-                render_pass.set_pipeline(self.effect_pipelines.glass.as_ref().unwrap());
-                render_pass.set_bind_group(0, glass_bind_group, &[]);
-                render_pass.draw(
-                    0..6,
-                    simple_count as u32..(simple_count + liquid_count) as u32,
-                );
-            }
+            self.draw_glass(&mut render_pass, &glass);
         }
 
         // Submit commands
         self.uploads
             .submit(&self.queue, std::iter::once(encoder.finish()));
+        self.release_glass(glass);
     }
 
     /// Render primitives to a backdrop texture for glass blur sampling
@@ -215,8 +194,44 @@ impl GpuRenderer {
         // Note: No need to restore uniforms since we're already using main_uniforms
     }
 
-    /// Render glass frame with backdrop and glass primitives in a single encoder submission.
-    /// This is more efficient than separate render calls as it reduces command buffer overhead.
+    /// Draws `primitives` over what `target` holds, sampling `backdrop`.
+    fn draw_glass_over(
+        &mut self,
+        target: &wgpu::TextureView,
+        backdrop: &wgpu::TextureView,
+        primitives: &[GpuGlassPrimitive],
+    ) {
+        let glass = self.prepare_glass_draw(backdrop, primitives);
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("Blinc Glass Encoder"),
+            });
+        {
+            let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("Glass Render Pass"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: target,
+                    resolve_target: None,
+                    depth_slice: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Load,
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+            });
+            self.draw_glass(&mut render_pass, &glass);
+        }
+        self.uploads
+            .submit(&self.queue, std::iter::once(encoder.finish()));
+        self.release_glass(glass);
+    }
+
+    /// Render a frame with glass: the background into the backdrop and the target, then the
+    /// glass over the target.
     ///
     /// Performs:
     /// 1. Render background primitives to backdrop texture
@@ -257,7 +272,7 @@ impl GpuRenderer {
         let mut simple_primitives: Vec<GpuGlassPrimitive> = Vec::new();
         let mut liquid_primitives: Vec<GpuGlassPrimitive> = Vec::new();
         for prim in &batch.glass_primitives {
-            if prim.type_info[0] == GlassType::Simple as u32 {
+            if prim.is_type(GlassType::Simple) {
                 simple_primitives.push(*prim);
             } else {
                 liquid_primitives.push(*prim);
@@ -270,9 +285,7 @@ impl GpuRenderer {
         let mut ordered_glass_primitives = simple_primitives;
         ordered_glass_primitives.extend(liquid_primitives);
 
-        self.prepare_glass_draw(backdrop, &ordered_glass_primitives);
-
-        // Create single command encoder for entire frame
+        // The background, into the backdrop and the target
         let mut encoder = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
@@ -369,125 +382,23 @@ impl GpuRenderer {
             }
         }
 
-        // Pass 3: Render glass primitives with backdrop blur
-        if simple_count > 0 || liquid_count > 0 {
-            let glass_bind_group = self
-                .cached_glass
-                .as_ref()
-                .unwrap()
-                .bind_group
-                .as_ref()
-                .unwrap();
-
-            let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("Glass Render Pass"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: target,
-                    resolve_target: None,
-                    depth_slice: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Load,
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: None,
-                timestamp_writes: None,
-                occlusion_query_set: None,
-            });
-
-            // Render simple glass primitives with simple_glass pipeline
-            if simple_count > 0 {
-                render_pass.set_pipeline(self.effect_pipelines.simple_glass.as_ref().unwrap());
-                render_pass.set_bind_group(0, glass_bind_group, &[]);
-                render_pass.draw(0..6, 0..simple_count as u32);
-            }
-
-            // Render liquid glass primitives with glass pipeline
-            if liquid_count > 0 {
-                render_pass.set_pipeline(self.effect_pipelines.glass.as_ref().unwrap());
-                render_pass.set_bind_group(0, glass_bind_group, &[]);
-                render_pass.draw(
-                    0..6,
-                    simple_count as u32..(simple_count + liquid_count) as u32,
-                );
-            }
-        }
-
-        // Submit background and glass passes first
+        // The backdrop is complete: glass blurs it as it is now.
         self.uploads
             .submit(&self.queue, std::iter::once(encoder.finish()));
+
+        // Pass 3: Render glass primitives with backdrop blur
+        if simple_count > 0 || liquid_count > 0 {
+            self.draw_glass_over(target, backdrop, &ordered_glass_primitives);
+        }
 
         // Pass 3b: Render nested glass primitives (glass inside glass)
         // These are glass elements that are children of other glass elements.
         // They render after parent glass, sampling from the same backdrop.
         if !batch.nested_glass_primitives.is_empty() {
-            // Split nested glass into simple and liquid
-            let mut nested_simple: Vec<GpuGlassPrimitive> = Vec::new();
-            let mut nested_liquid: Vec<GpuGlassPrimitive> = Vec::new();
-            for prim in &batch.nested_glass_primitives {
-                if prim.type_info[0] == GlassType::Simple as u32 {
-                    nested_simple.push(*prim);
-                } else {
-                    nested_liquid.push(*prim);
-                }
-            }
-            let nested_simple_count = nested_simple.len();
-            let nested_liquid_count = nested_liquid.len();
-
-            // Combine: simple first, then liquid
-            let mut ordered_nested = nested_simple;
-            ordered_nested.extend(nested_liquid);
-
-            self.prepare_glass_draw(backdrop, &ordered_nested);
-
-            let mut encoder = self
-                .device
-                .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                    label: Some("Blinc Nested Glass Encoder"),
-                });
-
-            let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("Nested Glass Render Pass"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: target,
-                    resolve_target: None,
-                    depth_slice: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Load,
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: None,
-                timestamp_writes: None,
-                occlusion_query_set: None,
-            });
-
-            let nested_bind_group = self
-                .cached_glass
-                .as_ref()
-                .unwrap()
-                .bind_group
-                .as_ref()
-                .unwrap();
-
-            if nested_simple_count > 0 {
-                render_pass.set_pipeline(self.effect_pipelines.simple_glass.as_ref().unwrap());
-                render_pass.set_bind_group(0, nested_bind_group, &[]);
-                render_pass.draw(0..6, 0..nested_simple_count as u32);
-            }
-
-            if nested_liquid_count > 0 {
-                render_pass.set_pipeline(self.effect_pipelines.glass.as_ref().unwrap());
-                render_pass.set_bind_group(0, nested_bind_group, &[]);
-                render_pass.draw(
-                    0..6,
-                    nested_simple_count as u32..(nested_simple_count + nested_liquid_count) as u32,
-                );
-            }
-
-            drop(render_pass);
-            self.uploads
-                .submit(&self.queue, std::iter::once(encoder.finish()));
+            // Simple first, then liquid
+            let mut ordered_nested = batch.nested_glass_primitives.clone();
+            ordered_nested.sort_by_key(|prim| !prim.is_type(GlassType::Simple));
+            self.draw_glass_over(target, backdrop, &ordered_nested);
         }
 
         // Foreground groups compose in their own stream after glass.

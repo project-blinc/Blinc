@@ -1,31 +1,4 @@
-//! Uniform blocks for layer effects: blur, colour matrix, drop shadow, glow and mask image.
-
-/// Uniforms for Kawase blur shader
-///
-/// Memory layout (32 bytes total, padded to 16-byte alignment):
-/// - texel_size: `vec2<f32>` (8 bytes) - inverse texture size (1/width, 1/height)
-/// - radius: `f32` (4 bytes) - blur radius
-/// - iteration: `u32` (4 bytes) - current pass iteration
-/// - blur_alpha: `u32` (4 bytes) - whether to blur alpha (1) or preserve it (0)
-/// - _pad1, _pad2, _pad3: `f32` (12 bytes) - padding to 32 bytes
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, bytemuck::Pod, bytemuck::Zeroable)]
-pub struct BlurUniforms {
-    /// Inverse texture size (1/width, 1/height)
-    pub texel_size: [f32; 2],
-    /// Blur radius
-    pub radius: f32,
-    /// Current iteration (0, 1, 2, ...) for multi-pass blur
-    pub iteration: u32,
-    /// Whether to blur alpha channel (1 = blur alpha, 0 = preserve original alpha)
-    /// Use blur_alpha=0 for element blur (preserves corner radius)
-    /// Use blur_alpha=1 for shadow blur (creates soft edges)
-    pub blur_alpha: u32,
-    /// Padding for 16-byte alignment
-    pub _pad1: f32,
-    pub _pad2: f32,
-    pub _pad3: f32,
-}
+//! Uniform blocks for layer effects: colour matrix, drop shadow, glow and mask image.
 
 /// Uniforms for color matrix shader
 ///

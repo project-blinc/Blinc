@@ -4403,10 +4403,8 @@ impl Div {
 
     /// Add a blur effect with specific quality
     ///
-    /// Quality options:
-    /// - `BlurQuality::Low` - Single-pass box blur (fastest)
-    /// - `BlurQuality::Medium` - Two-pass separable Gaussian (balanced)
-    /// - `BlurQuality::High` - Multi-pass Kawase blur (highest quality)
+    /// Each [`BlurQuality`] blurs by `radius`; a lower one costs less for a wide blur and is
+    /// less exact. [`Self::blur`] and CSS take `Medium`.
     pub fn blur_with_quality(self, radius: f32, quality: BlurQuality) -> Self {
         self.layer_effect(LayerEffect::blur_with_quality(radius, quality))
     }

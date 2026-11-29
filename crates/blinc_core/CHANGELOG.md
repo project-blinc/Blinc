@@ -6,6 +6,9 @@ All notable changes to `blinc_core` will be documented in this file.
 
 - Focus requests enter a queue for the runtime to apply after layout. Resolved focus updates do not create another request.
 
+### Changed
+- `BlurQuality` levels are all Gaussians of the blur's radius, trading cost for accuracy: `Low` shrinks the content early, `Medium` (the default, used by CSS) and `High` later.
+
 ### Added
 - `DrawContext::begin_uncut_below` and `end_uncut_below` leave the bottoms of the clips in force off what is drawn between them, for content that a renderer moves and cuts itself. Contexts that do not support it return `false`.
 - `draw::is_word_separator` says whether CSS `word-spacing` applies after a character.

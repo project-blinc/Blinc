@@ -133,8 +133,9 @@ fn glass_blurs_the_image_under_it() {
             1,
         );
         let drawn = frame(&mut context, &tree, &state(), mode);
+        // A Gaussian of the glass's 20px takes about a third of its centre from the image.
         let inside = drawn.get_pixel(60, 45).0;
-        assert!(inside[1] > 100, "mode {mode}: {inside:?}");
+        assert!((70..115).contains(&inside[1]), "mode {mode}: {inside:?}");
     }
 }
 

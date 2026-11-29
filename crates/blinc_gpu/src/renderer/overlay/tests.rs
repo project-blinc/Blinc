@@ -170,6 +170,6 @@ fn composite_scratch_path_only_footprint_includes_effects() {
     ));
     assert_eq!(
         GpuRenderer::composite_subtree_bounds(&batch, [100.0, 100.0]),
-        Some([16.0, 26.0, 48.0, 58.0])
+        Some([14.0, 24.0, 52.0, 62.0])
     );
 }

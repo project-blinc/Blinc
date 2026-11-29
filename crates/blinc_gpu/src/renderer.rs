@@ -37,6 +37,7 @@ use image_blend::ImageBlend;
 mod accessors;
 mod bind_group_layouts;
 mod blit;
+mod blur;
 mod buffers;
 #[cfg(test)]
 mod capacity_tests;
@@ -47,6 +48,7 @@ mod effect_pipelines;
 mod effects;
 mod flow;
 mod frame;
+mod glass_backdrop;
 mod glass_frame;
 mod images;
 mod init;
@@ -75,7 +77,7 @@ use crate::gradient_texture::GradientTextureCache;
 use crate::image::GpuImageInstance;
 use crate::path::PathVertex;
 use crate::primitives::{
-    BlurUniforms, ColorMatrixUniforms, DropShadowUniforms, GlassType, GlassUniforms, GlowUniforms,
+    ColorMatrixUniforms, DropShadowUniforms, GlassType, GlassUniforms, GlowUniforms,
     GpuGlassPrimitive, GpuGlyph, GpuPrimitive, MaskImageUniforms, PathUniforms, PrimitiveBatch,
     Sdf3DUniform, SdfPipelineCategory, SdfVertexInstance, Uniforms, Viewport3D,
 };
@@ -176,8 +178,8 @@ struct Pipelines {
 
 /// Effect pipelines lazily created on first use to reduce GPU memory for simple apps
 struct EffectPipelines {
-    /// Pipeline for Kawase blur effect
-    blur: Option<wgpu::RenderPipeline>,
+    /// Pipelines of the Gaussian blur
+    blur: Option<blur::BlurPipelines>,
     /// Pipeline for color matrix transformation
     color_matrix: Option<wgpu::RenderPipeline>,
     /// Pipeline for drop shadow effect
@@ -227,8 +229,8 @@ struct Buffers {
     path_vertices: Option<wgpu::Buffer>,
     /// Index buffer for path geometry (dynamic, recreated as needed)
     path_indices: Option<wgpu::Buffer>,
-    /// Pre-allocated uniform buffers for multi-pass blur (one per pass, max 8) — lazily created
-    blur_uniforms_pool: Option<Vec<wgpu::Buffer>>,
+    /// Uniforms of the blur's passes — lazily created
+    blur_uniforms: Option<wgpu::Buffer>,
     /// Uniform buffer of the layer composite blits, written before each; lazily created
     composite_uniforms: Option<wgpu::Buffer>,
     /// Cached uniform buffer for drop shadow effect — lazily created
@@ -276,8 +278,6 @@ struct BindGroups {
 struct CachedGlassResources {
     /// Sampler for backdrop texture (reused across frames)
     sampler: wgpu::Sampler,
-    /// Cached bind group (valid when backdrop texture hasn't changed)
-    bind_group: Option<wgpu::BindGroup>,
     data: Option<glass::GlassDataTexture>,
 }
 

@@ -1,85 +1,10 @@
 //! The layer effect pipelines (blur, colour matrix, drop shadow, glow, mask image) and clearing a target.
 
 use super::GpuRenderer;
-use crate::primitives::{
-    BlurUniforms, ColorMatrixUniforms, DropShadowUniforms, GlowUniforms, Uniforms,
-};
-use crate::shaders::{
-    BLUR_SHADER, COLOR_MATRIX_SHADER, DROP_SHADOW_SHADER, GLOW_SHADER, MASK_IMAGE_SHADER,
-};
+use crate::primitives::{ColorMatrixUniforms, DropShadowUniforms, GlowUniforms, Uniforms};
+use crate::shaders::{COLOR_MATRIX_SHADER, DROP_SHADOW_SHADER, GLOW_SHADER, MASK_IMAGE_SHADER};
 
 impl GpuRenderer {
-    /// Lazily create the blur effect pipeline and its uniform buffers
-    pub(super) fn ensure_blur_pipeline(&mut self) {
-        if self.effect_pipelines.blur.is_some() {
-            return;
-        }
-
-        let shader = self
-            .device
-            .create_shader_module(wgpu::ShaderModuleDescriptor {
-                label: Some("Blur Effect Shader"),
-                source: wgpu::ShaderSource::Wgsl(BLUR_SHADER.into()),
-            });
-
-        let layout = self
-            .device
-            .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-                label: Some("Blur Effect Pipeline Layout"),
-                bind_group_layouts: &[&self.bind_group_layouts.blur],
-                push_constant_ranges: &[],
-            });
-
-        let targets = &[Some(wgpu::ColorTargetState {
-            format: self.texture_format,
-            blend: None,
-            write_mask: wgpu::ColorWrites::ALL,
-        })];
-
-        self.effect_pipelines.blur = Some(self.device.create_render_pipeline(
-            &wgpu::RenderPipelineDescriptor {
-                label: Some("Blur Effect Pipeline"),
-                layout: Some(&layout),
-                vertex: wgpu::VertexState {
-                    module: &shader,
-                    entry_point: Some("vs_main"),
-                    buffers: &[],
-                    compilation_options: wgpu::PipelineCompilationOptions::default(),
-                },
-                fragment: Some(wgpu::FragmentState {
-                    module: &shader,
-                    entry_point: Some("fs_kawase_blur"),
-                    targets,
-                    compilation_options: wgpu::PipelineCompilationOptions::default(),
-                }),
-                primitive: wgpu::PrimitiveState {
-                    topology: wgpu::PrimitiveTopology::TriangleList,
-                    ..Default::default()
-                },
-                depth_stencil: None,
-                multisample: wgpu::MultisampleState::default(),
-                multiview: None,
-                cache: None,
-            },
-        ));
-
-        // Also create the 8 uniform buffers for multi-pass blur
-        if self.buffers.blur_uniforms_pool.is_none() {
-            self.buffers.blur_uniforms_pool = Some(
-                (0..8)
-                    .map(|i| {
-                        self.device.create_buffer(&wgpu::BufferDescriptor {
-                            label: Some(&format!("Blur Uniforms Pass {i}")),
-                            size: std::mem::size_of::<BlurUniforms>() as u64,
-                            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-                            mapped_at_creation: false,
-                        })
-                    })
-                    .collect(),
-            );
-        }
-    }
-
     /// Lazily create the color matrix effect pipeline and its uniform buffer
     pub(super) fn ensure_color_matrix_pipeline(&mut self) {
         if self.effect_pipelines.color_matrix.is_some() {

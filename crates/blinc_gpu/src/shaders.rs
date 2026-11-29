@@ -213,10 +213,8 @@ pub const IMAGE_DT_SHADER: &str = crate::sdf_russl::image_dt::WGSL;
 /// - Source and destination rectangle mapping
 pub const LAYER_COMPOSITE_SHADER: &str = crate::shaders_russl::layer_composite::WGSL;
 
-/// Kawase blur shader for layer effects
-///
-/// Implements multi-pass Kawase blur which approximates Gaussian blur
-/// with better performance. Each pass samples 5 points in an X pattern.
+/// Gaussian blur shader for layer effects and backdrops: it shrinks the input by halvings, blurs
+/// it along rows and columns, and draws the result back at full size.
 pub const BLUR_SHADER: &str = crate::shaders_russl::blur::WGSL;
 
 /// Color matrix shader for layer effects

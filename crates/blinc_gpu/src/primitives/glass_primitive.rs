@@ -1,6 +1,12 @@
 //! Glass instances and the 3D group shape descriptor.
 
 use super::{ClipType, GlassType};
+use blinc_core::BlurQuality;
+
+/// The bits of `type_info[0]` that hold the glass type; the two above them hold the blur's
+/// quality, zero for `Medium`.
+const TYPE_BITS: u32 = 0xff;
+const QUALITY_SHIFT: u32 = 8;
 
 /// Max shapes per 3D group (practical limit for uniform/storage buffer)
 pub const MAX_GROUP_SHAPES: usize = 16;
@@ -125,6 +131,35 @@ impl GpuGlassPrimitive {
         self
     }
 
+    /// Set how the blur trades cost for accuracy
+    pub fn with_blur_quality(mut self, quality: BlurQuality) -> Self {
+        let bits = match quality {
+            BlurQuality::Medium => 0,
+            BlurQuality::Low => 1,
+            BlurQuality::High => 2,
+        };
+        self.type_info[0] = (self.type_info[0] & TYPE_BITS) | (bits << QUALITY_SHIFT);
+        self
+    }
+
+    /// The quality of the blur
+    pub fn blur_quality(&self) -> BlurQuality {
+        match self.type_info[0] >> QUALITY_SHIFT {
+            1 => BlurQuality::Low,
+            2 => BlurQuality::High,
+            _ => BlurQuality::Medium,
+        }
+    }
+
+    /// Whether the glass is of `glass_type`
+    pub fn is_type(&self, glass_type: GlassType) -> bool {
+        self.type_info[0] & TYPE_BITS == glass_type as u32
+    }
+
+    fn set_type(&mut self, glass_type: GlassType) {
+        self.type_info[0] = (self.type_info[0] & !TYPE_BITS) | glass_type as u32;
+    }
+
     /// Set saturation (1.0 = normal, 0.0 = grayscale, >1.0 = oversaturated)
     pub fn with_saturation(mut self, saturation: f32) -> Self {
         self.params[1] = saturation;
@@ -145,41 +180,41 @@ impl GpuGlassPrimitive {
 
     /// Set glass type/style
     pub fn with_glass_type(mut self, glass_type: GlassType) -> Self {
-        self.type_info[0] = glass_type as u32;
+        self.set_type(glass_type);
         self
     }
 
     /// Ultra-thin glass preset (very subtle blur)
     pub fn ultra_thin(mut self) -> Self {
-        self.type_info[0] = GlassType::UltraThin as u32;
+        self.set_type(GlassType::UltraThin);
         self.params[0] = 10.0; // Less blur
         self
     }
 
     /// Thin glass preset
     pub fn thin(mut self) -> Self {
-        self.type_info[0] = GlassType::Thin as u32;
+        self.set_type(GlassType::Thin);
         self.params[0] = 15.0;
         self
     }
 
     /// Regular glass preset (default)
     pub fn regular(mut self) -> Self {
-        self.type_info[0] = GlassType::Regular as u32;
+        self.set_type(GlassType::Regular);
         self.params[0] = 20.0;
         self
     }
 
     /// Thick glass preset (stronger effect)
     pub fn thick(mut self) -> Self {
-        self.type_info[0] = GlassType::Thick as u32;
+        self.set_type(GlassType::Thick);
         self.params[0] = 30.0;
         self
     }
 
     /// Chrome/metallic glass preset
     pub fn chrome(mut self) -> Self {
-        self.type_info[0] = GlassType::Chrome as u32;
+        self.set_type(GlassType::Chrome);
         self.params[0] = 25.0;
         self.params[1] = 0.8; // Slightly desaturated
         self

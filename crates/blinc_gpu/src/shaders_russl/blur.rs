@@ -1,23 +1,27 @@
-//! Layer effect: Kawase blur, a multi-pass approximation of a Gaussian that samples a plus
-//! pattern at an offset growing with the pass, and a single-pass box blur for low quality. Both
-//! have an alpha mode: 0 blurs the element (colour weighted by alpha), 1 blurs only the alpha for
-//! a shadow shape, 2 (Kawase only) passes the centre sample through to restore alpha.
+//! A Gaussian blur taken on a copy of the input shrunk by halvings. `fs_halve` halves,
+//! `fs_premultiply` premultiplies straight colour at full size, `fs_blur` blurs along one axis
+//! and `fs_enlarge` draws a shrunk result back at full size. Every read stays inside `bounds`.
 
 russl::russl! {
     use super::layer_quad::{LayerQuadOut, layer_quad_vertex};
 
     struct BlurUniforms {
-        // Inverse texture size (1/width, 1/height)
-        texel_size: Vec2,
-        // Base blur radius
-        radius: f32,
-        // Current iteration (0, 1, 2, ...); it sets the sample offset
-        iteration: u32,
-        // Whether to blur alpha (1) or preserve the original alpha (0)
-        blur_alpha: u32,
-        _pad1: f32,
-        _pad2: f32,
-        _pad3: f32,
+        // The texel centres of the input that reads stay inside: min x, min y, max x, max y.
+        bounds: Vec4,
+        // One texel along the axis `fs_blur` blurs: (1, 0) or (0, 1).
+        axis: Vec2,
+        // How many output pixels one input texel covers, for `fs_enlarge`.
+        scale: f32,
+        // 1: the input holds straight colour.
+        premultiply: u32,
+        // 1: write straight colour.
+        unpremultiply: u32,
+        // How many pairs of taps `fs_blur` takes.
+        pairs: u32,
+        _pad0: u32,
+        _pad1: u32,
+        // The Gaussian as pairs of an offset in texels and a weight, two to a vector.
+        taps: [Vec4; 37],
     }
 
     #[group(0)] #[binding(0)] static UNIFORMS: Uniform<BlurUniforms>;
@@ -29,98 +33,70 @@ russl::russl! {
         return layer_quad_vertex(vertex_index);
     }
 
-    #[fragment]
-    #[location(0)]
-    fn fs_kawase_blur(input: LayerQuadOut) -> Vec4 {
-        // Each pass samples at an offset scaled by the radius; more passes spread the blur further.
-        let base_offset = (UNIFORMS.iteration as f32) + 0.5;
-        let spread = max(UNIFORMS.radius * 0.4, 1.0);
-        let offset = base_offset * spread;
-        let pixel_offset = offset * UNIFORMS.texel_size;
-
-        // Sample in a + pattern (up, down, left, right).
-        let uv_up = clamp(input.uv + Vec2::new(0.0, -pixel_offset.y), Vec2::splat(0.0), Vec2::splat(1.0));
-        let uv_down = clamp(input.uv + Vec2::new(0.0, pixel_offset.y), Vec2::splat(0.0), Vec2::splat(1.0));
-        let uv_left = clamp(input.uv + Vec2::new(-pixel_offset.x, 0.0), Vec2::splat(0.0), Vec2::splat(1.0));
-        let uv_right = clamp(input.uv + Vec2::new(pixel_offset.x, 0.0), Vec2::splat(0.0), Vec2::splat(1.0));
-
-        let s0 = INPUT_TEXTURE.sample(INPUT_SAMPLER, input.uv);
-        let s1 = INPUT_TEXTURE.sample(INPUT_SAMPLER, uv_up);
-        let s2 = INPUT_TEXTURE.sample(INPUT_SAMPLER, uv_down);
-        let s3 = INPUT_TEXTURE.sample(INPUT_SAMPLER, uv_left);
-        let s4 = INPUT_TEXTURE.sample(INPUT_SAMPLER, uv_right);
-
-        if UNIFORMS.blur_alpha == 0u32 {
-            // CSS filter blur: all of RGBA, with the colour weighted by alpha so transparent edges
-            // do not darken. The alpha-restore pass (mode 2) fixes the corners after the passes.
-            let total_alpha = s0.w + s1.w + s2.w + s3.w + s4.w;
-            let avg_alpha = total_alpha / 5.0;
-
-            if avg_alpha < 0.001 {
-                return Vec4::new(0.0, 0.0, 0.0, 0.0);
-            }
-
-            let weighted_rgb = s0.xyz * s0.w + s1.xyz * s1.w + s2.xyz * s2.w + s3.xyz * s3.w + s4.xyz * s4.w;
-            let avg_rgb = weighted_rgb / total_alpha;
-
-            return Vec4::new(avg_rgb, avg_alpha);
-        } else if UNIFORMS.blur_alpha == 1u32 {
-            // Shadow blur: only the alpha, with white RGB since the drop shadow pass colours it.
-            let total_alpha = s0.w + s1.w + s2.w + s3.w + s4.w;
-            let avg_alpha = total_alpha / 5.0;
-
-            return Vec4::new(1.0, 1.0, 1.0, avg_alpha);
-        } else {
-            // Mode 2: the centre sample only, for the alpha-restore pass.
-            return s0;
+    // The texel at `at`, held inside the bounds, premultiplied.
+    fn texel(at: Vec2) -> Vec4 {
+        let held = clamp(at, UNIFORMS.bounds.xy, UNIFORMS.bounds.zw);
+        let colour = INPUT_TEXTURE.load(held.as_ivec2(), 0);
+        if UNIFORMS.premultiply == 1u32 {
+            return Vec4::new(colour.xyz * colour.w, colour.w);
         }
+        return colour;
     }
 
-    // Single-pass box blur for low quality mode.
-    #[fragment]
-    #[location(0)]
-    fn fs_box_blur(input: LayerQuadOut) -> Vec4 {
-        let radius = (UNIFORMS.radius as i32);
-        let center = INPUT_TEXTURE.sample(INPUT_SAMPLER, input.uv);
-
-        if UNIFORMS.blur_alpha == 0u32 {
-            // Element blur: preserve alpha, blur RGB weighted by alpha.
-            let mut weighted_rgb = Vec3::splat(0.0);
-            let mut total_alpha = 0.0;
-
-            for x in -radius..(radius + 1) {
-                for y in -radius..(radius + 1) {
-                    let offset = Vec2::new(x as f32, y as f32) * UNIFORMS.texel_size;
-                    let sample_uv = clamp(input.uv + offset, Vec2::splat(0.0), Vec2::splat(1.0));
-                    let s = INPUT_TEXTURE.sample(INPUT_SAMPLER, sample_uv);
-                    weighted_rgb += s.xyz * s.w;
-                    total_alpha += s.w;
-                }
-            }
-
-            if total_alpha < 0.001 {
+    // Premultiplied `colour` as the pass writes it.
+    fn written(colour: Vec4) -> Vec4 {
+        if UNIFORMS.unpremultiply == 1u32 {
+            if colour.w < 0.0001 {
                 return Vec4::new(0.0, 0.0, 0.0, 0.0);
             }
-
-            let avg_rgb = weighted_rgb / total_alpha;
-            return Vec4::new(avg_rgb, center.w);
-        } else {
-            // Shadow blur: only the alpha, with white RGB.
-            let mut total_alpha = 0.0;
-            let mut samples = 0.0;
-
-            for x in -radius..(radius + 1) {
-                for y in -radius..(radius + 1) {
-                    let offset = Vec2::new(x as f32, y as f32) * UNIFORMS.texel_size;
-                    let sample_uv = clamp(input.uv + offset, Vec2::splat(0.0), Vec2::splat(1.0));
-                    let s = INPUT_TEXTURE.sample(INPUT_SAMPLER, sample_uv);
-                    total_alpha += s.w;
-                    samples += 1.0;
-                }
-            }
-
-            let avg_alpha = total_alpha / samples;
-            return Vec4::new(1.0, 1.0, 1.0, avg_alpha);
+            return Vec4::new(colour.xyz / colour.w, colour.w);
         }
+        return colour;
+    }
+
+    // Half the size, each texel the mean of the four it covers.
+    #[fragment]
+    #[location(0)]
+    fn fs_halve(input: LayerQuadOut) -> Vec4 {
+        let first = floor(input.position.xy) * 2.0 + Vec2::splat(0.5);
+        let sum = texel(first)
+            + texel(first + Vec2::new(1.0, 0.0))
+            + texel(first + Vec2::new(0.0, 1.0))
+            + texel(first + Vec2::new(1.0, 1.0));
+        return sum * 0.25;
+    }
+
+    #[fragment]
+    #[location(0)]
+    fn fs_premultiply(input: LayerQuadOut) -> Vec4 {
+        return texel(input.position.xy);
+    }
+
+    // The blur along one axis, of premultiplied colour. Each fetch lies between two texels and
+    // takes both.
+    #[fragment]
+    #[location(0)]
+    fn fs_blur(input: LayerQuadOut) -> Vec4 {
+        let size = INPUT_TEXTURE.dimensions().as_vec2();
+        let mut sum = Vec4::splat(0.0);
+        for p in 0u32..UNIFORMS.pairs {
+            let two = UNIFORMS.taps[p / 2u32];
+            let mut tap = two.xy;
+            if (p % 2u32) == 1u32 {
+                tap = two.zw;
+            }
+            let at = clamp(input.position.xy + UNIFORMS.axis * tap.x, UNIFORMS.bounds.xy, UNIFORMS.bounds.zw);
+            sum += INPUT_TEXTURE.sample_level(INPUT_SAMPLER, at / size, 0.0) * tap.y;
+        }
+        return written(sum);
+    }
+
+    // A shrunk result drawn at full size.
+    #[fragment]
+    #[location(0)]
+    fn fs_enlarge(input: LayerQuadOut) -> Vec4 {
+        let size = INPUT_TEXTURE.dimensions().as_vec2();
+        let at = clamp(input.position.xy / UNIFORMS.scale, UNIFORMS.bounds.xy, UNIFORMS.bounds.zw);
+        return written(INPUT_TEXTURE.sample_level(INPUT_SAMPLER, at / size, 0.0));
     }
 }

@@ -38,6 +38,21 @@ russl::russl! {
     #[group(0)] #[binding(2)] pub static BACKDROP_TEXTURE: Texture2D<f32>;
     #[group(0)] #[binding(3)] pub static BACKDROP_SAMPLER: Sampler;
 
+    // The backdrop at `uv`, which the renderer has blurred as the element asks, held half a texel
+    // inside the clip so that nothing outside it is read. Level 0 explicitly: a fragment stage
+    // discards shadow-only fragments first, which makes the control flow non-uniform, where an
+    // implicit-derivative sample is not allowed.
+    pub fn backdrop_at(uv: Vec2, clip_bounds: Vec4) -> Vec4 {
+        let mut at = uv;
+        if clip_bounds.x > -5000.0 {
+            let half = Vec2::splat(0.5) / BACKDROP_TEXTURE.dimensions().as_vec2();
+            let low = clip_bounds.xy / GLASS_UNIFORMS.sample_size + half;
+            let high = (clip_bounds.xy + clip_bounds.zw) / GLASS_UNIFORMS.sample_size - half;
+            at = clamp(uv, low, max(low, high));
+        }
+        return textureSampleLevel(BACKDROP_TEXTURE, BACKDROP_SAMPLER, at, 0.0);
+    }
+
     #if TIER == 2
         #[group(0)] #[binding(1)] static PRIM_DATA: Texture2D<f32>;
 
