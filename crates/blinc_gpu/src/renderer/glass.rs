@@ -87,6 +87,7 @@ impl GpuRenderer {
             GlassClip::Primitive => (0.0, GlassUniforms::NO_IMAGE_CLIP, [0.0; 4]),
             GlassClip::Image { bounds, radius } => (1.0, bounds, radius),
         };
+        let texels = backdrop.texture().size();
         let uniforms = GlassUniforms {
             viewport_size: [self.viewport_size.0 as f32, self.viewport_size.1 as f32],
             time: blinc_core::FrameClock::now_secs(),
@@ -95,6 +96,8 @@ impl GpuRenderer {
             origin,
             image_clip_bounds,
             image_clip_radius,
+            backdrop_size: [texels.width as f32, texels.height as f32],
+            _padding: [0.0; 2],
         };
         self.uploads.write(
             &self.device,
@@ -219,8 +222,9 @@ impl GpuRenderer {
 
     /// Gives back the blurred copies of a draw that has been submitted.
     pub(super) fn release_glass(&mut self, draw: GlassDraw) {
+        let frame = self.current_frame();
         for texture in draw.blurred {
-            self.layer_texture_cache.release(texture);
+            self.blur_textures.release(texture, frame);
         }
     }
 

@@ -42,11 +42,12 @@ fn data_texture_rows_hold_every_primitive_field() {
 #[test]
 fn glass_uniform_layout_keeps_tight_target_and_backdrop_frames_separate() {
     use blinc_gpu::primitives::GlassUniforms;
-    assert_eq!(std::mem::size_of::<GlassUniforms>(), 64);
+    assert_eq!(std::mem::size_of::<GlassUniforms>(), 80);
     assert_eq!(std::mem::offset_of!(GlassUniforms, sample_size), 16);
     assert_eq!(std::mem::offset_of!(GlassUniforms, origin), 24);
     assert_eq!(std::mem::offset_of!(GlassUniforms, image_clip_bounds), 32);
     assert_eq!(std::mem::offset_of!(GlassUniforms, image_clip_radius), 48);
+    assert_eq!(std::mem::offset_of!(GlassUniforms, backdrop_size), 64);
 }
 
 /// The SDF shaders read the viewport, the multisample flag and the frame time from one 16-byte

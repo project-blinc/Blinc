@@ -53,6 +53,10 @@ pub struct GlassUniforms {
     pub image_clip_bounds: [f32; 4],
     /// Its corner radii (top-left, top-right, bottom-right, bottom-left).
     pub image_clip_radius: [f32; 4],
+    /// The texels of the backdrop as it is. A blurred copy of it is shrunk by a power of two
+    /// and rounded up, so a draw scales its coordinates by how far the copy reaches past it.
+    pub backdrop_size: [f32; 2],
+    pub _padding: [f32; 2],
 }
 
 impl GlassUniforms {

@@ -345,6 +345,7 @@ impl GpuRenderer {
     /// Get estimated total GPU texture memory usage in bytes.
     pub fn estimated_texture_memory(&self) -> u64 {
         let layer_bytes = self.layer_texture_cache.stats().total_memory_bytes();
-        self.memory_budget.total_tracked_bytes(layer_bytes)
+        self.memory_budget
+            .total_tracked_bytes(layer_bytes + self.blur_textures.bytes())
     }
 }

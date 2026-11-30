@@ -8,7 +8,7 @@ All notable changes to `blinc_gpu` will be documented in this file.
 - `GpuRenderer::apply_blur` takes a `BlurQuality` in place of a pass count. `apply_blur_with_alpha`, `apply_shadow_blur` and `BlurUniforms` are removed.
 - `GpuGlassPrimitive::type_info[0]` holds the blur's quality above the glass type; compare types with `is_type`.
 - `GpuGlassPrimitive` gains `optics`, the aberration, bevel and device scale of its rim, and is 160 bytes.
-- `GlassUniforms` gains `image_clip_bounds` and `image_clip_radius`, a rounded rect that cuts a glass draw, and is 64 bytes.
+- `GlassUniforms` gains `image_clip_bounds` and `image_clip_radius`, a rounded rect that cuts a glass draw, and `backdrop_size`. It is 80 bytes.
 
 ### Added
 - Liquid glass parts red and blue at its rim by `aberration`, and `bevel` sets the width and strength of the rim, curving it inward below zero. `GpuGlassPrimitive::with_optics` sets them.
@@ -19,6 +19,7 @@ All notable changes to `blinc_gpu` will be documented in this file.
 - Glass and `backdrop-filter` blur by a Gaussian of the radius: the renderer blurs a copy of the backdrop for each radius, quality and clip, and glass samples it once, in place of 73 samples a pixel that left copies of fine detail.
 - A glass blur and the rim of liquid glass scale with the display and with transforms, as the glass shadow does. They were taken in device pixels, half the size on a 2x display.
 - `filter: blur()` and `LayerEffect::Blur` blur by a Gaussian of the radius, as CSS does. A wide blur spread several times too far and left a comb pattern. `BlurQuality`, which nothing read, now sets how far the content is shrunk before it is blurred.
+- Blurred glass costs less CPU time and GPU memory: it samples the shrunk blurred copy in place of one drawn back at full size, the textures of that blur are kept from frame to frame, and a wide blur over a large area is shrunk once more.
 - Glass in a clipped or rounded container draws in one render pass, where it took four. This also holds where the clip cuts it, and lowers the CPU time and GPU memory of a frame with such glass. A fade, a transform or a clip of another shape still takes four.
 - Glass passes record into the command encoder of the frame, as other passes do.
 - Translucent shapes and paths drawn through a multisampled overlay are blended once. Their alpha was applied twice, so a stacked layer's 20% background showed at 4%.

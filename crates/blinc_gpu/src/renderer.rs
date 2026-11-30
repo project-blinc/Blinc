@@ -38,6 +38,7 @@ mod accessors;
 mod bind_group_layouts;
 mod blit;
 mod blur;
+mod blur_textures;
 mod buffers;
 #[cfg(test)]
 mod capacity_tests;
@@ -49,6 +50,8 @@ mod effects;
 mod flow;
 mod frame;
 mod glass_backdrop;
+#[cfg(test)]
+mod glass_blur_tests;
 mod glass_frame;
 mod images;
 mod init;
@@ -402,6 +405,8 @@ pub struct GpuRenderer {
     overlay_alpha: Option<overlay::AlphaPass>,
     /// Cached glass resources (avoids per-frame allocation)
     cached_glass: Option<CachedGlassResources>,
+    /// The textures of blurred backdrops, kept from frame to frame.
+    blur_textures: blur_textures::BlurTextures,
     /// Placeholder glyph atlas texture view (1x1 transparent) for SDF bind group
     placeholder_glyph_atlas_view: wgpu::TextureView,
     /// Placeholder color glyph atlas texture view (1x1 transparent) for SDF bind group

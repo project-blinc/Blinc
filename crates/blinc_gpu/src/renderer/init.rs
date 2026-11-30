@@ -418,6 +418,7 @@ impl GpuRenderer {
             overlay_targets: super::overlay_targets::OverlayTargets::default(),
             overlay_alpha: None,
             cached_glass: None,
+            blur_textures: Default::default(),
             placeholder_glyph_atlas_view,
             placeholder_color_glyph_atlas_view,
             glyph_sampler,

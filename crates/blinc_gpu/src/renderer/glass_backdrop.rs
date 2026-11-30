@@ -1,7 +1,7 @@
 //! The blurred copies of the backdrop that glass samples: one for each radius, quality and clip
 //! the glass of a draw asks for, made over the part those elements read.
 
-use super::blur::BlurArea;
+use super::blur::{BlurArea, BlurOutput};
 use super::{GpuRenderer, LayerTexture};
 use crate::primitives::{GlassType, GpuGlassPrimitive};
 use blinc_core::BlurQuality;
@@ -93,7 +93,8 @@ impl BackdropBlur {
 }
 
 impl GpuRenderer {
-    /// `backdrop`, which holds a frame of `frame` pixels, blurred as `blur` asks.
+    /// `backdrop`, which holds a frame of `frame` pixels, blurred as `blur` asks, on a copy
+    /// shrunk as the blur allows. Give it back to the textures kept for backdrops.
     pub(super) fn blur_backdrop(
         &mut self,
         backdrop: &wgpu::TextureView,
@@ -108,7 +109,8 @@ impl GpuRenderer {
         ];
         let deviation = per_pixel.map(|scale| blur.radius * scale);
         let area = blur.area(size, per_pixel);
-        self.blur_texture(backdrop, size, deviation, blur.quality, false, area)
+        let output = BlurOutput::Shrunk;
+        self.blur_texture(backdrop, size, deviation, blur.quality, false, area, output)
     }
 }
 

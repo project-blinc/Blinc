@@ -14,6 +14,9 @@ russl::russl! {
         // The rounded rect clip of the image the glass belongs to, none at a very negative x.
         pub image_clip_bounds: Vec4,
         pub image_clip_radius: Vec4,
+        // The texels of the backdrop as it is.
+        pub backdrop_size: Vec2,
+        pub padding: Vec2,
     }
 
     pub struct GlassPrimitive {
@@ -47,13 +50,19 @@ russl::russl! {
     // inside the clip so that nothing outside it is read. Level 0 explicitly: a fragment stage
     // discards shadow-only fragments first, which makes the control flow non-uniform, where an
     // implicit-derivative sample is not allowed.
+    //
+    // The texture may be the blurred copy, shrunk by a power of two and rounded up. Its texels
+    // then reach past the backdrop, and `uv` is scaled to the part of it the backdrop covers.
     pub fn backdrop_at(uv: Vec2, clip_bounds: Vec4) -> Vec4 {
-        let mut at = uv;
+        let texels = BACKDROP_TEXTURE.dimensions().as_vec2();
+        let factor = exp2(ceil(log2(GLASS_UNIFORMS.backdrop_size / texels) - Vec2::splat(0.01)));
+        let scale = GLASS_UNIFORMS.backdrop_size / (factor * texels);
+        let mut at = uv * scale;
         if clip_bounds.x > -5000.0 {
-            let half = Vec2::splat(0.5) / BACKDROP_TEXTURE.dimensions().as_vec2();
-            let low = clip_bounds.xy / GLASS_UNIFORMS.sample_size + half;
-            let high = (clip_bounds.xy + clip_bounds.zw) / GLASS_UNIFORMS.sample_size - half;
-            at = clamp(uv, low, max(low, high));
+            let half = Vec2::splat(0.5) / texels;
+            let low = clip_bounds.xy / GLASS_UNIFORMS.sample_size * scale + half;
+            let high = (clip_bounds.xy + clip_bounds.zw) / GLASS_UNIFORMS.sample_size * scale - half;
+            at = clamp(at, low, max(low, high));
         }
         return textureSampleLevel(BACKDROP_TEXTURE, BACKDROP_SAMPLER, at, 0.0);
     }
