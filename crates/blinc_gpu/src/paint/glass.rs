@@ -1,7 +1,7 @@
 //! Retain glass and its backdrop scope in native visual groups.
 use super::GpuPaintContext;
 use crate::primitives::{DynamicImage, GpuGlassPrimitive, LayerCommand};
-use blinc_core::Rect;
+use blinc_core::{LayerConfig, Rect};
 
 /// A recorded glass draw with owned clips and a tight retained-image footprint.
 ///
@@ -58,6 +58,27 @@ impl GpuPaintContext<'_> {
     /// Enable retained glass for backdrop-aware ordered dispatch.
     pub fn enable_glass_layers(&mut self) {
         self.glass_layers = true;
+    }
+
+    pub(super) fn begin_glass_layer(&mut self, id: u64, config: LayerConfig) -> bool {
+        if !self.glass_layers || !self.emit_foreground() {
+            return false;
+        }
+        // Glass samples what was painted before it, so it keeps its place in the paint order.
+        // Moving glass samples what is under it wherever it is, and goes where it is moved.
+        let moving = self.moving_glass_depth == Some(self.motion_subtree_depth);
+        let dynamic = std::mem::replace(&mut self.moving_groups_dynamic, moving);
+        let layer = config.id;
+        let began = self.begin_cross_stream_layer(id, config);
+        self.moving_groups_dynamic = dynamic;
+        if !began {
+            return false;
+        }
+        self.layer_stack.last_mut().unwrap().captures_glass = true;
+        if moving && let Some(layer) = layer {
+            self.active_batch_mut().add_moving_glass(id, layer);
+        }
+        true
     }
 
     pub(super) fn capture_group_glass(

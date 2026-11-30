@@ -11,6 +11,9 @@ russl::russl! {
         pub clip_in_image: f32,
         pub sample_size: Vec2,
         pub origin: Vec2,
+        // The rounded rect clip of the image the glass belongs to, none at a very negative x.
+        pub image_clip_bounds: Vec4,
+        pub image_clip_radius: Vec4,
     }
 
     pub struct GlassPrimitive {

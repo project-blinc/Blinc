@@ -15,6 +15,7 @@ mod glyph;
 mod gpu_primitive;
 mod kinds;
 mod layer_command;
+mod moving_glass;
 mod uniforms;
 mod viewport3d;
 

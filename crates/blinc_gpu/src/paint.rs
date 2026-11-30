@@ -62,6 +62,7 @@ mod element_state;
 mod glass;
 mod gpu_pass;
 mod mesh;
+mod moving_glass;
 mod native_clip;
 mod overlay;
 mod particles;
@@ -174,6 +175,10 @@ pub struct GpuPaintContext<'a> {
     motion_subtree_depth: u32,
     /// Outermost motion scope retained by an open static group.
     static_motion_depth: Option<u32>,
+    /// Whether the caller moves glass in the dynamic batch.
+    allows_moving_glass: bool,
+    /// The depth of the motion scope of the moving glass being painted.
+    moving_glass_depth: Option<u32>,
     /// How deep the walker currently is inside `is_overlay_root`
     /// subtrees specifically (portals / popovers / dropdowns /
     /// dialogs / toasts). Tracked separately from
@@ -433,6 +438,14 @@ impl<'a> DrawContext for GpuPaintContext<'a> {
         // Override the no-op trait default with our depth-counter
         // tracker so emit sites route to `dynamic_batch`.
         GpuPaintContext::push_motion_subtree(self)
+    }
+
+    fn allows_moving_glass(&self) -> bool {
+        self.allows_moving_glass
+    }
+
+    fn push_moving_glass_subtree(&mut self) {
+        self.begin_moving_glass_subtree();
     }
 
     fn set_motion_node_ordinal(&mut self, ordinal: u32) -> u32 {
@@ -856,18 +869,7 @@ impl<'a> DrawContext for GpuPaintContext<'a> {
         self.glass_layers
     }
     fn push_glass_layer(&mut self, id: u64, config: LayerConfig) -> bool {
-        if !self.glass_layers || !self.emit_foreground() {
-            return false;
-        }
-        // Glass samples what was painted before it, so it keeps its place in the paint order.
-        let dynamic = std::mem::replace(&mut self.moving_groups_dynamic, false);
-        let began = self.begin_cross_stream_layer(id, config);
-        self.moving_groups_dynamic = dynamic;
-        if !began {
-            return false;
-        }
-        self.layer_stack.last_mut().unwrap().captures_glass = true;
-        true
+        self.begin_glass_layer(id, config)
     }
     fn defer_image(&mut self, id: u64) -> bool {
         self.capture_image(id)

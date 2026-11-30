@@ -23,15 +23,16 @@ impl RenderContext {
         target_view: &wgpu::TextureView,
         canvas_overlays: &[&CanvasOverlay],
     ) {
+        let each_frame = !self.static_foreground_baked;
         let foreground = self
             .cached_bg_batch
             .as_ref()
-            .filter(|batch| batch.has_foreground_content())
+            .filter(|batch| each_frame && batch.has_foreground_content())
             .map(PrimitiveBatch::foreground_batch);
         let fg_glyphs = self
             .cached_fg_glyphs
             .as_ref()
-            .filter(|v| !v.is_empty())
+            .filter(|v| each_frame && !v.is_empty())
             .cloned();
         let has_canvas_fg = canvas_overlays.iter().any(|overlay| {
             !overlay.foreground_primitives.is_empty() || !overlay.foreground_batches.is_empty()
@@ -190,10 +191,14 @@ impl RenderContext {
     ) {
         self.rebind_glyph_atlas_for_overlay();
         let moved = self.resolve_dynamic_batch();
+        let backdrop = self.moving_glass_backdrop();
         if let Some(batch) = self.cached_dynamic_batch.as_ref()
             && (!batch.primitives.is_empty() || batch.has_paths() || batch.has_ordered_draws())
         {
-            if batch.requires_ordered_rendering() {
+            if let Some(backdrop) = backdrop.as_ref().filter(|_| batch.has_background_glass()) {
+                self.renderer
+                    .render_overlay_with_glass(target_view, backdrop, batch);
+            } else if batch.requires_ordered_rendering() {
                 // Keep paths and group commands together. One sample retains
                 // SDF coverage across opacity/effect boundaries.
                 self.renderer.render_overlay_msaa(target_view, batch, 1);
@@ -208,6 +213,7 @@ impl RenderContext {
 
     /// The dynamic batch's foreground primitives.
     fn dispatch_dynamic_foreground(&mut self, target_view: &wgpu::TextureView) {
+        let backdrop = self.moving_glass_backdrop();
         if let Some(batch) = self.cached_dynamic_batch.as_ref()
             && batch.has_foreground_content()
         {
@@ -218,7 +224,13 @@ impl RenderContext {
                 self.renderer.set_glyph_atlas(atlas, color_atlas);
             }
             self.renderer.update_aux_data_for_batch(batch);
-            self.renderer.render_foreground(target_view, batch);
+            match backdrop {
+                Some(backdrop) => {
+                    self.renderer
+                        .render_foreground_with_glass(target_view, &backdrop, batch)
+                }
+                None => self.renderer.render_foreground(target_view, batch),
+            }
         }
     }
 

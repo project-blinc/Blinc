@@ -49,6 +49,12 @@ Two delta paths run in sequence:
 - **Motion deltas (`apply_binding_deltas`).** Patch motion-bound primitives
   in place in the dynamic batch. Translates, scales, rotations, opacities
   rewrite GPU primitive fields directly.
+- **Moving glass.** A glass without children that a binding translates is
+  painted into the dynamic batch when only the static cache can be under it. A
+  move rewrites its draw command (`PrimitiveBatch::move_glass`), and the glass
+  samples the static texture. When such glass is all that the dynamic batch
+  draws, the static foreground goes into the static texture once, so a frame of
+  a drag copies that texture and draws the glass.
 - **CSS deltas (`apply_css_deltas`).** Patch CSS-animated primitives in
   place in the static batch. Opacity, background colour, border colour,
   border width, corner radius, shadow, and 3D rotations are all in-place.

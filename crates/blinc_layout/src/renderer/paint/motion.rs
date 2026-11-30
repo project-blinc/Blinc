@@ -513,7 +513,14 @@ impl RenderTree {
             || render_node.props.motion.is_some()
             || render_node.props.is_overlay_root
             || shared_motion_scope;
-        if in_motion_subtree {
+        // Glass that a binding moves leaves the cached paint, where the caller can move it.
+        let moving_glass = motion_bindings_ref.is_some()
+            && !inherited_dynamic
+            && ctx.allows_moving_glass()
+            && self.glass_may_move(node);
+        if moving_glass {
+            ctx.push_moving_glass_subtree();
+        } else if in_motion_subtree {
             ctx.push_motion_subtree();
         }
         // A bound node's primitives carry its ordinal, until the node's walk ends.

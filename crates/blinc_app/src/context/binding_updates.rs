@@ -7,6 +7,9 @@ impl RenderContext {
     /// affected stream requires a full paint.
     pub fn apply_binding_deltas(&mut self, tree: &blinc_layout::RenderTree, scale: f32) -> bool {
         self.last_binding_damage_rects.clear();
+        if let Some(moved) = self.move_cached_glass(tree, scale) {
+            return moved;
+        }
         // No painted node follows a binding, so the cache has nothing to patch. A batch that only
         // carries the mark of cross-stream resolution, with no ordered or foreground content in
         // it, presents as it is; an unchanged cache needs dispatch to show a fresh frame.

@@ -1,6 +1,7 @@
 //! Glass frames: rendering the backdrop and the glass over it.
 
 use super::GpuRenderer;
+use super::glass::GlassClip;
 use crate::primitives::{GlassType, GpuGlassPrimitive, PrimitiveBatch, Uniforms};
 use crate::shaders::{GLASS_DT_SHADER, GLASS_SHADER, SIMPLE_GLASS_DT_SHADER, SIMPLE_GLASS_SHADER};
 
@@ -21,7 +22,7 @@ impl GpuRenderer {
             batch,
             [self.viewport_size.0 as f32, self.viewport_size.1 as f32],
             [0.0; 2],
-            false,
+            GlassClip::Primitive,
         );
     }
 
@@ -32,7 +33,7 @@ impl GpuRenderer {
         batch: &PrimitiveBatch,
         sample_size: [f32; 2],
         origin: [f32; 2],
-        clip_in_image: bool,
+        clip: GlassClip,
     ) {
         if batch.glass_primitives.is_empty() {
             return;
@@ -64,13 +65,8 @@ impl GpuRenderer {
         ordered_primitives.extend(liquid_primitives);
 
         self.update_aux_data_buffer(batch);
-        let glass = self.prepare_glass_draw_at(
-            backdrop,
-            &ordered_primitives,
-            sample_size,
-            origin,
-            clip_in_image,
-        );
+        let glass =
+            self.prepare_glass_draw_at(backdrop, &ordered_primitives, sample_size, origin, clip);
 
         // Create command encoder
         let mut encoder = self.uploads.lend(&self.device);

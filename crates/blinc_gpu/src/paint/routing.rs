@@ -26,6 +26,9 @@ impl GpuPaintContext<'_> {
         if self.static_motion_depth == Some(self.motion_subtree_depth) {
             self.static_motion_depth = None;
         }
+        if self.moving_glass_depth == Some(self.motion_subtree_depth) {
+            self.moving_glass_depth = None;
+        }
         self.motion_subtree_depth = self.motion_subtree_depth.saturating_sub(1);
     }
 
