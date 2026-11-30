@@ -63,6 +63,7 @@ All notable changes to `blinc_gpu` will be documented in this file.
 - `GpuRenderer::update_time` does nothing: the renderer reads `blinc_core::FrameClock`, which the runners set each frame.
 
 ### Changed
+- The shaders compile with russl 0.4.
 - `TextRenderingContext::prepare_text_with_style` takes `word_spacing` after `letter_spacing`.
 - `render_primitives_overlay_msaa` multisamples only primitives that hold a tessellated triangle. Others are drawn straight onto the target, so a stacked layer without one holds no window-sized multisampled texture.
 - The `vulkan` feature (in the `desktop`, `android`, `fuchsia` and `harmony` presets) turns on wgpu's Vulkan backend for Windows, Linux and Android only. Before, it turned on Vulkan through MoltenVK on Apple targets too, which compiled `ash` and its helpers into every macOS build although the renderer only asks for Metal there.
