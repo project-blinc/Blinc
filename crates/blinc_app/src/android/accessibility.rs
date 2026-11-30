@@ -15,7 +15,7 @@ static TOUCH_EXPLORATION: AtomicBool = AtomicBool::new(false);
 struct PendingAction {
     id: u64,
     action: AccessibilityAction,
-    traversal: Option<u64>,
+    selection_request: Option<u64>,
 }
 
 static PENDING: Mutex<VecDeque<PendingAction>> = Mutex::new(VecDeque::new());
@@ -46,11 +46,11 @@ pub extern "system" fn Java_com_blinc_BlincNativeBridge_nativeAccessibilityActio
     let Some(action) = decode_action(i64::from(action), argument.as_deref()) else {
         return 0;
     };
-    let traversal = if matches!(action, AccessibilityAction::SetSelection { .. }) {
+    let selection_request = if matches!(action, AccessibilityAction::SetSelection { .. }) {
         argument
             .as_deref()
             .and_then(|argument| serde_json::from_str::<serde_json::Value>(argument).ok())
-            .and_then(|argument| argument["traversal"].as_u64())
+            .and_then(|argument| argument["selectionRequest"].as_u64())
     } else {
         None
     };
@@ -70,7 +70,7 @@ pub extern "system" fn Java_com_blinc_BlincNativeBridge_nativeAccessibilityActio
     queue.push_back(PendingAction {
         id,
         action,
-        traversal,
+        selection_request,
     });
     crate::mobile_paint::request_full_paint();
     1
@@ -88,7 +88,7 @@ pub(super) fn drain(
     for PendingAction {
         id,
         action,
-        traversal,
+        selection_request,
     } in actions
     {
         let activated = matches!(action, AccessibilityAction::Activate);
@@ -101,8 +101,8 @@ pub(super) fn drain(
         if activated && applied {
             published.activated.push(id);
         }
-        if let Some(token) = traversal {
-            published.traversals.push((token, applied));
+        if let Some(token) = selection_request {
+            published.selections.push((token, applied));
         }
     }
     handled
@@ -124,7 +124,7 @@ pub extern "system" fn Java_com_blinc_BlincNativeBridge_nativeAccessibilityEnabl
 pub(super) struct Published {
     snapshot_json: Option<String>,
     activated: Vec<u64>,
-    traversals: Vec<(u64, bool)>,
+    selections: Vec<(u64, bool)>,
     stamp: SnapshotStamp,
 }
 
@@ -151,10 +151,10 @@ pub(super) fn synchronize(tree: Option<&RenderTree>, scale: f32, published: &mut
     if !ENABLED.load(Ordering::Relaxed) {
         published.snapshot_json = None;
         published.activated.clear();
-        published.traversals.clear();
+        published.selections.clear();
         return;
     }
-    let has_feedback = !published.activated.is_empty() || !published.traversals.is_empty();
+    let has_feedback = !published.activated.is_empty() || !published.selections.is_empty();
     let now = SnapshotStamp::now();
     if !has_feedback && published.snapshot_json.is_some() && published.stamp.is_fresh_at(now) {
         return;
@@ -175,13 +175,13 @@ pub(super) fn synchronize(tree: Option<&RenderTree>, scale: f32, published: &mut
     // Acknowledge handled activations even when the final checked state is unchanged.
     let clicks: Vec<String> = published.activated.iter().map(u64::to_string).collect();
     snapshot["clicks"] = serde_json::json!(clicks);
-    snapshot["traversals"] = serde_json::json!(published.traversals);
+    snapshot["selections"] = serde_json::json!(published.selections);
     let message = snapshot.to_string();
     let result: NativeResult<()> = native_call("accessibility", "sync", (message.as_str(),));
     if result.is_ok() {
         published.snapshot_json = Some(snapshot_json);
         published.activated.clear();
-        published.traversals.clear();
+        published.selections.clear();
     }
 }
 

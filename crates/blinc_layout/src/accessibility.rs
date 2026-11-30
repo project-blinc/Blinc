@@ -196,7 +196,7 @@ pub enum AccessibilityAction {
         end: usize,
         text: String,
     },
-    /// Move the caret, or select a range, in UTF-16 code units of the exposed value.
+    /// Set the anchor (`start`) and caret (`end`) in UTF-16 code units.
     SetSelection {
         start: usize,
         end: usize,
@@ -213,6 +213,7 @@ pub struct AccessibilityValue {
     pub placeholder: String,
     pub secure: bool,
     pub focused: bool,
+    /// Selection anchor and caret, in UTF-16 code units.
     pub selection: Option<[usize; 2]>,
     pub range: Option<AccessibilityRange>,
 }
@@ -252,6 +253,7 @@ pub struct AccessibilityNode {
     pub focused: bool,
     pub focusable: bool,
     pub modal: bool,
+    /// Selection anchor and caret, in UTF-16 code units.
     pub selection: Option<[usize; 2]>,
     pub range: Option<AccessibilityRange>,
     pub live: AccessibilityLiveRegion,

@@ -46,6 +46,78 @@ class NativeAccessibilityTests : ActivityInstrumentationTestCase2<MainActivity>(
 
     private fun refreshed(node: Found): AccessibilityNodeInfo? = onMain { it?.createAccessibilityNodeInfo(node.id) }
 
+    private fun setText(node: Found, text: String) {
+        perform(node, AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
+        })
+        eventually("field shows $text") { refreshed(node)?.text?.toString() == text }
+    }
+
+    private fun selectionArguments(anchor: Int, caret: Int) = Bundle().apply {
+        putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, anchor)
+        putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, caret)
+    }
+
+    private fun expectSelection(node: Found, anchor: Int, caret: Int) {
+        eventually("selection is $anchor to $caret") {
+            val info = refreshed(node)
+            info?.textSelectionStart == anchor && info.textSelectionEnd == caret
+        }
+    }
+
+    private fun movementArguments(granularity: Int, extend: Boolean = false) = Bundle().apply {
+        putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_MOVEMENT_GRANULARITY_INT, granularity)
+        putBoolean(AccessibilityNodeInfo.ACTION_ARGUMENT_EXTEND_SELECTION_BOOLEAN, extend)
+    }
+
+    private fun verifyTextTraversal(node: Found) {
+        setText(node, "abcdef")
+        val character = AccessibilityNodeInfo.MOVEMENT_GRANULARITY_CHARACTER
+        val extend = movementArguments(character, extend = true)
+        val next = AccessibilityNodeInfo.ACTION_NEXT_AT_MOVEMENT_GRANULARITY
+        val previous = AccessibilityNodeInfo.ACTION_PREVIOUS_AT_MOVEMENT_GRANULARITY
+        onMain { nullableProvider ->
+            val provider = checkNotNull(nullableProvider)
+            assertTrue(provider.performAction(node.id, AccessibilityNodeInfo.ACTION_SET_SELECTION, selectionArguments(2, 2)))
+            repeat(2) { assertTrue(provider.performAction(node.id, next, extend)) }
+        }
+        expectSelection(node, 2, 4)
+        perform(node, previous, extend)
+        expectSelection(node, 2, 3)
+        onMain { nullableProvider ->
+            val provider = checkNotNull(nullableProvider)
+            repeat(2) { assertTrue(provider.performAction(node.id, previous, extend)) }
+        }
+        expectSelection(node, 2, 1)
+        perform(node, next, extend)
+        expectSelection(node, 2, 2)
+
+        val word = movementArguments(AccessibilityNodeInfo.MOVEMENT_GRANULARITY_WORD)
+        for (text in listOf("Ada Lovelace", "Ada, Lovelace")) {
+            setText(node, text)
+            perform(node, AccessibilityNodeInfo.ACTION_SET_SELECTION, selectionArguments(0, 0))
+            expectSelection(node, 0, 0)
+            perform(node, next, word)
+            expectSelection(node, 3, 3)
+            perform(node, next, word)
+            expectSelection(node, text.length, text.length)
+            val lastWord = text.indexOf('L')
+            perform(node, previous, word)
+            expectSelection(node, lastWord, lastWord)
+            perform(node, previous, word)
+            expectSelection(node, 0, 0)
+        }
+
+        val graphemes = "e\u0301👩‍💻"
+        setText(node, graphemes)
+        perform(node, AccessibilityNodeInfo.ACTION_SET_SELECTION, selectionArguments(0, 0))
+        expectSelection(node, 0, 0)
+        perform(node, next, movementArguments(character))
+        expectSelection(node, 2, 2)
+        perform(node, next, movementArguments(character))
+        expectSelection(node, graphemes.length, graphemes.length)
+    }
+
     fun testTheFormCanBeDiscoveredCompletedAndSubmitted() {
         // Starting the activity loads the JNI library and installs the host bridge.
         activity
@@ -69,28 +141,8 @@ class NativeAccessibilityTests : ActivityInstrumentationTestCase2<MainActivity>(
             perform(slider, AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
             eventually("slider steps up") { refreshed(slider)?.rangeInfo?.current == volume + 5f }
 
-            perform(name, AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
-                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "Ada")
-            })
-            eventually("text is replaced") { refreshed(name)?.text?.toString() == "Ada" }
-
-            perform(name, AccessibilityNodeInfo.ACTION_SET_SELECTION, Bundle().apply {
-                putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, 1)
-                putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, 1)
-            })
-            eventually("caret moves") { refreshed(name)?.textSelectionStart == 1 }
-            val granularity = Bundle().apply {
-                putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_MOVEMENT_GRANULARITY_INT, AccessibilityNodeInfo.MOVEMENT_GRANULARITY_CHARACTER)
-            }
-            onMain { provider ->
-                // The UI thread cannot process the next native snapshot between these commands.
-                val action = AccessibilityNodeInfo.ACTION_NEXT_AT_MOVEMENT_GRANULARITY
-                assertTrue(provider!!.performAction(name.id, action, granularity))
-                assertTrue(provider.performAction(name.id, action, granularity))
-            }
-            eventually("two rapid traversals move the caret twice") {
-                refreshed(name)?.textSelectionStart == 3
-            }
+            verifyTextTraversal(name)
+            setText(name, "Ada")
 
             perform(submit, AccessibilityNodeInfo.ACTION_CLICK)
             val state = if (wasChecked) "unchecked" else "checked"

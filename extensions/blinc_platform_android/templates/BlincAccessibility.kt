@@ -16,7 +16,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeProvider
 import org.json.JSONObject
 import java.lang.ref.WeakReference
-import java.text.BreakIterator
+import android.icu.text.BreakIterator
 import kotlin.math.roundToInt
 
 /** Publishes Blinc's rendered controls to accessibility services as virtual views of the native content view. */
@@ -87,12 +87,13 @@ internal class BlincNodeProvider(val host: View) : AccessibilityNodeProvider() {
         fun contains(px: Float, py: Float) = px >= x && py >= y && px < x + width && py < y + height
     }
 
-    private data class Traversal(
-        val id: Int, val text: String, val selection: Pair<Int, Int>,
-        val from: Int, val to: Int, val action: Int, val granularity: Int,
+    private data class Traversal(val from: Int, val to: Int, val action: Int, val granularity: Int)
+
+    private data class PendingSelection(
+        val id: Int, val text: String, val range: Pair<Int, Int>, val traversal: Traversal?,
     )
 
-    private val traversals = LinkedHashMap<Long, Traversal>()
+    private val selections = LinkedHashMap<Long, PendingSelection>()
 
     // Blinc's 64-bit stable IDs map to Android's int virtual IDs; numbers are never reused.
     private val ids = HashMap<String, Int>()
@@ -177,12 +178,13 @@ internal class BlincNodeProvider(val host: View) : AccessibilityNodeProvider() {
                 if (nodes[id] != null) send(id, AccessibilityEvent.TYPE_VIEW_CLICKED)
             }
         }
-        value.optJSONArray("traversals")?.let { results ->
+        value.optJSONArray("selections")?.let { results ->
             for (i in 0 until results.length()) {
                 val result = results.getJSONArray(i)
-                val traversal = traversals.remove(result.getLong(0)) ?: continue
-                if (!result.getBoolean(1) || nodes[traversal.id]?.value != traversal.text) continue
-                send(traversal.id, AccessibilityEvent.TYPE_VIEW_TEXT_TRAVERSED_AT_MOVEMENT_GRANULARITY) { event ->
+                val selection = selections.remove(result.getLong(0)) ?: continue
+                val traversal = selection.traversal ?: continue
+                if (!result.getBoolean(1) || nodes[selection.id]?.value != selection.text) continue
+                send(selection.id, AccessibilityEvent.TYPE_VIEW_TEXT_TRAVERSED_AT_MOVEMENT_GRANULARITY) { event ->
                     event.fromIndex = traversal.from
                     event.toIndex = traversal.to
                     event.action = traversal.action
@@ -190,7 +192,7 @@ internal class BlincNodeProvider(val host: View) : AccessibilityNodeProvider() {
                 }
             }
         }
-        traversals.values.removeAll { it.id !in nodes }
+        selections.values.removeAll { it.id !in nodes }
     }
 
     private fun textChanged(id: Int, before: String, after: String) {
@@ -238,7 +240,7 @@ internal class BlincNodeProvider(val host: View) : AccessibilityNodeProvider() {
         info.text = node.label
         if (node.role == "image") info.contentDescription = node.label
         if (node.role == "heading" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.isHeading = true
-        if (node.textField) describeTextField(info, node)
+        if (node.textField) describeTextField(info, virtualViewId, node)
         info.setParent(host)
         val local = Rect(
             (node.x * scale).roundToInt(), (node.y * scale).roundToInt(),
@@ -271,8 +273,8 @@ internal class BlincNodeProvider(val host: View) : AccessibilityNodeProvider() {
         return info
     }
 
-    private fun describeTextField(info: AccessibilityNodeInfo, node: Node) {
-        info.isEditable = true
+    private fun describeTextField(info: AccessibilityNodeInfo, id: Int, node: Node) {
+        info.isEditable = node.canEdit
         info.isFocusable = node.focusable
         info.isFocused = node.inputFocused
         info.isPassword = node.secure
@@ -300,7 +302,8 @@ internal class BlincNodeProvider(val host: View) : AccessibilityNodeProvider() {
         info.movementGranularities = TEXT_GRANULARITIES
         info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_NEXT_AT_MOVEMENT_GRANULARITY)
         info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_PREVIOUS_AT_MOVEMENT_GRANULARITY)
-        if (!node.secure && node.caret.first != node.caret.second) {
+        val (anchor, caret) = currentSelection(id, node)
+        if (!node.secure && anchor != caret) {
             info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_COPY)
             info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CUT)
         }
@@ -338,19 +341,19 @@ internal class BlincNodeProvider(val host: View) : AccessibilityNodeProvider() {
                 val start = arguments?.getInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, -1) ?: -1
                 val end = arguments?.getInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, -1) ?: -1
                 // Android clears the selection with -1; Blinc then keeps a caret at the end.
-                val (from, to) = if (start < 0 || end < 0) length to length else minOf(start, end) to maxOf(start, end)
-                node.canEdit && to <= length && select(node, from, to)
+                val (from, to) = if (start < 0 || end < 0) length to length else start to end
+                node.canEdit && from <= length && to <= length && select(virtualViewId, node, Pair(from, to))
             }
             AccessibilityNodeInfo.ACTION_NEXT_AT_MOVEMENT_GRANULARITY ->
                 node.canEdit && traverse(virtualViewId, node, forward = true, arguments)
             AccessibilityNodeInfo.ACTION_PREVIOUS_AT_MOVEMENT_GRANULARITY ->
                 node.canEdit && traverse(virtualViewId, node, forward = false, arguments)
-            AccessibilityNodeInfo.ACTION_COPY -> !node.secure && copySelection(node)
-            AccessibilityNodeInfo.ACTION_CUT -> node.canEdit && !node.secure && copySelection(node) && replaceSelection(node, "")
+            AccessibilityNodeInfo.ACTION_COPY -> node.canEdit && !node.secure && copySelection(virtualViewId, node)
+            AccessibilityNodeInfo.ACTION_CUT -> node.canEdit && !node.secure && copySelection(virtualViewId, node) && replaceSelection(virtualViewId, node, "")
             AccessibilityNodeInfo.ACTION_PASTE -> {
                 val clip = clipboard()?.primaryClip?.takeIf { it.itemCount > 0 } ?: return false
                 val text = clip.getItemAt(0).coerceToText(host.context)?.toString() ?: return false
-                node.canEdit && replaceSelection(node, text)
+                node.canEdit && replaceSelection(virtualViewId, node, text)
             }
             AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS -> {
                 if (focused == virtualViewId) return false
@@ -375,62 +378,86 @@ internal class BlincNodeProvider(val host: View) : AccessibilityNodeProvider() {
     private fun dispatch(node: Node, code: Int, argument: String? = null) =
         BlincNativeBridge.nativeAccessibilityAction(node.blincId, code, argument)
 
-    private fun select(node: Node, start: Int, end: Int) =
-        dispatch(node, SET_SELECTION, JSONObject().put("start", start).put("end", end).toString())
+    private fun currentSelection(id: Int, node: Node): Pair<Int, Int> =
+        selections.values.lastOrNull { it.id == id && it.text == node.value }?.range ?: node.caret
 
-    private fun replaceSelection(node: Node, text: String): Boolean {
-        val (start, end) = node.caret
-        return dispatch(node, REPLACE_TEXT, JSONObject().put("start", start).put("end", end).put("text", text).toString())
+    private fun select(id: Int, node: Node, range: Pair<Int, Int>, traversal: Traversal? = null): Boolean {
+        val token = nextSelectionRequest++
+        val argument = JSONObject()
+            .put("start", range.first)
+            .put("end", range.second)
+            .put("selectionRequest", token)
+        if (!dispatch(node, SET_SELECTION, argument.toString())) return false
+        selections[token] = PendingSelection(id, node.value, range, traversal)
+        return true
+    }
+
+    private fun replaceSelection(id: Int, node: Node, text: String): Boolean {
+        val (anchor, caret) = currentSelection(id, node)
+        val argument = JSONObject().put("start", minOf(anchor, caret)).put("end", maxOf(anchor, caret))
+            .put("text", text)
+        return dispatch(node, REPLACE_TEXT, argument.toString())
     }
 
     private fun clipboard() = host.context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
 
-    private fun copySelection(node: Node): Boolean {
-        val (start, end) = node.caret
-        if (start == end) return false
+    private fun copySelection(id: Int, node: Node): Boolean {
+        val (anchor, caret) = currentSelection(id, node)
+        if (anchor == caret) return false
         val manager = clipboard() ?: return false
-        manager.setPrimaryClip(ClipData.newPlainText(node.label, node.value.substring(start, end)))
+        val text = node.value.substring(minOf(anchor, caret), maxOf(anchor, caret))
+        manager.setPrimaryClip(ClipData.newPlainText(node.label, text))
         return true
     }
 
-    // Moves the caret by character, word or the whole single-line field, as TextView does for TalkBack.
+    // Find a word segment in the movement direction. ICU classifies spaces and punctuation as WORD_NONE.
+    private fun wordRange(text: String, caret: Int, forward: Boolean): Pair<Int, Int>? {
+        val words = BreakIterator.getWordInstance(host.resources.configuration.locales[0])
+        words.setText(text)
+        var boundary = if (forward) words.following(caret) else words.preceding(caret)
+        while (boundary != BreakIterator.DONE) {
+            if (forward) {
+                val isWord = words.ruleStatus >= BreakIterator.WORD_NONE_LIMIT
+                val start = words.previous()
+                if (isWord) return maxOf(caret, start) to boundary
+                words.next()
+                boundary = words.next()
+            } else {
+                val end = words.next()
+                val isWord = words.ruleStatus >= BreakIterator.WORD_NONE_LIMIT
+                words.previous()
+                if (isWord) return boundary to minOf(caret, end)
+                boundary = words.previous()
+            }
+        }
+        return null
+    }
+
     private fun traverse(id: Int, node: Node, forward: Boolean, arguments: Bundle?): Boolean {
         val granularity = arguments?.getInt(AccessibilityNodeInfo.ACTION_ARGUMENT_MOVEMENT_GRANULARITY_INT) ?: return false
         val extend = arguments.getBoolean(AccessibilityNodeInfo.ACTION_ARGUMENT_EXTEND_SELECTION_BOOLEAN)
         val text = node.value
-        val pending = traversals.values.lastOrNull { it.id == id && it.text == text }
-        val (selectionStart, selectionEnd) = pending?.selection ?: node.caret
-        val from = if (forward) selectionEnd else selectionStart
-        val to = when (granularity) {
-            AccessibilityNodeInfo.MOVEMENT_GRANULARITY_CHARACTER ->
-                if (forward) {
-                    if (from < text.length) text.offsetByCodePoints(from, 1) else from
-                } else {
-                    if (from > 0) text.offsetByCodePoints(from, -1) else from
-                }
-            AccessibilityNodeInfo.MOVEMENT_GRANULARITY_WORD -> {
-                val words = BreakIterator.getWordInstance().apply { setText(text) }
-                val boundary = if (forward) words.following(from) else words.preceding(from)
-                if (boundary == BreakIterator.DONE) from else boundary
+        val (anchor, caret) = currentSelection(id, node)
+        val segment = when (granularity) {
+            AccessibilityNodeInfo.MOVEMENT_GRANULARITY_CHARACTER -> {
+                val characters = BreakIterator.getCharacterInstance(host.resources.configuration.locales[0])
+                characters.setText(text)
+                val boundary = if (forward) characters.following(caret) else characters.preceding(caret)
+                if (boundary == BreakIterator.DONE) return false
+                minOf(caret, boundary) to maxOf(caret, boundary)
             }
+            AccessibilityNodeInfo.MOVEMENT_GRANULARITY_WORD -> wordRange(text, caret, forward) ?: return false
             AccessibilityNodeInfo.MOVEMENT_GRANULARITY_LINE,
             AccessibilityNodeInfo.MOVEMENT_GRANULARITY_PARAGRAPH,
-            AccessibilityNodeInfo.MOVEMENT_GRANULARITY_PAGE -> if (forward) text.length else 0
+            AccessibilityNodeInfo.MOVEMENT_GRANULARITY_PAGE -> if (forward) caret to text.length else 0 to caret
             else -> return false
         }
-        if (to == from) return false
-        val anchor = if (forward) selectionStart else selectionEnd
-        val selection = if (extend) minOf(anchor, to) to maxOf(anchor, to) else Pair(to, to)
-        val token = nextTraversal++
-        val argument = JSONObject()
-            .put("start", selection.first)
-            .put("end", selection.second)
-            .put("traversal", token)
-        if (!dispatch(node, SET_SELECTION, argument.toString())) return false
+        val nextCaret = if (forward) segment.second else segment.first
+        if (nextCaret == caret) return false
         val action = if (forward) AccessibilityNodeInfo.ACTION_NEXT_AT_MOVEMENT_GRANULARITY
             else AccessibilityNodeInfo.ACTION_PREVIOUS_AT_MOVEMENT_GRANULARITY
-        traversals[token] = Traversal(id, text, selection, minOf(from, to), maxOf(from, to), action, granularity)
-        return true
+        val range = (if (extend) anchor else nextCaret) to nextCaret
+        return select(id, node, range, Traversal(segment.first, segment.second, action, granularity))
     }
 
     private fun send(virtualViewId: Int, type: Int, changeTypes: Int = 0, configure: (AccessibilityEvent) -> Unit = {}) {
@@ -491,7 +518,7 @@ internal class BlincNodeProvider(val host: View) : AccessibilityNodeProvider() {
     }
 
     private companion object {
-        var nextTraversal = 1L
+        var nextSelectionRequest = 1L
         const val INVALID = Int.MIN_VALUE
         const val CHECKBOX = "android.widget.CheckBox"
         const val SWITCH = "android.widget.Switch"

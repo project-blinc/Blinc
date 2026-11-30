@@ -4,6 +4,9 @@ All notable changes to `blinc_platform_android` will be documented in this file.
 
 ## [Unreleased]
 
+### Accessibility
+- The accessibility provider exposes links, switches, radio buttons, tabs, headings and labeled images. Editable text fields support clipboard actions, directional selection, and navigation by grapheme and word.
+
 ### Added
 - `BlincIme.kt` connects a native editor to the focused GPU document, preserving composing spans, candidate replacement, selection and input-connection batch edits.
 

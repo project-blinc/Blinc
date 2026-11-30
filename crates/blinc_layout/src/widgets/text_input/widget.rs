@@ -528,7 +528,7 @@ impl ElementBuilder for TextInput {
                             }
                         };
                         let anchor = d.selection_start.unwrap_or(d.cursor);
-                        Some([offset(anchor.min(d.cursor)), offset(anchor.max(d.cursor))])
+                        Some([offset(anchor), offset(d.cursor)])
                     },
                     range: None,
                 }
@@ -552,6 +552,7 @@ impl ElementBuilder for TextInput {
                             AccessibilityAction::ReplaceText { start, end, text } => {
                                 let Some((start, end)) =
                                     char_range(&d.display_text(), *start, *end)
+                                        .filter(|(start, end)| start <= end)
                                 else {
                                     return false;
                                 };
@@ -636,8 +637,7 @@ fn char_range(exposed: &str, start: usize, end: usize) -> Option<(usize, usize)>
         }
         (units == offset).then_some(exposed.chars().count())
     };
-    let (start, end) = (index(start)?, index(end)?);
-    (start <= end).then_some((start, end))
+    Some((index(start)?, index(end)?))
 }
 
 /// Disable or enable a field and have what it shows follow.

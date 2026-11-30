@@ -195,7 +195,9 @@ impl RenderTree {
             | AccessibilityRole::MenuItemCheckbox
             | AccessibilityRole::MenuItemRadio
             | AccessibilityRole::TreeItem => A::ACTIVATE,
-            AccessibilityRole::TextField => A::SET_VALUE,
+            AccessibilityRole::TextField if self.accessibility_bindings.contains_key(&node) => {
+                A::SET_VALUE
+            }
             AccessibilityRole::Slider => A::INCREMENT | A::DECREMENT,
             _ => A::NONE,
         };

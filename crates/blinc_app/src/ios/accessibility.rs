@@ -53,6 +53,10 @@ pub unsafe extern "C" fn blinc_accessibility_snapshot(ctx: *const IOSRenderConte
                 None
             };
             let mut node = node_json(&n);
+            if let Some(mut selection) = n.selection {
+                selection.sort_unstable();
+                node.insert("selection".into(), serde_json::json!(selection));
+            }
             node.insert("foreground".into(), serde_json::json!(paint.map(|p| p.0)));
             node.insert("fontSize".into(), serde_json::json!(paint.map(|p| p.1)));
             node

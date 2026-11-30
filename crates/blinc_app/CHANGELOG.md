@@ -4,6 +4,9 @@ All notable changes to `blinc_app` will be documented in this file.
 
 ## [Unreleased]
 
+### Accessibility
+- Android and iOS share accessibility snapshot fields and action decoding. Android sends caret traversal feedback after the text widget applies the selection.
+
 - `filter: blur()` and `backdrop-filter` blur as a browser does: a Gaussian of the radius in CSS px, smooth at every radius.
 
 - Glass shows the text and SVGs behind it. A desktop window left them out of what the glass samples, and other frames drew them over the glass.
