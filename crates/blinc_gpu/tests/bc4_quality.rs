@@ -9,11 +9,11 @@
 //! Reported against a real 2K texture. This builds
 //! its own image so the check stands alone.
 //!
-//! Two kinds of test live here. The ones that call `tbc` directly are
-//! #[ignore]d canaries: they document tbc's defect and fail while it exists.
-//! The ones that call `blinc_gpu::bc_encode` are the live guards, and assert
-//! that Blinc's encoders are within a decibel of the best output their own
-//! endpoints allow, and well above tbc's raw quality.
+//! Two kinds of test live here. The #[ignore]d canary calls `tbc` directly: it
+//! documents tbc's defect and fails while it exists, and CI reports the run
+//! where it passes. The ones that call `blinc_gpu::bc_encode` are the live
+//! guards, and assert that Blinc's encoders are within a decibel of the best
+//! output their own endpoints allow, and well above tbc's raw quality.
 
 #![cfg(feature = "bc-encode")]
 
@@ -122,60 +122,6 @@ fn bc4_indices_are_the_nearest_palette_entry() {
     );
 }
 
-/// BC3's alpha block is a BC4 block, so a BC4 index defect would also cost
-/// every image with transparency that Blinc's own image cache encodes as
-/// BC3. Same method: decode tbc's output, and compare against the best
-/// possible output for the alpha endpoints tbc itself chose.
-#[test]
-#[ignore = "canary: tbc 0.3 BC3 alpha uses the same poor index pick. Blinc corrects for it in bc_encode"]
-fn bc3_alpha_indices_are_the_nearest_palette_entry() {
-    const W: usize = 256;
-    const H: usize = 256;
-    let alpha = source(W, H);
-
-    // Through Blinc's own wrapper, the path real callers take: tbc's pixel
-    // type has private fields, so it takes packed RGBA bytes.
-    let rgba: Vec<u8> = alpha.iter().flat_map(|&a| [120u8, 80, 40, a]).collect();
-    let texture = blinc_gpu::bc_encode::encode_bc3(&rgba, W as u32, H as u32);
-    let encoded = texture
-        .with_bytes(|b| b.to_vec())
-        .expect("CPU bytes are present until the first upload");
-
-    let mut as_encoded = vec![0u8; W * H];
-    let mut best_possible = vec![0u8; W * H];
-    let blocks_x = W / 4;
-    for (bi, block) in encoded.chunks_exact(16).enumerate() {
-        let (bx, by) = (bi % blocks_x, bi / blocks_x);
-        // The first eight bytes are the alpha block, laid out as BC4.
-        let pal = palette(block[0], block[1]);
-        let bits = u64::from(block[2])
-            | u64::from(block[3]) << 8
-            | u64::from(block[4]) << 16
-            | u64::from(block[5]) << 24
-            | u64::from(block[6]) << 32
-            | u64::from(block[7]) << 40;
-        for p in 0..16 {
-            let (px, py) = (bx * 4 + p % 4, by * 4 + p / 4);
-            let idx = ((bits >> (3 * p)) & 0x7) as usize;
-            as_encoded[py * W + px] = pal[idx];
-            let want = alpha[py * W + px];
-            best_possible[py * W + px] = *pal
-                .iter()
-                .min_by_key(|c| (**c as i32 - want as i32).abs())
-                .unwrap();
-        }
-    }
-
-    let got = psnr(&alpha, &as_encoded);
-    let best = psnr(&alpha, &best_possible);
-    eprintln!("BC3 alpha: tbc {got:.2}dB, nearest-of-palette with tbc's OWN endpoints {best:.2}dB");
-    assert!(
-        best - got < 1.0,
-        "tbc's BC3 alpha indices are {:.2}dB worse than the nearest palette entry ({got:.2} vs {best:.2})",
-        best - got
-    );
-}
-
 // ---------------------------------------------------------------------------
 // Live guards: Blinc's encoders, which correct tbc's index choice.
 // ---------------------------------------------------------------------------
@@ -240,7 +186,8 @@ fn blinc_bc4_is_within_a_decibel_of_the_best_possible() {
     assert!(q > 60.0, "BC4 came out at {q:.2}dB; tbc raw is about 42");
 }
 
-/// Same for BC3's alpha, which is the half that cost transparent images.
+/// Same for BC3's alpha block, which is laid out as BC4 and carries the
+/// transparency of every image Blinc encodes as BC3.
 #[test]
 fn blinc_bc3_alpha_is_within_a_decibel_of_the_best_possible() {
     let alpha = source(LIVE_W, LIVE_H);
