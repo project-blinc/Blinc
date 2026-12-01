@@ -5,7 +5,7 @@
 //!
 //! # Example
 //!
-//! ```ignore
+//! ```no_run
 //! use blinc_app::prelude::*;
 //! use blinc_app::windowed::WindowedApp;
 //!
@@ -16,7 +16,7 @@
 //!         let doubled = ctx.use_derived(move |cx| cx.get(count).unwrap_or(0) * 2);
 //!
 //!         div().w_full().h_full()
-//!             .flex_center()
+//!             .items_center().justify_center()
 //!             .child(text(&format!("Count: {}", ctx.get(count).unwrap_or(0))).size(48.0))
 //!     })
 //! }
@@ -107,28 +107,38 @@ impl WindowedApp {
     ///
     /// # Example
     ///
-    /// ```ignore
+    /// ```no_run
+    /// # use blinc_app::prelude::*;
+    /// # use blinc_app::windowed::WindowedApp;
+    /// # fn start() -> Result<()> {
     /// WindowedApp::run(WindowConfig::default(), |ctx| {
     ///     div()
     ///         .w(ctx.width).h(ctx.height)
-    ///         .bg([0.1, 0.1, 0.15, 1.0])
-    ///         .flex_center()
+    ///         .bg(Color::rgb(0.1, 0.1, 0.15))
+    ///         .items_center().justify_center()
     ///         .child(
     ///             div().glass().rounded(16.0).p(24.0)
     ///                 .child(text("Hello Blinc!").size(32.0))
     ///         )
     /// })
+    /// # }
     /// ```
     ///
     /// # Named-fn signature (edition 2024)
     ///
     /// On edition 2024, your `build_ui` function needs `+ use<>` on
     /// its return type:
-    /// ```ignore
-    /// fn build_ui(ctx: &mut WindowedContext) -> impl Element + use<> {
+    /// ```no_run
+    /// # use blinc_app::prelude::*;
+    /// # use blinc_app::windowed::{WindowedApp, WindowedContext};
+    /// # fn start(config: WindowConfig) -> Result<()> {
+    /// fn build_ui(ctx: &mut WindowedContext) -> impl ElementBuilder + use<> {
     ///     /* … */
+    /// #     div()
     /// }
     /// WindowedApp::run(config, build_ui)?;
+    /// # Ok(())
+    /// # }
     /// ```
     ///
     /// **Why `+ use<>` is required and not just a workaround.** The
@@ -177,8 +187,12 @@ impl WindowedApp {
     ///
     /// # Example
     ///
-    /// ```ignore
+    /// ```no_run
     /// use blinc_theme::{BlincTheme, ColorScheme};
+    /// # use blinc_app::prelude::{Div, WindowConfig, div};
+    /// # use blinc_app::windowed::{WindowedApp, WindowedContext};
+    /// # fn my_ui(_ctx: &mut WindowedContext) -> Div { div() }
+    /// # fn start() -> blinc_app::Result<()> {
     ///
     /// WindowedApp::run_with_theme(
     ///     WindowConfig::default(),
@@ -186,6 +200,7 @@ impl WindowedApp {
     ///     ColorScheme::Dark,
     ///     |ctx| my_ui(ctx),
     /// )
+    /// # }
     /// ```
     ///
     /// # Named-fn signature (edition 2024)

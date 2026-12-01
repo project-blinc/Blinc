@@ -8,12 +8,12 @@
 //! use blinc_app::prelude::*;
 //! use blinc_app::fuchsia::FuchsiaApp;
 //!
-//! #[no_mangle]
+//! #[unsafe(no_mangle)]
 //! fn main() {
 //!     FuchsiaApp::run(|ctx| {
 //!         div().w(ctx.width).h(ctx.height)
-//!             .bg([0.1, 0.1, 0.15, 1.0])
-//!             .flex_center()
+//!             .bg(Color::rgb(0.1, 0.1, 0.15))
+//!             .items_center().justify_center()
 //!             .child(text("Hello Fuchsia!").size(48.0))
 //!     }).unwrap();
 //! }
@@ -62,13 +62,17 @@ impl FuchsiaApp {
     /// # Example
     ///
     /// ```ignore
+    /// # use blinc_app::prelude::*;
+    /// # use blinc_app::fuchsia::FuchsiaApp;
+    /// # fn start() -> Result<()> {
     /// FuchsiaApp::run(|ctx| {
     ///     div()
     ///         .w(ctx.width).h(ctx.height)
-    ///         .bg([0.1, 0.1, 0.15, 1.0])
-    ///         .flex_center()
+    ///         .bg(Color::rgb(0.1, 0.1, 0.15))
+    ///         .items_center().justify_center()
     ///         .child(text("Hello Fuchsia!").size(32.0))
     /// })
+    /// # }
     /// ```
     #[cfg(target_os = "fuchsia")]
     pub fn run<F, E>(mut ui_builder: F) -> Result<()>

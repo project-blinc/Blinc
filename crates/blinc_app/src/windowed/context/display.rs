@@ -30,7 +30,10 @@ impl WindowedContext {
     ///
     /// # Example
     ///
-    /// ```ignore
+    /// ```no_run
+    /// # use blinc_animation::SpringConfig;
+    /// # use blinc_app::prelude::*;
+    /// # use blinc_app::windowed::WindowedContext;
     /// fn my_component(ctx: &WindowedContext) -> impl ElementBuilder {
     ///     let progress = ctx.use_animated_value_for("progress", 0.0, SpringConfig::gentle());
     ///
@@ -42,6 +45,7 @@ impl WindowedContext {
     ///     }
     ///
     ///     // ... build UI ...
+    /// #     div()
     /// }
     /// ```
     pub fn is_ready(&self) -> bool {
@@ -85,8 +89,12 @@ impl WindowedContext {
     ///
     /// # Example
     ///
-    /// ```ignore
+    /// ```no_run
+    /// # use blinc_app::prelude::*;
+    /// # use blinc_app::windowed::WindowedContext;
+    /// # fn example(ctx: &mut WindowedContext) {
     /// ctx.open_window(WindowConfig::new("Settings").size(400, 300));
+    /// # }
     /// ```
     pub fn open_window(&self, config: WindowConfig) {
         if let Some(ref open_fn) = self.open_window_fn {
@@ -177,7 +185,10 @@ impl WindowedContext {
     ///
     /// # Example
     ///
-    /// ```ignore
+    /// ```no_run
+    /// # use blinc_animation::SpringConfig;
+    /// # use blinc_app::prelude::*;
+    /// # use blinc_app::windowed::WindowedContext;
     /// fn my_component(ctx: &WindowedContext) -> impl ElementBuilder {
     ///     let progress = ctx.use_animated_value_for("progress", 0.0, SpringConfig::gentle());
     ///
@@ -190,15 +201,20 @@ impl WindowedContext {
     ///     });
     ///
     ///     // ... build UI ...
+    /// #     div()
     /// }
     /// ```
     /// Register a callback to run once when the UI is ready (context-level).
     ///
     /// **Note:** For element-specific callbacks, prefer using the query API:
-    /// ```ignore
-    /// ctx.query_element("my-element").on_ready(|bounds| {
+    /// ```no_run
+    /// # use blinc_app::prelude::*;
+    /// # use blinc_app::windowed::WindowedContext;
+    /// # fn example(ctx: &mut WindowedContext) {
+    /// ctx.query("my-element").on_ready(|bounds| {
     ///     // Triggered once after element is laid out
     /// });
+    /// # }
     /// ```
     /// The query-based approach uses stable string IDs that survive tree rebuilds.
     ///
@@ -421,7 +437,11 @@ impl WindowedContext {
     ///
     /// # Example
     ///
-    /// ```ignore
+    /// ```no_run
+    /// # use blinc_app::prelude::*;
+    /// # use blinc_app::windowed::WindowedContext;
+    /// # fn example(ctx: &mut WindowedContext) {
+    /// # use blinc_layout::css_style;
     /// ctx.set_style("card", css_style! {
     ///     background: Color::BLUE;
     ///     border-radius: 12.0;
@@ -429,7 +449,8 @@ impl WindowedContext {
     /// });
     ///
     /// // Then just give the element an ID:
-    /// div().id("card").w(200.0).h(100.0)
+    /// div().id("card").w(200.0).h(100.0);
+    /// # }
     /// ```
     pub fn set_style(&mut self, id: &str, style: blinc_layout::element_style::ElementStyle) {
         match self.stylesheet.as_mut() {
@@ -448,7 +469,11 @@ impl WindowedContext {
     ///
     /// # Example
     ///
-    /// ```ignore
+    /// ```no_run
+    /// # use blinc_app::prelude::*;
+    /// # use blinc_app::windowed::WindowedContext;
+    /// # fn example(ctx: &mut WindowedContext) {
+    /// # use blinc_layout::style;
     /// use blinc_layout::css_parser::ElementState;
     ///
     /// ctx.set_style("button", style! { bg: Color::BLUE, rounded: 8.0 });
@@ -456,6 +481,7 @@ impl WindowedContext {
     ///     bg: Color::from_hex(0x2563EB),
     ///     shadow_md,
     /// });
+    /// # }
     /// ```
     pub fn set_state_style(
         &mut self,

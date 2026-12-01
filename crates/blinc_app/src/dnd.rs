@@ -4,7 +4,7 @@
 //!
 //! # Example
 //!
-//! ```ignore
+//! ```no_run
 //! use blinc_app::dnd::{on_file_drop, DropEvent};
 //!
 //! on_file_drop(|event| {

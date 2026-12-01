@@ -7,11 +7,11 @@
 //!
 //! # Example (Headless Rendering)
 //!
-//! ```ignore
+//! ```no_run
 //! use blinc_app::prelude::*;
 //!
-//! fn main() -> Result<()> {
-//!     let app = BlincApp::new()?;
+//! fn draw(target_view: &wgpu::TextureView) -> Result<()> {
+//!     let mut app = BlincApp::new()?;
 //!
 //!     let ui = div()
 //!         .w(400.0).h(300.0)
@@ -23,13 +23,13 @@
 //!                 .child(text("Hello Blinc!").size(24.0))
 //!         );
 //!
-//!     app.render(&ui, &target_view, 400.0, 300.0)?;
+//!     app.render(&ui, target_view, 400.0, 300.0)
 //! }
 //! ```
 //!
 //! # Example (Windowed Application)
 //!
-//! ```ignore
+//! ```no_run
 //! use blinc_app::prelude::*;
 //! use blinc_app::windowed::{WindowedApp, WindowedContext};
 //!
@@ -37,8 +37,8 @@
 //!     WindowedApp::run(WindowConfig::default(), |ctx| {
 //!         div()
 //!             .w(ctx.width).h(ctx.height)
-//!             .bg([0.1, 0.1, 0.15, 1.0])
-//!             .flex_center()
+//!             .bg(Color::rgb(0.1, 0.1, 0.15))
+//!             .items_center().justify_center()
 //!             .child(
 //!                 div().glass().rounded(16.0).p(24.0)
 //!                     .child(text("Hello Blinc!").size(32.0))
@@ -254,10 +254,15 @@ pub use blinc_layout::{FontTextMeasurer, init_text_measurer, init_text_measurer_
 ///
 /// # Example
 ///
-/// ```ignore
+/// ```no_run
+/// # use blinc_app::prelude::*;
+/// # use blinc_app::windowed::WindowedContext;
+/// # fn build_ui(_ctx: &mut WindowedContext) -> Div { div() }
 /// fn main() -> blinc_app::Result<()> {
-///     blinc_app::register_font(include_bytes!("assets/Inter.ttf").to_vec());
-///     blinc_app::windowed::WindowedApp::run(config, build_ui)
+///     // `include_bytes!` embeds a font in the binary instead.
+///     let font = std::fs::read("assets/Inter.ttf").expect("the font file");
+///     blinc_app::register_font(font);
+///     blinc_app::windowed::WindowedApp::run(WindowConfig::default(), build_ui)
 /// }
 /// ```
 pub fn register_font(data: Vec<u8>) -> usize {

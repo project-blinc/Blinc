@@ -4,17 +4,20 @@
 //!
 //! # Example
 //!
-//! ```ignore
+//! ```no_run
 //! use blinc_app::prelude::*;
-//! use blinc_app::ios::IOSApp;
+//! use blinc_app::ios::register_rust_ui_builder;
 //!
-//! // Called from your Swift/Objective-C app delegate
-//! IOSApp::run_with_metal_layer(metal_layer, width, height, scale, |ctx| {
-//!     div().w(ctx.width).h(ctx.height)
-//!         .bg([0.1, 0.1, 0.15, 1.0])
-//!         .flex_center()
-//!         .child(text("Hello iOS!").size(48.0))
-//! }).unwrap();
+//! // Called from your Swift/Objective-C app delegate, before the first frame
+//! #[unsafe(no_mangle)]
+//! pub extern "C" fn ios_app_init() {
+//!     register_rust_ui_builder(|ctx| {
+//!         div().w(ctx.width).h(ctx.height)
+//!             .bg(Color::rgb(0.1, 0.1, 0.15))
+//!             .items_center().justify_center()
+//!             .child(text("Hello iOS!").size(48.0))
+//!     });
+//! }
 //! ```
 //!
 //! # iOS Integration
@@ -24,8 +27,9 @@
 //!
 //! 1. Create a `UIView` subclass with `CAMetalLayer` as its layer class
 //! 2. Set up a `CADisplayLink` for frame callbacks
-//! 3. Call `IOSApp::render_frame()` on each display link callback
-//! 4. Forward touch events to `IOSApp::handle_touch()`
+//! 3. Call `blinc_build_frame` and `blinc_render_frame` on each display
+//!    link callback
+//! 4. Forward touch events to `blinc_handle_touch`
 
 // All `extern "C" fn blinc_*` exports in this module take raw `*mut`
 // pointers from the Swift caller and dereference them. Each one
@@ -186,12 +190,13 @@ impl IOSApp {
     ///
     /// # Example
     ///
-    /// ```ignore
-    /// let render_ctx = IOSApp::create_context(
-    ///     screen_width,
-    ///     screen_height,
-    ///     UIScreen.mainScreen.scale,
-    /// )?;
+    /// ```no_run
+    /// # use blinc_app::ios::IOSApp;
+    /// # fn setup(screen_width: u32, screen_height: u32, screen_scale: f64) -> blinc_app::Result<()> {
+    /// // `screen_scale` is `UIScreen.scale`
+    /// let render_ctx = IOSApp::create_context(screen_width, screen_height, screen_scale)?;
+    /// # Ok(())
+    /// # }
     /// ```
     pub fn create_context(width: u32, height: u32, scale_factor: f64) -> Result<IOSRenderContext> {
         tracing::info!(
@@ -1208,9 +1213,12 @@ static RUST_UI_BUILDER: OnceLock<RustUIBuilder> = OnceLock::new();
 ///
 /// # Example
 ///
-/// ```ignore
+/// ```no_run
+/// # use blinc_app::prelude::*;
+/// # use blinc_app::windowed::WindowedContext;
+/// # fn my_app_ui(_ctx: &mut WindowedContext) -> Div { div() }
 /// #[cfg(target_os = "ios")]
-/// #[no_mangle]
+/// #[unsafe(no_mangle)]
 /// pub extern "C" fn ios_app_init() {
 ///     blinc_app::ios::register_rust_ui_builder(|ctx| {
 ///         my_app_ui(ctx)
@@ -1243,8 +1251,9 @@ fn get_rust_ui_builder() -> Option<&'static RustUIBuilder> {
 /// It's called each frame when rendering is needed.
 ///
 /// Example Rust implementation:
-/// ```ignore
-/// #[no_mangle]
+/// ```no_run
+/// # use blinc_app::windowed::WindowedContext;
+/// #[unsafe(no_mangle)]
 /// pub extern "C" fn my_app_build_ui(ctx: *mut WindowedContext) {
 ///     if ctx.is_null() { return; }
 ///     let ctx = unsafe { &mut *ctx };

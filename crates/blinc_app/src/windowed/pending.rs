@@ -44,16 +44,17 @@ pub fn drag_window() {
 /// The builder closure is called each frame to produce the window's UI.
 ///
 /// # Example
-/// ```ignore
+/// ```no_run
+/// # use blinc_app::prelude::*;
 /// use blinc_app::windowed::open_window_with;
 ///
 /// open_window_with(
 ///     WindowConfig::new("Settings").size(400, 300),
 ///     |ctx| {
-///         Box::new(div()
+///         div()
 ///             .w(ctx.width).h(ctx.height)
 ///             .bg(Color::rgb(0.1, 0.1, 0.15))
-///             .child(text("Settings Window").size(24.0).color(Color::WHITE)))
+///             .child(text("Settings Window").size(24.0).color(Color::WHITE))
 ///     },
 /// );
 /// ```
