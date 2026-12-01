@@ -16,6 +16,7 @@ All notable changes to `blinc_gpu` will be documented in this file.
 - `GpuPaintContext::set_allows_moving_glass` paints glass that a binding moves into the dynamic batch. `PrimitiveBatch::move_glass` moves it there, and `has_moving_glass` and `draws_only_moving_glass` describe such a batch. The static layer can be sampled as a texture.
 
 ### Fixed
+- A spring close to critical damping follows its curve on a GPU with a coarse sine and cosine, such as Intel Iris Xe.
 - Glass and `backdrop-filter` blur by a Gaussian of the radius: the renderer blurs a copy of the backdrop for each radius, quality and clip, and glass samples it once, in place of 73 samples a pixel that left copies of fine detail.
 - A glass blur and the rim of liquid glass scale with the display and with transforms, as the glass shadow does. They were taken in device pixels, half the size on a 2x display.
 - `filter: blur()` and `LayerEffect::Blur` blur by a Gaussian of the radius, as CSS does. A wide blur spread several times too far and left a comb pattern. `BlurQuality`, which nothing read, now sets how far the content is shrunk before it is blurred.
