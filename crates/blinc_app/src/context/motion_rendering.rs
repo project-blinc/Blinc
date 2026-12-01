@@ -98,7 +98,9 @@ impl RenderContext {
             && self.cached_fg_glyphs.is_some()
             && self.cached_css_transformed_text_prims.is_some()
             && !self.images_need_repaint
-            && !tree.css_active_off_rows())
+            && !tree.css_active_off_rows()
+            // Only the compositor draws moving glass over what it samples.
+            && (self.in_compositor_inner_call || !self.cached_has_moving_glass()))
         .then(|| self.redraw_canvas_output(tree, width, height))
         .flatten()
         .filter(|_| self.apply_binding_deltas(tree, scale_factor));
@@ -116,6 +118,16 @@ impl RenderContext {
         ctx.enable_deferred_svg();
         ctx.enable_deferred_image();
         ctx.enable_glass_layers();
+        // The compositor moves glass over its cache, unless something paints that every frame.
+        ctx.set_allows_moving_glass(
+            self.in_compositor_inner_call
+                && rows_mode
+                && render_state.is_some_and(|state| !state.has_active_motions())
+                && !tree.css_active_off_rows()
+                && !tree.has_visual_animations_off_rows()
+                && !tree.has_active_layout_animations()
+                && !tree.has_flip_animations_off_rows(),
+        );
         ctx.set_gpu_pass_scale_factor(scale_factor as f64);
 
         // A successful patch already contains this frame's geometry.
@@ -568,6 +580,7 @@ impl RenderContext {
             "cached_bg_batch_set",
         );
         self.cached_bg_batch = Some(batch.clone());
+        self.static_foreground_baked = false;
         // The foreground goes above the motion content drawn after the dynamic batch, so it is
         // drawn there: by the compositor outside its cache paint, here after the dynamic batch.
         // Grouped glass reads a backdrop only the frame content prepares, and stays with it. An

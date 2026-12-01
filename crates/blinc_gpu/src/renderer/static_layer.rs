@@ -37,8 +37,11 @@ impl GpuRenderer {
             format: self.texture_format,
             // RENDER_ATTACHMENT so we can render into it; COPY_SRC so
             // we can `copy_texture_to_texture` it onto the surface
-            // each compositor frame.
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            // each compositor frame; TEXTURE_BINDING so glass drawn
+            // over it each frame can sample it.
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                | wgpu::TextureUsages::COPY_SRC
+                | wgpu::TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
         });
         let view = texture.create_view(&wgpu::TextureViewDescriptor {

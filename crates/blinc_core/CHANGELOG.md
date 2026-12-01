@@ -13,6 +13,7 @@ All notable changes to `blinc_core` will be documented in this file.
 - `GlassStyle` gains `aberration` and `bevel`, which shape the rim of liquid glass, with builder methods of the same names. Exhaustive struct literals need both fields.
 - `DrawContext::begin_uncut_below` and `end_uncut_below` leave the bottoms of the clips in force off what is drawn between them, for content that a renderer moves and cuts itself. Contexts that do not support it return `false`.
 - `draw::is_word_separator` says whether CSS `word-spacing` applies after a character.
+- `DrawContext::allows_moving_glass` and `push_moving_glass_subtree`, for glass that a renderer moves without painting it again. Contexts that do not support them keep the defaults.
 - `DrawContext::tag_background_color` optionally identifies an owning solid fill and reports its baked opacity for retained colour updates. Contexts that do not support it keep the full-paint path.
 - `DrawContext::begin_row_clips`, `end_row_clips` and `current_row_clip_aabb`: mark the clips pushed inside content that rows move, and read the clip around that content.
 - `DrawContext::current_path_clip`: the path clip pointer a primitive emitted now would carry, zero by default.

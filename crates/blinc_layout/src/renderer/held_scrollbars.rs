@@ -72,7 +72,7 @@ impl RenderTree {
         true
     }
 
-    fn may_hold_scrollbar(&self, node: LayoutNodeId) -> bool {
+    pub(in crate::renderer) fn may_hold_scrollbar(&self, node: LayoutNodeId) -> bool {
         let fades = self
             .scroll_physics
             .get(&node)

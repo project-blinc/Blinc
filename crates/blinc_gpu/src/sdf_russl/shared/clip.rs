@@ -5,6 +5,50 @@ russl::russl! {
     use super::aux_data::aux;
     use super::common::{sd_circle, sd_ellipse, sd_rounded_rect, sd_shaped_rect};
 
+    // Signed distance to a rounded rect with a radius per corner (top-left, top-right,
+    // bottom-right, bottom-left).
+    pub fn rounded_rect_sdf_corners(p: Vec2, origin: Vec2, size: Vec2, radius: Vec4) -> f32 {
+        let half_size = size * 0.5;
+        let center = origin + half_size;
+        let rel = p - center;
+        let q = abs(rel) - half_size;
+
+        let mut r: f32;
+        if rel.y < 0.0 {
+            if rel.x > 0.0 {
+                r = radius.y;
+            } else {
+                r = radius.x;
+            }
+        } else {
+            if rel.x > 0.0 {
+                r = radius.z;
+            } else {
+                r = radius.w;
+            }
+        }
+
+        r = min(r, min(half_size.x, half_size.y));
+        let q_adjusted = q + Vec2::splat(r);
+        return length(max(q_adjusted, Vec2::splat(0.0))) + min(max(q_adjusted.x, q_adjusted.y), 0.0) - r;
+    }
+
+    // Alpha of the rounded rect clip of an image, 1 inside. The edge is a fixed 0.75 px either side: a
+    // derivative width cannot be used after the discards in `fs_main`.
+    pub fn rounded_clip_alpha(p: Vec2, clip_bounds: Vec4, clip_radius: Vec4) -> f32 {
+        if clip_bounds.x < -9000.0 {
+            return 1.0;
+        }
+        let clip_d = rounded_rect_sdf_corners(p, clip_bounds.xy, clip_bounds.zw, clip_radius);
+        let aa_width = 0.75;
+        return 1.0 - smoothstep(-aa_width, aa_width, clip_d);
+    }
+
+    // `color` with its alpha cut by a clip's.
+    pub fn clipped(color: Vec4, alpha: f32) -> Vec4 {
+        return Vec4::new(color.x, color.y, color.z, color.w * alpha);
+    }
+
     // ============================================================================
     // SDF Functions
     // ============================================================================

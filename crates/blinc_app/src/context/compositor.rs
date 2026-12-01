@@ -116,6 +116,10 @@ impl RenderContext {
         {
             self.renderer.invalidate_static_layer();
         }
+        // A CSS animation patches the cache, which moving glass is left out of: paint it back in.
+        if css_anim_active && self.cached_has_moving_glass() {
+            self.renderer.invalidate_static_layer();
+        }
         // Motion FSM, visual, layout and FLIP changes require the full walker. CSS may use
         // its own patch or region replay path.
         let other_animations_active = render_state.has_active_motions()
@@ -804,6 +808,7 @@ impl RenderContext {
         // Collect all independent canvas output for composition with the static texture.
         let overlay = self.collect_canvas_overlay(tree, width, height);
         let overlay_subtree_canvases = self.collect_overlay_canvas_overlay(tree, width, height);
+        self.bake_static_foreground(&static_view, [&overlay, &overlay_subtree_canvases]);
         // Keep canvas and dynamic owners in separate passes so their paint order and
         // auxiliary rows remain independent.
         self.rebind_glyph_atlas_for_overlay();

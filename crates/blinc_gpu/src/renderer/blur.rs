@@ -1,5 +1,6 @@
 //! The Gaussian blur of layer content and backdrops: the input shrunk by halvings until the blur
-//! is narrow, blurred along rows and then columns, and drawn back at its size.
+//! is narrow, blurred along rows and then columns, and drawn back at its size where the caller
+//! needs that.
 
 use super::{GpuRenderer, LayerTexture};
 use crate::display_list::gaussian::taps;
@@ -13,6 +14,10 @@ const MAX_PAIRS: usize = 74;
 const MAX_HALVINGS: u32 = 8;
 /// The passes of one blur at most: the halvings, the two axes and the one that draws it back.
 const MAX_PASSES: usize = MAX_HALVINGS as usize + 3;
+/// The most texture reads the two passes of a `Medium` blur of a backdrop take before halving
+/// once more saves more than the pass it adds: that leaves a quarter of the texels and about half
+/// of the taps on each.
+const MOST_READS: u64 = 4_000_000;
 /// Between two passes' uniforms in their buffer, a multiple of every device's offset alignment.
 const STRIDE: usize = std::mem::size_of::<BlurUniforms>().next_multiple_of(256);
 
@@ -50,6 +55,16 @@ enum Step {
     Premultiply,
     Blur,
     Enlarge,
+}
+
+/// What a blur hands back.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum BlurOutput {
+    /// A texture of the input's size.
+    Full,
+    /// The copy it was blurred on, shrunk by a power of two and rounded up, for a caller that
+    /// samples it by position. Its textures are those kept for backdrops.
+    Shrunk,
 }
 
 /// A step, its uniforms, the size of its output and the scissor rect it writes.
@@ -108,11 +123,25 @@ fn widest(quality: BlurQuality) -> (f32, f32) {
 }
 
 /// How a blur of `deviation` texels along each axis is taken: the halvings, and the deviation
-/// left for the shrunk copy.
-fn plan(deviation: [f32; 2], quality: BlurQuality) -> (u32, [f32; 2]) {
+/// left for the shrunk copy. `read` is how many texels of a backdrop the result is read over,
+/// zero for other content: a `Medium` blur that would take too many reads over them halves as
+/// early as a `Low` one.
+fn plan(deviation: [f32; 2], quality: BlurQuality, read: u64) -> (u32, [f32; 2]) {
+    let planned = halved(deviation, widest(quality));
+    let (halvings, rest) = planned;
+    let reads = (read >> (2 * halvings)) * (taps(rest[0]).len() + taps(rest[1]).len()) as u64;
+    if quality == BlurQuality::Medium && reads > MOST_READS {
+        halved(deviation, widest(BlurQuality::Low))
+    } else {
+        planned
+    }
+}
+
+/// [`plan`] with `full` the widest deviation blurred at full size and `shrunk` the widest on a
+/// copy.
+fn halved(deviation: [f32; 2], (full, shrunk): (f32, f32)) -> (u32, [f32; 2]) {
     // What a pass has room for the taps of.
     let widest_pass = widest(BlurQuality::High).1;
-    let (full, shrunk) = widest(quality);
     let most = deviation[0].max(deviation[1]);
     let mut halvings = 0;
     while halvings < MAX_HALVINGS
@@ -144,12 +173,22 @@ impl GpuRenderer {
         quality: BlurQuality,
     ) -> LayerTexture {
         let area = BlurArea::all(input.size);
-        self.blur_texture(&input.view, input.size, [radius; 2], quality, true, area)
+        let full = BlurOutput::Full;
+        self.blur_texture(
+            &input.view,
+            input.size,
+            [radius; 2],
+            quality,
+            true,
+            area,
+            full,
+        )
     }
 
-    /// `input`, of `size` texels, blurred by `deviation` texels along each axis, in a texture
-    /// of that size. With `straight` its colour is straight alpha, in and out; without, texels
-    /// are averaged as they are stored. Only the `area` is read and written.
+    /// `input`, of `size` texels, blurred by `deviation` texels along each axis, as `output`
+    /// asks. With `straight` its colour is straight alpha, in and out; without, texels are
+    /// averaged as they are stored. Only the `area` is read and written.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn blur_texture(
         &mut self,
         input: &wgpu::TextureView,
@@ -158,11 +197,17 @@ impl GpuRenderer {
         quality: BlurQuality,
         straight: bool,
         area: BlurArea,
+        output: BlurOutput,
     ) -> LayerTexture {
         self.ensure_blur_pipelines();
         let blurring = deviation[0].max(deviation[1]) > 0.0;
         let (halvings, rest) = if blurring {
-            plan(deviation, quality)
+            let [left, top, right, bottom] = area.read.map(u64::from);
+            let read = match output {
+                BlurOutput::Full => 0,
+                BlurOutput::Shrunk => (right - left) * (bottom - top),
+            };
+            plan(deviation, quality, read)
         } else {
             (0, deviation)
         };
@@ -218,8 +263,8 @@ impl GpuRenderer {
             }
         }
         match passes.last_mut() {
-            // Blurred at full size: the columns write the result.
-            Some((Step::Blur, uniforms, ..)) if halvings == 0 => {
+            // The columns write the result: blurred at full size, or left on the copy.
+            Some((Step::Blur, uniforms, ..)) if halvings == 0 || output == BlurOutput::Shrunk => {
                 uniforms.unpremultiply = u32::from(straight);
             }
             _ => {
@@ -247,9 +292,15 @@ impl GpuRenderer {
 
         let outputs: Vec<LayerTexture> = passes
             .iter()
-            .map(|(_, _, to, _)| {
-                self.layer_texture_cache
-                    .acquire_exact(&self.device, *to, false)
+            .map(|(_, _, to, _)| match output {
+                BlurOutput::Full => {
+                    self.layer_texture_cache
+                        .acquire_exact(&self.device, *to, false)
+                }
+                BlurOutput::Shrunk => {
+                    self.blur_textures
+                        .acquire(&self.device, *to, self.texture_format)
+                }
             })
             .collect();
         let pipelines = self.effect_pipelines.blur.as_ref().unwrap();
@@ -310,8 +361,12 @@ impl GpuRenderer {
 
         let mut outputs = outputs;
         let result = outputs.pop().expect("a blur has a pass");
+        let frame = self.current_frame();
         for spent in outputs {
-            self.layer_texture_cache.release(spent);
+            match output {
+                BlurOutput::Full => self.layer_texture_cache.release(spent),
+                BlurOutput::Shrunk => self.blur_textures.release(spent, frame),
+            }
         }
         result
     }
@@ -386,18 +441,30 @@ mod tests {
 
     #[test]
     fn a_narrow_blur_is_taken_at_full_size_and_a_wide_one_shrunk() {
-        assert_eq!(plan([3.0; 2], BlurQuality::Medium), (0, [3.0; 2]));
-        assert_eq!(plan([24.0; 2], BlurQuality::High), (0, [24.0; 2]));
-        assert_eq!(plan([10.0; 2], BlurQuality::Medium).0, 1);
-        assert_eq!(plan([10.0; 2], BlurQuality::Low).0, 2);
-        assert_eq!(plan([17.0; 2], BlurQuality::Medium).0, 2);
+        assert_eq!(plan([3.0; 2], BlurQuality::Medium, 0), (0, [3.0; 2]));
+        assert_eq!(plan([24.0; 2], BlurQuality::High, 0), (0, [24.0; 2]));
+        assert_eq!(plan([10.0; 2], BlurQuality::Medium, 0).0, 1);
+        assert_eq!(plan([10.0; 2], BlurQuality::Low, 0).0, 2);
+        assert_eq!(plan([17.0; 2], BlurQuality::Medium, 0).0, 2);
+    }
+
+    #[test]
+    fn a_wide_blur_over_much_of_a_backdrop_is_shrunk_further() {
+        let (small, large) = (200 * 150, 960 * 540);
+        let medium = BlurQuality::Medium;
+        assert_eq!(plan([16.0; 2], medium, small).0, 1);
+        assert_eq!(plan([16.0; 2], medium, large).0, 2);
+        // Where another halving would save few reads.
+        assert_eq!(plan([4.0; 2], medium, large).0, 1);
+        assert_eq!(plan([32.0; 2], medium, large).0, 2);
+        assert_eq!(plan([16.0; 2], BlurQuality::High, large).0, 0);
     }
 
     #[test]
     fn every_pass_has_room_for_its_taps() {
         for quality in [BlurQuality::Low, BlurQuality::Medium, BlurQuality::High] {
             for deviation in [0.5, 3.0, 3.1, 8.0, 8.1, 24.0, 25.0, 200.0, 1e5] {
-                let (halvings, rest) = plan([deviation; 2], quality);
+                let (halvings, rest) = plan([deviation; 2], quality, u64::from(u32::MAX));
                 assert!(halvings <= MAX_HALVINGS);
                 assert!(taps(rest[0]).len() <= MAX_PAIRS, "{quality:?} {deviation}");
             }

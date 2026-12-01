@@ -34,6 +34,10 @@ fn uniforms() -> GlassUniforms {
         clip_in_image: 0.0,
         sample_size: [BACKDROP as f32; 2],
         origin: [0.0; 2],
+        image_clip_bounds: GlassUniforms::NO_IMAGE_CLIP,
+        image_clip_radius: [0.0; 4],
+        backdrop_size: [BACKDROP as f32; 2],
+        _padding: [0.0; 2],
     }
 }
 
@@ -587,6 +591,9 @@ fn the_cpu_glass_types_lay_out_as_the_shader_reads_them() {
         clip_in_image,
         sample_size,
         origin,
+        image_clip_bounds,
+        image_clip_radius,
+        backdrop_size,
     );
 }
 
