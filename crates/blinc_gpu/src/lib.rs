@@ -26,6 +26,7 @@ pub mod bc_encode;
 pub mod custom_pass;
 pub mod display_list;
 pub mod flow_pipeline;
+mod frame_target;
 pub mod gradient_texture;
 pub mod image;
 pub mod mesh_pipeline;
@@ -69,6 +70,7 @@ pub use custom_pass::{
     PostProcessEffect, RenderPassContext, RenderStage, create_buffer, create_compute_pipeline,
     create_fullscreen_pipeline,
 };
+pub use frame_target::FrameTarget;
 pub use gradient_texture::{GRADIENT_TEXTURE_WIDTH, GradientTextureCache, RasterizedGradient};
 pub use image::{GpuImage, GpuImageInstance, ImageRenderingContext};
 pub use paint::{GpuPaintContext, PendingMesh};

@@ -25,6 +25,7 @@ use std::sync::Arc;
 
 use wgpu::util::DeviceExt;
 
+mod adapter_choice;
 mod dynamic_image;
 mod foreground;
 mod glass;

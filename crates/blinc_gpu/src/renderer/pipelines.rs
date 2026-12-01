@@ -25,6 +25,7 @@ impl GpuRenderer {
         sample_count: u32,
         has_vertex_storage: bool,
         pipeline_cache: Option<&wgpu::PipelineCache>,
+        one_at_a_time: bool,
     ) -> Pipelines {
         let blend_state = wgpu::BlendState {
             color: wgpu::BlendComponent {
@@ -140,48 +141,60 @@ impl GpuRenderer {
             (msaa, overlay)
         };
 
-        // Build the four SDF split pipeline pairs (8 pipelines) concurrently.
-        // Each `create_render_pipeline` is an independent, immutable-borrow
-        // driver call, so a scoped thread per pair overlaps the compilation.
-        // Build the four SDF pipeline pairs in parallel on native (wgpu's
-        // handles are Send+Sync there); Vulkan drivers overlap the compiles,
-        // trimming cold first-launch pipeline build. wasm32 wgpu types are
-        // !Send (single-threaded), so build serially there.
+        // The SDF pipeline pairs build in parallel where the driver can overlap the compiles,
+        // as Vulkan drivers do, which trims a cold start. They build one at a time on OpenGL,
+        // whose one context wgpu locks for each compile and gives up waiting for, and on wasm32,
+        // whose wgpu handles are !Send.
         // The simple core pipeline is `sdf_core` with the optional blocks off, specialised at build
         // time. Tiers without it share the full pipeline.
-        #[cfg(not(target_arch = "wasm32"))]
-        let (
-            (sdf_core, sdf_core_overlay),
-            simple_core,
-            plain_core,
-            (sdf_shadow, sdf_shadow_overlay),
-            (sdf_3d, sdf_3d_overlay),
-            (sdf_notch, sdf_notch_overlay),
-        ) = std::thread::scope(|s| {
-            let h_core =
-                s.spawn(|| make_sdf_pipeline_pair(sdf_core_shader, "SDF Core Pipeline", &[]));
-            let h_simple = sdf_core_simple_shader.map(|shader| {
-                s.spawn(|| make_sdf_pipeline_pair(shader, "SDF Core Simple Pipeline", &[]))
-            });
-            let h_plain = sdf_simple_shader.map(|shader| {
-                s.spawn(|| make_sdf_pipeline_pair(shader, "SDF Plain Pipeline", &[]))
-            });
-            let h_shadow =
-                s.spawn(|| make_sdf_pipeline_pair(sdf_shadow_shader, "SDF Shadow Pipeline", &[]));
-            let h_3d = s.spawn(|| make_sdf_pipeline_pair(sdf_3d_shader, "SDF 3D Pipeline", &[]));
-            let h_notch =
-                s.spawn(|| make_sdf_pipeline_pair(sdf_notch_shader, "SDF Notch Pipeline", &[]));
+        let in_turn = || {
             (
-                h_core.join().unwrap(),
-                h_simple.map(|h| h.join().unwrap()),
-                h_plain.map(|h| h.join().unwrap()),
-                h_shadow.join().unwrap(),
-                h_3d.join().unwrap(),
-                h_notch.join().unwrap(),
+                make_sdf_pipeline_pair(sdf_core_shader, "SDF Core Pipeline", &[]),
+                sdf_core_simple_shader
+                    .map(|shader| make_sdf_pipeline_pair(shader, "SDF Core Simple Pipeline", &[])),
+                sdf_simple_shader
+                    .map(|shader| make_sdf_pipeline_pair(shader, "SDF Plain Pipeline", &[])),
+                make_sdf_pipeline_pair(sdf_shadow_shader, "SDF Shadow Pipeline", &[]),
+                make_sdf_pipeline_pair(sdf_3d_shader, "SDF 3D Pipeline", &[]),
+                make_sdf_pipeline_pair(sdf_notch_shader, "SDF Notch Pipeline", &[]),
             )
-        });
+        };
 
+        #[cfg(not(target_arch = "wasm32"))]
+        let built = if one_at_a_time {
+            in_turn()
+        } else {
+            std::thread::scope(|s| {
+                let h_core =
+                    s.spawn(|| make_sdf_pipeline_pair(sdf_core_shader, "SDF Core Pipeline", &[]));
+                let h_simple = sdf_core_simple_shader.map(|shader| {
+                    s.spawn(|| make_sdf_pipeline_pair(shader, "SDF Core Simple Pipeline", &[]))
+                });
+                let h_plain = sdf_simple_shader.map(|shader| {
+                    s.spawn(|| make_sdf_pipeline_pair(shader, "SDF Plain Pipeline", &[]))
+                });
+                let h_shadow = s.spawn(|| {
+                    make_sdf_pipeline_pair(sdf_shadow_shader, "SDF Shadow Pipeline", &[])
+                });
+                let h_3d =
+                    s.spawn(|| make_sdf_pipeline_pair(sdf_3d_shader, "SDF 3D Pipeline", &[]));
+                let h_notch =
+                    s.spawn(|| make_sdf_pipeline_pair(sdf_notch_shader, "SDF Notch Pipeline", &[]));
+                (
+                    h_core.join().unwrap(),
+                    h_simple.map(|h| h.join().unwrap()),
+                    h_plain.map(|h| h.join().unwrap()),
+                    h_shadow.join().unwrap(),
+                    h_3d.join().unwrap(),
+                    h_notch.join().unwrap(),
+                )
+            })
+        };
         #[cfg(target_arch = "wasm32")]
+        let built = {
+            let _ = one_at_a_time;
+            in_turn()
+        };
         let (
             (sdf_core, sdf_core_overlay),
             simple_core,
@@ -189,16 +202,7 @@ impl GpuRenderer {
             (sdf_shadow, sdf_shadow_overlay),
             (sdf_3d, sdf_3d_overlay),
             (sdf_notch, sdf_notch_overlay),
-        ) = (
-            make_sdf_pipeline_pair(sdf_core_shader, "SDF Core Pipeline", &[]),
-            sdf_core_simple_shader
-                .map(|shader| make_sdf_pipeline_pair(shader, "SDF Core Simple Pipeline", &[])),
-            sdf_simple_shader
-                .map(|shader| make_sdf_pipeline_pair(shader, "SDF Plain Pipeline", &[])),
-            make_sdf_pipeline_pair(sdf_shadow_shader, "SDF Shadow Pipeline", &[]),
-            make_sdf_pipeline_pair(sdf_3d_shader, "SDF 3D Pipeline", &[]),
-            make_sdf_pipeline_pair(sdf_notch_shader, "SDF Notch Pipeline", &[]),
-        );
+        ) = built;
         let (sdf_core_simple, sdf_core_simple_overlay) =
             simple_core.unwrap_or_else(|| (sdf_core.clone(), sdf_core_overlay.clone()));
         let (sdf_plain, sdf_plain_overlay) = plain_core

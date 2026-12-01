@@ -19,6 +19,8 @@ pub(crate) struct WindowState {
     pub surface: Option<wgpu::Surface<'static>>,
     /// Surface configuration
     pub surface_config: Option<wgpu::SurfaceConfiguration>,
+    /// Where this window's frames are painted, for the surface as configured.
+    pub frame_target: Option<blinc_gpu::FrameTarget>,
     /// UI context (dimensions, event router, shared handles)
     pub ctx: Option<WindowedContext>,
     /// Render tree (layout + render nodes)
@@ -148,6 +150,7 @@ impl WindowState {
             app: None,
             surface: None,
             surface_config: None,
+            frame_target: None,
             ctx: None,
             render_tree: None,
             render_state: None,

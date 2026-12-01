@@ -49,8 +49,11 @@ impl GpuRenderer {
             );
         }
 
-        // Check if the adapter supports storage buffers at all (Tier 3 / DT fallback)
-        let has_storage_buffers = adapter.limits().max_storage_buffers_per_shader_stage > 0;
+        // Check if the adapter supports storage buffers at all (Tier 3 / DT fallback). The text,
+        // image and path pipelines read them in the vertex stage, so an OpenGL device that has
+        // them in the fragment stage alone takes the data textures too.
+        let has_storage_buffers = adapter.limits().max_storage_buffers_per_shader_stage > 0
+            && (has_vertex_storage || adapter.get_info().backend != wgpu::Backend::Gl);
         if !has_storage_buffers {
             tracing::info!("No storage buffer support — using data texture fallback (WebGL2 mode)");
             // When there are no storage buffers, max_storage_buffer_binding_size is 0,
@@ -213,6 +216,7 @@ impl GpuRenderer {
             config.sample_count,
             has_vertex_storage,
             pipeline_cache.as_ref(),
+            adapter_info.backend == wgpu::Backend::Gl,
         );
 
         // Persist the (now-populated) cache for the next launch. Best-effort.

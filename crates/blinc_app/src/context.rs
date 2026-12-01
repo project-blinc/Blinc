@@ -758,10 +758,12 @@ impl RenderContext {
     pub fn set_async_image_decode(&mut self, on: bool) {
         #[cfg(not(target_arch = "wasm32"))]
         {
+            let gl = self.renderer.adapter().get_info().backend == wgpu::Backend::Gl;
             self.image_decode = on.then(|| {
                 image_decode::ImageDecoder::new(
                     self.image_ctx.device().clone(),
                     self.image_ctx.queue().clone(),
+                    gl,
                 )
             });
         }

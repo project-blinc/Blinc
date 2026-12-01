@@ -104,7 +104,7 @@ If a full-workspace build still thrashes or OOMs on a constrained box
 |----------|--------|---------|
 | macOS | Stable | wgpu (Metal) |
 | Windows | Stable | wgpu (DX12/Vulkan) |
-| Linux | Stable | wgpu (Vulkan) |
+| Linux | Stable | wgpu (Vulkan, or OpenGL without a Vulkan GPU) |
 | Android | Stable | wgpu (Vulkan) |
 | iOS | Stable | wgpu (Metal) |
 | **Web (WASM)** | **Preview** | wgpu (WebGPU) — Chrome 113+, Edge 113+, Firefox 141+, Safari 18+ (macOS Tahoe) |

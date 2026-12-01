@@ -114,7 +114,7 @@ renderer.render_primitives(&view, &[rect]);
 ## Requirements
 
 - wgpu-compatible GPU
-- Vulkan, Metal, DX12, or WebGPU backend
+- Vulkan, Metal, DX12 or WebGPU backend, or OpenGL on Linux without a Vulkan GPU
 
 ## License
 

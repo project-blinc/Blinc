@@ -4,6 +4,12 @@ All notable changes to `blinc_gpu` will be documented in this file.
 
 ## [Unreleased]
 
+### OpenGL on Linux
+- Where Vulkan has no GPU adapter, the renderer takes an OpenGL 3.3 or ES 3.0 adapter that meets the limits of WebGL2. It asks a device below wgpu's default limits for the limits it has, so such a device opens.
+- `FrameTarget` paints a window's frames for a surface that takes only render attachments, as OpenGL's do.
+- An OpenGL device with storage buffers in the fragment stage only takes the data textures, where it failed to start.
+- On a GPU without compute shaders, particles are not drawn and compiling a compute flow returns an error.
+
 ### Breaking
 - `GpuRenderer::apply_blur` takes a `BlurQuality` in place of a pass count. `apply_blur_with_alpha`, `apply_shadow_blur` and `BlurUniforms` are removed.
 - `GpuGlassPrimitive::type_info[0]` holds the blur's quality above the glass type; compare types with `is_type`.

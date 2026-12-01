@@ -1,5 +1,6 @@
 //! Creating a renderer: constructors for a window, a canvas or an offscreen target, and warming the pipelines.
 
+use super::adapter_choice::{self, Chosen};
 use super::{
     GpuRenderer, RendererConfig, RendererError, apply_renderer_config_overrides,
     device_required_limits, log_renderer_config, requested_device_features,
@@ -8,53 +9,11 @@ use crate::path::PathVertex;
 use std::sync::Arc;
 
 impl GpuRenderer {
-    /// Get the preferred backend for the current platform
-    ///
-    /// Using the primary backend instead of all backends reduces memory usage
-    /// by avoiding initialization of multiple GPU driver stacks.
-    pub(super) fn preferred_backends() -> wgpu::Backends {
-        #[cfg(target_os = "macos")]
-        {
-            wgpu::Backends::METAL
-        }
-        #[cfg(target_os = "windows")]
-        {
-            wgpu::Backends::DX12
-        }
-        #[cfg(target_os = "linux")]
-        {
-            wgpu::Backends::VULKAN
-        }
-        #[cfg(target_arch = "wasm32")]
-        {
-            wgpu::Backends::BROWSER_WEBGPU | wgpu::Backends::GL
-        }
-        #[cfg(not(any(
-            target_os = "macos",
-            target_os = "windows",
-            target_os = "linux",
-            target_arch = "wasm32"
-        )))]
-        {
-            wgpu::Backends::PRIMARY
-        }
-    }
-
     /// Create a new renderer without a surface (for headless rendering)
     pub async fn new(config: RendererConfig) -> Result<Self, RendererError> {
-        let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
-            backends: Self::preferred_backends(),
-            ..Default::default()
-        });
-
-        let adapter = instance
-            .request_adapter(&wgpu::RequestAdapterOptions {
-                power_preference: wgpu::PowerPreference::HighPerformance,
-                compatible_surface: None,
-                force_fallback_adapter: false,
-            })
-            .await
-            .map_err(|_| RendererError::AdapterNotFound)?;
+        let Chosen {
+            instance, adapter, ..
+        } = adapter_choice::choose(|_| Ok(None)).await?;
 
         let required_limits = device_required_limits(&adapter);
         let config = apply_renderer_config_overrides(config, &required_limits);
@@ -109,23 +68,13 @@ impl GpuRenderer {
             + Sync
             + 'static,
     {
-        let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
-            backends: Self::preferred_backends(),
-            ..Default::default()
-        });
-
-        let surface = instance
-            .create_surface(window.clone())
-            .map_err(RendererError::SurfaceError)?;
-
-        let adapter = instance
-            .request_adapter(&wgpu::RequestAdapterOptions {
-                power_preference: wgpu::PowerPreference::HighPerformance,
-                compatible_surface: Some(&surface),
-                force_fallback_adapter: false,
-            })
-            .await
-            .map_err(|_| RendererError::AdapterNotFound)?;
+        let Chosen {
+            instance,
+            adapter,
+            surface,
+        } = adapter_choice::choose(|instance| instance.create_surface(window.clone()).map(Some))
+            .await?;
+        let surface = surface.ok_or(RendererError::AdapterNotFound)?;
 
         let required_limits = device_required_limits(&adapter);
         let config = apply_renderer_config_overrides(config, &required_limits);

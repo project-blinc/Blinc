@@ -4,6 +4,8 @@ All notable changes to `blinc_app` will be documented in this file.
 
 ## [Unreleased]
 
+- On Linux without a Vulkan GPU, a window draws with OpenGL.
+
 - The examples in the API documentation compile, and show the current API.
 
 - A window moves a glass that a binding translates, such as a lens that you drag, without painting the page again. It draws the glass over the cached page, so a drag costs less CPU time and GPU memory. A glass with children, and a glass that other content can pass over or under, paints with the page as before.
