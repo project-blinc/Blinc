@@ -9,6 +9,7 @@ All notable changes to `blinc_gpu` will be documented in this file.
 - `FrameTarget` paints a window's frames for a surface that takes only render attachments, as OpenGL's do.
 - An OpenGL device with storage buffers in the fragment stage only takes the data textures, where it failed to start.
 - On a GPU without compute shaders, particles are not drawn and compiling a compute flow returns an error.
+- A machine whose EGL has no display no longer panics as the renderer looks for an OpenGL adapter. The renderer keeps the adapter it has.
 
 ### Breaking
 - The `fuchsia` feature is removed.

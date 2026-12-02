@@ -62,10 +62,18 @@ pub(super) async fn choose(
     let mut best: Option<(Rank, Chosen)> = None;
     let mut surface_error = None;
     for &backends in BACKENDS {
-        let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
-            backends,
-            ..Default::default()
+        // A backend whose driver stack is broken can panic as its instance is made, as OpenGL
+        // does when EGL has no display. That backend is skipped.
+        let made = std::panic::catch_unwind(|| {
+            wgpu::Instance::new(&wgpu::InstanceDescriptor {
+                backends,
+                ..Default::default()
+            })
         });
+        let Ok(instance) = made else {
+            tracing::debug!("{backends:?}: the instance could not be made");
+            continue;
+        };
         let surface = match surface_for(&instance) {
             Ok(surface) => surface,
             Err(e) => {
