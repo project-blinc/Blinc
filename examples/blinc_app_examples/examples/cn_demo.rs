@@ -1587,6 +1587,7 @@ fn combobox_section(ctx: &WindowedContext) -> impl ElementBuilder + use<> {
     let country = ctx.use_signal(String::new());
     let framework = ctx.use_signal(String::new());
     let custom_value = ctx.use_signal(String::new());
+    let people = ctx.use_signal(Vec::<String>::new());
 
     section_container().child(section_title("Combobox")).child(
         div()
@@ -1636,6 +1637,19 @@ fn combobox_section(ctx: &WindowedContext) -> impl ElementBuilder + use<> {
                     .option("preset3", "Preset Option 3")
                     .allow_custom(true)
                     .on_change(|v| tracing::info!("Custom value: {}", v)),
+            )
+            // Combobox with several values
+            .child(
+                cn::combobox_multi(people)
+                    .label("Assign people")
+                    .placeholder("Search people...")
+                    .option("ada", "Ada Lovelace")
+                    .option("grace", "Grace Hopper")
+                    .option("alan", "Alan Turing")
+                    .option("katherine", "Katherine Johnson")
+                    .option("margaret", "Margaret Hamilton")
+                    .w(280.0)
+                    .on_change(|v| tracing::info!("Added or removed: {}", v)),
             ),
     )
 }

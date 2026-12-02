@@ -95,7 +95,9 @@ pub use chart::{
 };
 pub use checkbox::{Checkbox, CheckboxSize, checkbox};
 pub use color_picker::{ColorPickerBuilder, color_picker};
-pub use combobox::{Combobox, ComboboxBuilder, ComboboxOption, ComboboxSize, combobox};
+pub use combobox::{
+    Combobox, ComboboxBuilder, ComboboxOption, ComboboxSize, combobox, combobox_multi,
+};
 pub use context_menu::{ContextMenuBuilder, ContextMenuItem, SubmenuBuilder, context_menu};
 pub use date_picker::{DatePickerBuilder, date_picker};
 pub use dialog::{AlertDialogBuilder, DialogBuilder, DialogSize, alert_dialog, dialog};

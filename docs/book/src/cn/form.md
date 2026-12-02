@@ -531,6 +531,34 @@ cn::combobox(framework)
 
 The text that you type in the search field of the list filters the options.
 
+### Several values
+
+`cn::combobox_multi` is bound to a `Signal<Vec<String>>`. A click on an option
+adds its value to the list. If the list already has the value, the click
+removes it. The list stays open, and the search field clears after each click.
+The list keeps the values in the order that you chose them:
+
+```rust
+let people = ctx.use_signal(Vec::<String>::new());
+
+cn::combobox_multi(people)
+    .option("ada", "Ada")
+    .option("grace", "Grace")
+    .option("alan", "Alan")
+    .placeholder("Assign people...")
+    .on_change(|value| println!("added or removed: {value}"))
+```
+
+The builder is the one of `cn::combobox`, so the options, the label, the size,
+`disabled` and `allow_custom` work the same way. `on_change` gets the value
+that was added or removed.
+
+The trigger shows each value as a chip with the class `cn-combobox-chip`. The
+button of a chip has the class `cn-combobox-chip-remove`, and a click on it
+removes the value. If the chips do not fit on one line, the trigger grows and
+the list stays below it. Each chosen row of the list has the attribute
+`data-selected`.
+
 ### Styling
 
 The trigger is one element with the class `cn-combobox-trigger`. While disabled,

@@ -359,7 +359,7 @@ fn settings(ctx: &mut WindowedContext) -> impl ElementBuilder {
 }
 ```
 
-- State: `checkbox`, `switch`, `toggle` take `Signal<bool>`; `radio_group`, `toggle_group`, `select`, `combobox`, `input_otp` take `Signal<String>`; `number_input` a `Signal<f64>`; `slider` a `Signal<f32>` or `Signal<f64>`.
+- State: `checkbox`, `switch`, `toggle` take `Signal<bool>`; `radio_group`, `toggle_group`, `select`, `combobox`, `input_otp` take `Signal<String>`, and `combobox_multi` a `Signal<Vec<String>>`; `number_input` a `Signal<f64>`; `slider` a `Signal<f32>` or `Signal<f64>`.
 - Overlays are shown from a handler and return an `OverlayHandle`: `dialog().title(..).description(..).confirm_text(..).on_confirm(|| ..).show()`, `alert_dialog()`, `sheet()`, `drawer()`. There is no open signal.
 - `popover(trigger_fn).content(|| ..)`, `collapsible(Signal<bool>)`, `sidebar(Signal<bool>)`, `tabs`, `accordion`, `tree_view`, `calendar`, `date_picker`, `time_picker`, `color_picker`, `table`, charts. Read the component's source in `crates/blinc_cn/src/components/` for its builder.
 - Disabled, labels, descriptions and errors follow a signal in place.

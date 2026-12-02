@@ -4,6 +4,8 @@ All notable changes to `blinc_cn` will be documented in this file.
 
 ## [Unreleased]
 
+- `cn::combobox_multi(Signal<Vec<String>>)` is a combobox that holds several values. A click on an option adds its value or removes it, the list stays open and the search clears, and the trigger shows a chip for each value with a button that removes it. It is a `ComboboxBuilder`, made by `ComboboxBuilder::new_multi`, so the options, label, size and `disabled` are those of `cn::combobox`, and `on_change` receives the value added or removed. The chips are `.cn-combobox-chip` and `.cn-combobox-chip-remove`, and a chosen row has `data-selected`. The trigger of a combobox grows with its chips, and the list hangs from a line under it, so it follows the trigger.
+
 - In an avatar group, each avatar covers the one before it, a picture included, and a see-through `fallback_bg` is laid over the theme's surface colour, so nothing shows through. `AvatarGroupBuilder::size` now sizes the avatars as well as the `+N` chip.
 
 - `cn::code_editor` is the layout code editor with a find and replace bar that floats over it, built from cn inputs, toggles and buttons: Cmd or Ctrl+F to find, Cmd+Option+F or Ctrl+H to replace, match case, whole word and regular expression, a match count, and replace one or all. Its classes are `.cn-code-editor` and `.cn-code-editor-find*`. The editor follows the theme and has the theme's border. While the bar is open, the first line starts below it, and the cursor and the current match stay clear of it.

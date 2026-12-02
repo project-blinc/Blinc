@@ -3,7 +3,7 @@
 //! hovered, pressed, open and disabled. Their fills and borders are rules, so
 //! each state is checked against the token or tint its rule names.
 
-use blinc_cn::{combobox, dropdown_menu, popover, select};
+use blinc_cn::{combobox, combobox_multi, dropdown_menu, popover, select};
 use blinc_core::Color;
 use blinc_core::reactive::signal;
 use blinc_layout::div::div;
@@ -598,4 +598,57 @@ fn collapsing_the_sidebar_turns_its_chevron() {
     ui.click(".cn-sidebar-toggle").settle();
     assert!(collapsed.get(), "the toggle did not collapse the rail");
     assert!((angle(&ui) - 180.0).abs() < 1.0, "turned: {}", angle(&ui));
+}
+
+#[test]
+fn a_combobox_with_several_values_shows_a_chip_for_each_by_rule() {
+    let Some(mut ui) = session_sized(300, 260) else {
+        return;
+    };
+    let theme = ThemeState::get();
+    let values = signal(vec!["a".to_string(), "c".to_string()]);
+    ui.mount(move |_| {
+        div().w(300.0).h(260.0).p(4.0).child(
+            combobox_multi(values)
+                .option("a", "Apple")
+                .option("b", "Banana")
+                .option("c", "Cherry")
+                .placeholder("Fruit")
+                .w(220.0),
+        )
+    });
+    ui.leave().settle();
+    let (fill, border) = props(&ui, ".cn-combobox-chip");
+    assert!(same(fill, theme.color(ColorToken::SurfaceElevated)));
+    assert!(same(border, theme.color(ColorToken::Border)));
+    ui.assert_snapshot("cn_combobox_multi");
+
+    ui.click(".cn-combobox-trigger").settle();
+    assert!(
+        ui.find(".cn-combobox-content").is_some(),
+        "the list did not open"
+    );
+    ui.click(".cn-combobox-item").settle();
+    assert_eq!(values.get(), vec!["c".to_string()]);
+    assert!(
+        ui.find(".cn-combobox-content").is_some(),
+        "choosing a row closed the list"
+    );
+    ui.assert_snapshot("cn_combobox_multi_open");
+
+    // More chips than fit on a line: the trigger grows and the list hangs below it.
+    values.set(vec!["a".to_string(), "b".to_string(), "c".to_string()]);
+    ui.settle();
+    let bounds = |ui: &Headless, class: &str| {
+        let node = ui.find(class).expect(class);
+        ui.tree().get_absolute_bounds(node).expect("bounds")
+    };
+    let trigger = bounds(&ui, ".cn-combobox-trigger");
+    let list = bounds(&ui, ".cn-combobox-content");
+    assert!(trigger.height > 40.0, "the chips did not wrap: {trigger:?}");
+    assert!(
+        list.y >= trigger.y + trigger.height,
+        "the list {list:?} overlaps the trigger {trigger:?}"
+    );
+    ui.assert_snapshot("cn_combobox_multi_wrapped");
 }
