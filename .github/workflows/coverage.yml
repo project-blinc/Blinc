@@ -43,6 +43,7 @@ jobs:
             libgl1-mesa-dev \
             libegl1-mesa-dev \
             libvulkan-dev \
+            mesa-vulkan-drivers \
             libfontconfig1-dev \
             libglib2.0-dev \
             libatk1.0-dev \
@@ -71,10 +72,14 @@ jobs:
 
       # nextest runs each test in its own process, as the CI job does: plain `cargo test` runs a
       # binary's tests as threads of one process, which the tests' global state does not allow.
-      # Doctests are not part of this report.
+      # Doctests are not part of this report. The GPU tests need an adapter, and this job has the
+      # software Vulkan driver of the CI job: without one, they skip.
       - name: Generate LCOV coverage report
         run: |
           xvfb-run --auto-servernum cargo llvm-cov nextest --no-fail-fast --workspace --all-features --lcov --output-path coverage.info $DSL_EXCLUDES
+        env:
+          MESA_GL_VERSION_OVERRIDE: "4.5"
+          LIBGL_ALWAYS_SOFTWARE: "1"
 
       - name: Upload coverage report
         uses: actions/upload-artifact@v4
