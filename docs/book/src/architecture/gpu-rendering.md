@@ -49,6 +49,12 @@ Two delta paths run in sequence:
 - **Motion deltas (`apply_binding_deltas`).** Patch motion-bound primitives
   in place in the dynamic batch. Translates, scales, rotations, opacities
   rewrite GPU primitive fields directly.
+- **Moving glass.** A glass without children that a binding translates is
+  painted into the dynamic batch when only the static cache can be under it. A
+  move rewrites its draw command (`PrimitiveBatch::move_glass`), and the glass
+  samples the static texture. When such glass is all that the dynamic batch
+  draws, the static foreground goes into the static texture once, so a frame of
+  a drag copies that texture and draws the glass.
 - **CSS deltas (`apply_css_deltas`).** Patch CSS-animated primitives in
   place in the static batch. Opacity, background colour, border colour,
   border width, corner radius, shadow, and 3D rotations are all in-place.
@@ -249,11 +255,13 @@ Apple-style frosted glass with backdrop blur. Five presets:
 | `Chrome`    | 25px | 0.0×       | Metallic effect   |
 
 The renderer blurs a copy of the backbuffer (or of a per-layer texture for
-stacked glass) once for each blur radius in use: the copy is shrunk by halvings,
-blurred along rows and columns, and drawn back. `filter: blur()` takes the same
-Gaussian. The glass shader samples that copy once per pixel, saturates, tints,
-adds procedural noise, and optionally refracts rim light. The backbuffer is re-blitted before the
-glass pass, so glass composes correctly with damage-rect repainting.
+stacked glass) once for each blur radius in use: the copy is shrunk by halvings
+and blurred along rows and columns. The glass shader samples the shrunk copy
+once per pixel, saturates, tints, adds procedural noise, and optionally refracts
+rim light. A wide blur over a large area is shrunk once more, and the textures of
+the copy are kept from one frame to the next. `filter: blur()` takes the same
+Gaussian and draws its result back at full size. The backbuffer is re-blitted
+before the glass pass, so glass composes correctly with damage-rect repainting.
 
 ## Three-layer rendering
 

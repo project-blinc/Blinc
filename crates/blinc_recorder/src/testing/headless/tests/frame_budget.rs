@@ -40,16 +40,23 @@ const WARMUP: usize = 6;
 
 /// What the renderer's trace events said about one frame.
 #[derive(Default, Clone)]
-struct Captured {
-    walker: Option<u64>,
+pub(super) struct Captured {
+    pub(super) walker: Option<u64>,
     collect: Option<u64>,
     encode: Option<u64>,
-    path: Option<String>,
+    pub(super) path: Option<String>,
 }
 
 /// Catches the renderer's frame-timing events.
 #[derive(Clone, Default)]
-struct Collector(Arc<Mutex<Captured>>);
+pub(super) struct Collector(Arc<Mutex<Captured>>);
+
+impl Collector {
+    /// What was captured since the last call.
+    pub(super) fn take(&self) -> Captured {
+        std::mem::take(&mut self.0.lock().unwrap())
+    }
+}
 
 impl Subscriber for Collector {
     fn enabled(&self, metadata: &Metadata<'_>) -> bool {

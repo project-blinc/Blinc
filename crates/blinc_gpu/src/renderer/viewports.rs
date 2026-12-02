@@ -336,9 +336,10 @@ impl GpuRenderer {
         }
 
         // Particles require compute shaders (for the simulation pass) and
-        // storage buffers (for the particle buffer). WebGL2 has neither,
-        // so skip particle rendering entirely in DT/Tier-3 mode.
-        if !self.has_storage_buffers {
+        // storage buffers (for the particle buffer). WebGL2 and OpenGL below
+        // 4.3 or ES 3.1 lack them, and draw no particles.
+        let has_compute = self.device.limits().max_compute_invocations_per_workgroup > 0;
+        if !self.has_storage_buffers || !has_compute {
             return;
         }
 

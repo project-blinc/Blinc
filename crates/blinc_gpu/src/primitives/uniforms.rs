@@ -41,12 +41,26 @@ impl Uniforms {
 pub struct GlassUniforms {
     pub viewport_size: [f32; 2],
     pub time: f32,
-    /// Nonzero when the retained image applies the captured clip coverage.
+    /// Nonzero when the primitives' own clips are left off for that of the image they belong
+    /// to: `image_clip_bounds` here, or the clip of an image composed from the draw.
     pub clip_in_image: f32,
     /// World frame used for backdrop UVs and blur distances.
     pub sample_size: [f32; 2],
     /// World coordinate of the target's top-left pixel.
     pub origin: [f32; 2],
+    /// The rounded rect that cuts the draw as the clip of an image would, in world coordinates;
+    /// [`Self::NO_IMAGE_CLIP`] for none.
+    pub image_clip_bounds: [f32; 4],
+    /// Its corner radii (top-left, top-right, bottom-right, bottom-left).
+    pub image_clip_radius: [f32; 4],
+    /// The texels of the backdrop as it is. A blurred copy of it is shrunk by a power of two
+    /// and rounded up, so a draw scales its coordinates by how far the copy reaches past it.
+    pub backdrop_size: [f32; 2],
+    pub _padding: [f32; 2],
+}
+
+impl GlassUniforms {
+    pub const NO_IMAGE_CLIP: [f32; 4] = [-10000.0, -10000.0, 100000.0, 100000.0];
 }
 
 /// Uniform buffer for compositor

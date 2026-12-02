@@ -53,10 +53,11 @@ impl Default for BlincConfig {
 ///
 /// # Example
 ///
-/// ```ignore
+/// ```no_run
 /// use blinc_app::prelude::*;
+/// # fn draw(target_view: &wgpu::TextureView) -> Result<()> {
 ///
-/// let app = BlincApp::new()?;
+/// let mut app = BlincApp::new()?;
 ///
 /// let ui = div()
 ///     .w(400.0).h(300.0)
@@ -64,6 +65,8 @@ impl Default for BlincConfig {
 ///
 /// // Render to a texture - handles everything automatically
 /// app.render(&ui, target_view, 400.0, 300.0)?;
+/// # Ok(())
+/// # }
 /// ```
 pub struct BlincApp {
     ctx: RenderContext,
@@ -170,7 +173,9 @@ impl BlincApp {
     ///
     /// # Example
     ///
-    /// ```ignore
+    /// ```no_run
+    /// # use blinc_app::prelude::*;
+    /// # fn draw(mut app: BlincApp, target_view: wgpu::TextureView) -> Result<()> {
     /// let ui = div().w(400.0).h(300.0)
     ///     .flex_col().gap(4.0)
     ///     .child(
@@ -179,6 +184,8 @@ impl BlincApp {
     ///     );
     ///
     /// app.render(&ui, &target_view, 400.0, 300.0)?;
+    /// # Ok(())
+    /// # }
     /// ```
     pub fn render<E: ElementBuilder>(
         &mut self,
@@ -284,11 +291,10 @@ impl BlincApp {
     /// bake / overlay system, and the compositor fast path all run.
     /// The caller owns the [`RenderState`] and is responsible for:
     ///
-    /// 1. **Ticking the `AnimationScheduler`** (held inside the
-    ///    `RenderState`) forward by the right `dt` before each frame —
-    ///    `state.animations().lock().unwrap().tick(dt_ms)` for a
-    ///    deterministic export, or seeking a [`blinc_animation::Timeline`]
-    ///    that the tree reads from.
+    /// 1. **Ticking the `AnimationScheduler`** the `RenderState` was made
+    ///    with, before each frame: `tick_by` with the frame time in
+    ///    seconds for a deterministic export, or seeking a
+    ///    [`blinc_animation::Timeline`] that the tree reads from.
     /// 2. **Reusing the same `RenderState` across frames** so
     ///    `stable_motions`, spring physics, and the motion-bake cache
     ///    accumulate properly. Creating a fresh `RenderState` per
@@ -300,16 +306,29 @@ impl BlincApp {
     ///
     /// Composes into the headless video-export loop:
     ///
-    /// ```ignore
-    /// let mut state = RenderState::new(scheduler);
-    /// state.set_viewport(Rect::new(0., 0., w as f32, h as f32));
+    /// ```no_run
+    /// # use std::sync::{Arc, Mutex};
+    /// # use blinc_animation::AnimationScheduler;
+    /// # use blinc_app::{BlincApp, RenderTree};
+    /// # use blinc_layout::RenderState;
+    /// # fn record(
+    /// #     app: &mut BlincApp,
+    /// #     scheduler: Arc<Mutex<AnimationScheduler>>,
+    /// #     build_tree_for_frame: impl Fn(u32) -> RenderTree,
+    /// #     mut push_frame: impl FnMut(u32, &wgpu::Texture),
+    /// #     (w, h, fps, total_frames): (u32, u32, f32, u32),
+    /// # ) -> blinc_app::Result<()> {
+    /// let mut state = RenderState::new(Arc::clone(&scheduler));
+    /// state.set_viewport(0., 0., w as f32, h as f32);
     /// let dt_ms = 1000.0 / fps;
     /// for f in 0..total_frames {
-    ///     scheduler.lock().unwrap().tick(dt_ms);
+    ///     scheduler.lock().unwrap().tick_by(dt_ms / 1000.0);
     ///     let tree = build_tree_for_frame(f);
-    ///     let frame = app.render_to_texture_with_motion(&tree, &mut state, w, h)?;
-    ///     encoder.push_frame(f, &frame);
+    ///     let frame = app.render_to_texture_with_motion(&tree, &state, w, h)?;
+    ///     push_frame(f, &frame);
     /// }
+    /// # Ok(())
+    /// # }
     /// ```
     ///
     /// `tree` is taken `&mut` because `render_tree_with_motion`
@@ -771,8 +790,17 @@ impl BlincApp {
     ///
     /// # Example
     ///
-    /// ```ignore
+    /// ```no_run
+    /// # use std::sync::Arc;
+    /// # use blinc_app::BlincApp;
+    /// # use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
+    /// # fn open<W>(window_arc: Arc<W>) -> blinc_app::Result<()>
+    /// # where
+    /// #     W: HasWindowHandle + HasDisplayHandle + Send + Sync + 'static,
+    /// # {
     /// let (app, surface) = BlincApp::with_window(window_arc, None)?;
+    /// # Ok(())
+    /// # }
     /// ```
     #[cfg(feature = "windowed")]
     pub fn with_window<W>(

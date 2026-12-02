@@ -210,6 +210,14 @@ impl FlowPipelineCache {
             self.touch_lru(&flow.name);
             return Ok(());
         }
+        if matches!(flow.target, FlowTarget::Compute)
+            && self.device.limits().max_compute_invocations_per_workgroup == 0
+        {
+            return Err(format!(
+                "flow `{}` is a compute flow, and this GPU has no compute shaders",
+                flow.name
+            ));
+        }
 
         // Evict oldest pipeline if at capacity
         self.evict_if_needed();

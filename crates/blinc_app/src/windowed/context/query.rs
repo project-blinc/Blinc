@@ -28,14 +28,18 @@ impl WindowedContext {
     ///
     /// # Example
     ///
-    /// ```ignore
+    /// ```no_run
+    /// # use blinc_app::prelude::*;
+    /// # use blinc_app::windowed::WindowedContext;
+    /// # fn example(ctx: &mut WindowedContext) {
+    /// # let progress_anim = ctx.use_animated_value(0.0, blinc_animation::SpringConfig::gentle());
     /// // Register on_ready callback (works before element exists):
-    /// ctx.query("progress-bar").on_ready(|bounds| {
+    /// ctx.query("progress-bar").on_ready(move |bounds| {
     ///     progress_anim.lock().unwrap().set_target(bounds.width * 0.75);
     /// });
     ///
     /// // In UI builder:
-    /// div().id("progress-bar").child(...)
+    /// div().id("progress-bar").child(text("Loading"));
     ///
     /// // Later, interact with existing element:
     /// let handle = ctx.query("my-element");
@@ -43,6 +47,7 @@ impl WindowedContext {
     ///     handle.scroll_into_view();
     ///     handle.focus();
     /// }
+    /// # }
     /// ```
     pub fn query(&self, id: &str) -> blinc_layout::selector::ElementHandle<()> {
         blinc_layout::selector::ElementHandle::new(id, self.element_registry.clone())
@@ -75,7 +80,9 @@ impl WindowedContext {
     ///
     /// # Example
     ///
-    /// ```ignore
+    /// ```no_run
+    /// # use blinc_app::prelude::*;
+    /// # use blinc_app::windowed::WindowedContext;
     /// fn counter(ctx: &WindowedContext) -> impl ElementBuilder {
     ///     let count = ctx.use_state(0i32);
     ///     stateful::<NoState>()
@@ -117,18 +124,22 @@ impl WindowedContext {
     ///
     /// # Example
     ///
-    /// ```ignore
+    /// ```no_run
+    /// # use blinc_app::prelude::*;
+    /// # use blinc_app::windowed::WindowedContext;
     /// // Reusable component — string key per instance
     /// fn feature_card(ctx: &WindowedContext, id: &str) -> impl ElementBuilder {
     ///     let handle = ctx.use_fsm_keyed(id, ButtonState::Idle);
     ///     stateful_from_handle(handle).on_state(|state, div| { /* … */ })
     /// }
     ///
+    /// # fn numbered(ctx: &WindowedContext) {
     /// // Or with a numeric key in a loop
     /// for i in 0..3 {
     ///     let handle = ctx.use_fsm_keyed(i, ButtonState::Idle);
     ///     // …
     /// }
+    /// # }
     /// ```
     pub fn use_fsm_keyed<K, S>(&self, key: K, initial: S) -> blinc_layout::SharedState<S>
     where
@@ -187,12 +198,18 @@ impl WindowedContext {
     ///
     /// # Example
     ///
-    /// ```ignore
+    /// ```no_run
+    /// # use blinc_app::prelude::*;
+    /// # use blinc_app::windowed::WindowedContext;
+    /// # fn example(ctx: &mut WindowedContext) {
+    /// # use blinc_animation::SpringConfig;
+    /// # let content = div();
     /// // Animated value persists across rebuilds
     /// let offset_y = ctx.use_animated_value(0.0, SpringConfig::wobbly());
     ///
     /// // Can be used in motion bindings
-    /// motion().translate_y(offset_y.clone()).child(content)
+    /// motion().translate_y(offset_y.clone()).child(content);
+    /// # }
     /// ```
     #[track_caller]
     pub fn use_animated_value(&self, initial: f32, config: SpringConfig) -> SharedAnimatedValue {
@@ -213,7 +230,11 @@ impl WindowedContext {
     ///
     /// # Example
     ///
-    /// ```ignore
+    /// ```no_run
+    /// # use blinc_app::prelude::*;
+    /// # use blinc_app::windowed::WindowedContext;
+    /// # fn example(ctx: &mut WindowedContext) {
+    /// # use blinc_animation::SpringConfig;
     /// // Multiple animated values with unique keys
     /// for i in 0..3 {
     ///     let scale = ctx.use_animated_value_for(
@@ -222,6 +243,7 @@ impl WindowedContext {
     ///         SpringConfig::snappy(),
     ///     );
     /// }
+    /// # }
     /// ```
     pub fn use_animated_value_for<K: Hash>(
         &self,
@@ -270,7 +292,10 @@ impl WindowedContext {
     ///
     /// # Example
     ///
-    /// ```ignore
+    /// ```no_run
+    /// # use blinc_app::prelude::*;
+    /// # use blinc_app::windowed::WindowedContext;
+    /// # fn example(ctx: &mut WindowedContext) {
     /// let timeline = ctx.use_animated_timeline();
     /// let entry_id = {
     ///     let mut t = timeline.lock().unwrap();
@@ -282,6 +307,7 @@ impl WindowedContext {
     ///         t.entry_ids().first().copied().unwrap()
     ///     }
     /// };
+    /// # }
     /// ```
     #[track_caller]
     pub fn use_animated_timeline(&self) -> SharedAnimatedTimeline {
@@ -302,12 +328,16 @@ impl WindowedContext {
     ///
     /// # Example
     ///
-    /// ```ignore
+    /// ```no_run
+    /// # use blinc_app::prelude::*;
+    /// # use blinc_app::windowed::WindowedContext;
+    /// # fn example(ctx: &mut WindowedContext) {
     /// // Multiple timelines with unique keys
     /// for i in 0..3 {
     ///     let timeline = ctx.use_animated_timeline_for(format!("dot_{}", i));
     ///     // ...
     /// }
+    /// # }
     /// ```
     pub fn use_animated_timeline_for<K: Hash>(&self, key: K) -> SharedAnimatedTimeline {
         use blinc_core::reactive::SignalId;

@@ -31,7 +31,6 @@ pub(super) fn render_and_schedule(
     element_registry: &mut SharedElementRegistry,
     overlays: &mut OverlayManager,
     frame: wgpu::SurfaceTexture,
-    view: wgpu::TextureView,
     v: &mut FrameVars,
 ) -> Option<ControlFlow> {
     let (Some(blinc_app), Some(config), Some(windowed_ctx), Some(rs)) = (
@@ -63,7 +62,12 @@ pub(super) fn render_and_schedule(
         mut has_visible_overlays,
         mut keep_alive,
     } = *v;
-    let render_tex: &wgpu::Texture = &frame.texture;
+    let painted = match ws.frame_target.as_mut() {
+        Some(target) => target.paint_texture(blinc_app.device(), &frame.texture),
+        None => frame.texture.clone(),
+    };
+    let view = painted.create_view(&wgpu::TextureViewDescriptor::default());
+    let render_tex: &wgpu::Texture = &painted;
     // =========================================================
     // PHASE 4: Render
     // Combines stable tree structure with dynamic render state
@@ -284,6 +288,9 @@ pub(super) fn render_and_schedule(
     let _gate_active = ws.wayland_gate.is_some();
     #[cfg(not(all(feature = "wayland-frame-gate", target_os = "linux")))]
     let _gate_active = false;
+    if let Some(target) = ws.frame_target.as_ref() {
+        target.finish(blinc_app.device(), blinc_app.queue(), &frame.texture);
+    }
     if !_gate_active {
         window.pre_present_notify();
     }

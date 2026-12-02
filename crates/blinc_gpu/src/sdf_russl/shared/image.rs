@@ -6,7 +6,7 @@
 russl::russl! {
     use super::access::UNIFORMS;
     use super::aux_data::aux;
-    use super::clip::abi_shape_clip_alpha;
+    use super::clip::{abi_shape_clip_alpha, rounded_clip_alpha};
     use super::common::sd_shaped_rect;
 
     #[pipeline] const TIER: u32 = 0;
@@ -138,45 +138,6 @@ russl::russl! {
         return min(max(q.x, q.y), 0.0) + length(max(q, Vec2::splat(0.0))) - r;
     }
 
-    // Signed distance to a rounded rect with a radius per corner (top-left, top-right,
-    // bottom-right, bottom-left).
-    fn rounded_rect_sdf_corners(p: Vec2, origin: Vec2, size: Vec2, radius: Vec4) -> f32 {
-        let half_size = size * 0.5;
-        let center = origin + half_size;
-        let rel = p - center;
-        let q = abs(rel) - half_size;
-
-        let mut r: f32;
-        if rel.y < 0.0 {
-            if rel.x > 0.0 {
-                r = radius.y;
-            } else {
-                r = radius.x;
-            }
-        } else {
-            if rel.x > 0.0 {
-                r = radius.z;
-            } else {
-                r = radius.w;
-            }
-        }
-
-        r = min(r, min(half_size.x, half_size.y));
-        let q_adjusted = q + Vec2::splat(r);
-        return length(max(q_adjusted, Vec2::splat(0.0))) + min(max(q_adjusted.x, q_adjusted.y), 0.0) - r;
-    }
-
-    // Alpha of a rounded rect clip, 1 inside. The edge is a fixed 0.75 px either side: a
-    // derivative width cannot be used after the discards in `fs_main`.
-    fn calculate_clip_alpha(p: Vec2, clip_bounds: Vec4, clip_radius: Vec4) -> f32 {
-        if clip_bounds.x < -9000.0 {
-            return 1.0;
-        }
-        let clip_d = rounded_rect_sdf_corners(p, clip_bounds.xy, clip_bounds.zw, clip_radius);
-        let aa_width = 0.75;
-        return 1.0 - smoothstep(-aa_width, aa_width, clip_d);
-    }
-
     // CSS filters on a colour: filter_a = (grayscale, invert, sepia, hue_rotate_rad),
     // filter_b = (brightness, contrast, saturate, 0), in sRGB space.
     fn apply_image_filter(color: Vec4, fa: Vec4, fb: Vec4) -> Vec4 {
@@ -244,7 +205,7 @@ russl::russl! {
     #[location(0)]
     fn fs_main(input: VertexOutput) -> Vec4 {
         // Both clips first: a pixel outside either is discarded.
-        let mut clip_alpha = calculate_clip_alpha(input.world_pos, input.clip_bounds, input.clip_radius);
+        let mut clip_alpha = rounded_clip_alpha(input.world_pos, input.clip_bounds, input.clip_radius);
         if input.abi_clip.x > 0.5 {
             let base = (input.abi_clip.x as u32) - 1u32;
             let info = aux(base + 4u32);
@@ -271,7 +232,7 @@ russl::russl! {
             discard!();
         }
         // The secondary clip: a sharp rect, no corner radius.
-        let clip2_alpha = calculate_clip_alpha(input.world_pos, input.clip2_bounds, Vec4::splat(0.0));
+        let clip2_alpha = rounded_clip_alpha(input.world_pos, input.clip2_bounds, Vec4::splat(0.0));
         if clip2_alpha < 0.001 {
             discard!();
         }

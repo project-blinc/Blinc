@@ -346,9 +346,6 @@ where
                             return ControlFlow::Exit;
                         }
                     };
-                    let view = frame
-                        .texture
-                        .create_view(&wgpu::TextureViewDescriptor::default());
                     if let Some(flow) = present::render_and_schedule(
                         ws,
                         window,
@@ -363,7 +360,6 @@ where
                         element_registry,
                         overlays,
                         frame,
-                        view,
                         &mut vars,
                     ) {
                         return flow;

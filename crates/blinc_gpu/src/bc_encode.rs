@@ -56,12 +56,11 @@ fn rgba8_view(pixels: &[u8]) -> &[tbc::color::Rgba8] {
 // the endpoints can produce, so an encoder cannot do better than that and
 // should not do worse.
 //
-// tbc 0.3 picks good endpoints but poor indices: against the nearest-entry
-// choice for the SAME endpoints it measured 26 dB worse on a gradient, for
-// BC4 and for BC3 alpha alike. Here the endpoints are kept and each pixel's
-// index is replaced with the nearest palette entry. The raw-tbc canaries in
-// `tests/bc4_quality.rs` fail while that is true; when they pass, tbc has
-// been fixed and this correction can go.
+// tbc 0.3 picks good endpoints but poor indices, for BC4 and for BC3 alpha
+// alike. Here the endpoints are kept and each pixel's index is replaced with
+// the nearest palette entry. The raw-tbc canary in `tests/bc4_quality.rs`
+// fails while that is true; when it passes, tbc has been fixed and this
+// correction can go.
 
 /// The eight values a BC4 block can reproduce, from its endpoints.
 ///

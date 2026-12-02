@@ -1,7 +1,7 @@
 //! Web platform runner — `wasm32-unknown-unknown` only.
 //!
 //! Sibling of [`crate::windowed`] / [`crate::android`] / [`crate::ios`]
-//! (and the Fuchsia stub) that owns the per-frame loop and browser
+//! that owns the per-frame loop and browser
 //! event wiring. The frame loop drives the same render pipeline the
 //! desktop runner uses; only the *driver* differs:
 //!
@@ -850,9 +850,14 @@ impl WebApp {
     ///
     /// # Example: fetched font
     ///
-    /// ```ignore
+    /// ```no_run
     /// use blinc_app::web::WebApp;
     /// use blinc_platform_web::WebAssetLoader;
+    /// # use blinc_app::BlincError;
+    /// # use blinc_app::prelude::*;
+    /// # use blinc_app::windowed::WindowedContext;
+    /// # fn build_ui(_ctx: &mut WindowedContext) -> Div { div() }
+    /// # async fn start() -> blinc_app::Result<()> {
     ///
     /// WebApp::run_with_async_setup(
     ///     "blinc-canvas",
@@ -867,6 +872,7 @@ impl WebApp {
     ///     build_ui,
     /// )
     /// .await
+    /// # }
     /// ```
     ///
     /// The `Box::pin(async move { ... })` ceremony is needed because
@@ -1021,10 +1027,15 @@ impl WebApp {
     ///
     /// `key` is the same string you'd pass to `img()`. For example:
     ///
-    /// ```ignore
-    /// app.insert_asset("assets/images/logo.png", include_bytes!("../../assets/images/logo.png").to_vec());
+    /// ```no_run
+    /// # use blinc_app::prelude::*;
+    /// # use blinc_app::web::WebApp;
+    /// # fn setup(app: &WebApp, logo: &[u8]) {
+    /// // `logo` holds the file's bytes, from `include_bytes!` for example
+    /// app.insert_asset("assets/images/logo.png", logo.to_vec());
     /// // Then in build_ui:
-    /// img("assets/images/logo.png").w(200.0).h(100.0)
+    /// img("assets/images/logo.png").w(200.0).h(100.0);
+    /// # }
     /// ```
     ///
     /// For runtime-fetched assets (not `include_bytes!`), use
@@ -1039,7 +1050,12 @@ impl WebApp {
     /// before the first frame so `img("path")` elements can find
     /// the bytes at render time.
     ///
-    /// ```ignore
+    /// ```no_run
+    /// # use blinc_app::prelude::*;
+    /// # use blinc_app::web::WebApp;
+    /// # use blinc_app::windowed::WindowedContext;
+    /// # fn build_ui(_ctx: &mut WindowedContext) -> Div { div() }
+    /// # async fn start() -> blinc_app::Result<()> {
     /// WebApp::run_with_async_setup(
     ///     "blinc-canvas",
     ///     |app| Box::pin(async move {
@@ -1048,6 +1064,7 @@ impl WebApp {
     ///     }),
     ///     build_ui,
     /// ).await
+    /// # }
     /// ```
     #[cfg(target_arch = "wasm32")]
     pub async fn preload_assets(&self, urls: &[&str]) -> crate::error::Result<()> {

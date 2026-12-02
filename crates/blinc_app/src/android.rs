@@ -4,16 +4,16 @@
 //!
 //! # Example
 //!
-//! ```ignore
+//! ```no_run
 //! use blinc_app::prelude::*;
 //! use blinc_app::android::AndroidApp;
 //!
-//! #[no_mangle]
+//! #[unsafe(no_mangle)]
 //! fn android_main(app: android_activity::AndroidApp) {
 //!     AndroidApp::run(app, |ctx| {
 //!         div().w(ctx.width).h(ctx.height)
-//!             .bg([0.1, 0.1, 0.15, 1.0])
-//!             .flex_center()
+//!             .bg(Color::rgb(0.1, 0.1, 0.15))
+//!             .items_center().justify_center()
 //!             .child(text("Hello Android!").size(48.0))
 //!     }).unwrap();
 //! }
@@ -345,14 +345,18 @@ impl AndroidApp {
     ///
     /// # Example
     ///
-    /// ```ignore
+    /// ```no_run
+    /// # use blinc_app::prelude::*;
+    /// # use blinc_app::android::AndroidApp;
+    /// # fn start(app: android_activity::AndroidApp) -> Result<()> {
     /// AndroidApp::run(app, |ctx| {
     ///     div()
     ///         .w(ctx.width).h(ctx.height)
-    ///         .bg([0.1, 0.1, 0.15, 1.0])
-    ///         .flex_center()
+    ///         .bg(Color::rgb(0.1, 0.1, 0.15))
+    ///         .items_center().justify_center()
     ///         .child(text("Hello Android!").size(32.0))
     /// })
+    /// # }
     /// ```
     pub fn run<F, E>(app: NdkAndroidApp, mut ui_builder: F) -> Result<()>
     where

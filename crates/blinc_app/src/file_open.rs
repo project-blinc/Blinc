@@ -26,13 +26,15 @@
 //! user triggered — if the host defers it across a `requestAnimationFrame`
 //! or async hop, the browser silently ignores the click.
 //!
-//! ```ignore
+//! ```no_run
+//! # fn pick(path_signal: blinc_core::State<String>) {
 //! use blinc_app::file_open::open_file_into;
 //! open_file_into(move |picked| {
 //!     if let Some(name_or_path) = picked {
 //!         path_signal.set(name_or_path);
 //!     }
 //! });
+//! # }
 //! ```
 
 /// Open a file picker. `on_pick` receives the chosen file's path

@@ -4,7 +4,7 @@
 //!
 //! # Example
 //!
-//! ```ignore
+//! ```no_run
 //! use blinc_app::notify::Notification;
 //!
 //! Notification::new("Download Complete")

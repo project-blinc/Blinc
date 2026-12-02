@@ -5,8 +5,9 @@
 //!
 //! # Example
 //!
-//! ```ignore
-//! use blinc_app::window_state::WindowStateStore;
+//! ```no_run
+//! use blinc_app::WindowConfig;
+//! use blinc_app::window_state::{SavedWindowState, WindowStateStore};
 //!
 //! let store = WindowStateStore::new("my_app");
 //!

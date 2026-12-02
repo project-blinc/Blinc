@@ -52,7 +52,9 @@ impl WindowedContext {
     ///
     /// # Example
     ///
-    /// ```ignore
+    /// ```no_run
+    /// # use blinc_app::prelude::*;
+    /// # use blinc_app::windowed::WindowedContext;
     /// fn my_button(ctx: &WindowedContext, id: &str) -> impl ElementBuilder {
     ///     // Each button gets its own hover state, keyed by id
     ///     let hovered = ctx.use_state_keyed(id, || false);
@@ -99,7 +101,10 @@ impl WindowedContext {
     ///
     /// # Example
     ///
-    /// ```ignore
+    /// ```no_run
+    /// # use blinc_app::prelude::*;
+    /// # use blinc_app::windowed::WindowedContext;
+    /// # fn example(ctx: &mut WindowedContext) {
     /// let current_index = ctx.use_signal_keyed("current_index", || 0usize);
     ///
     /// // Read the value
@@ -107,6 +112,7 @@ impl WindowedContext {
     ///
     /// // Set the value (in an event handler)
     /// ctx.set(current_index, 1);
+    /// # }
     /// ```
     pub fn use_signal_keyed<T, F>(&self, key: &str, init: F) -> Signal<T>
     where
@@ -124,15 +130,19 @@ impl WindowedContext {
     ///
     /// # Example
     ///
-    /// ```ignore
+    /// ```no_run
+    /// # use blinc_app::prelude::*;
+    /// # use blinc_app::windowed::WindowedContext;
+    /// # struct Item { id: u32 }
+    /// # fn items() -> Vec<Item> { Vec::new() }
     /// fn build_ui(ctx: &WindowedContext) -> impl ElementBuilder {
     ///     let scroll_ref = ctx.use_scroll_ref();
     ///
     ///     div()
     ///         .child(
-    ///             scroll()
-    ///                 .bind(&scroll_ref)
-    ///                 .child(items.iter().map(|i| div().id(format!("item-{}", i.id))))
+    ///             scroll().bind(&scroll_ref).child(
+    ///                 div().children(items().iter().map(|i| div().id(format!("item-{}", i.id))))
+    ///             )
     ///         )
     ///         .child(
     ///             button("Scroll to item 5").on_click({
@@ -168,10 +178,14 @@ impl WindowedContext {
     ///
     /// # Example
     ///
-    /// ```ignore
+    /// ```no_run
+    /// # use blinc_app::prelude::*;
+    /// # use blinc_app::windowed::WindowedContext;
+    /// # fn example(ctx: &mut WindowedContext) {
     /// let count = ctx.use_signal(0i32);
     /// // In an event handler:
     /// ctx.set(count, ctx.get(count).unwrap_or(0) + 1);
+    /// # }
     /// ```
     #[track_caller]
     pub fn use_signal<T: Clone + Send + 'static>(&self, initial: T) -> Signal<T> {
@@ -202,8 +216,13 @@ impl WindowedContext {
     ///
     /// # Example
     ///
-    /// ```ignore
+    /// ```no_run
+    /// # use blinc_app::prelude::*;
+    /// # use blinc_app::windowed::WindowedContext;
+    /// # fn example(ctx: &mut WindowedContext) {
+    /// # let count = ctx.use_signal(0i32);
     /// ctx.update(count, |n| n + 1);
+    /// # }
     /// ```
     pub fn update<T: Clone + Send + 'static, F: FnOnce(T) -> T>(&self, signal: Signal<T>, f: F) {
         self.reactive.lock().unwrap().update(signal, f);
@@ -217,11 +236,15 @@ impl WindowedContext {
     ///
     /// # Example
     ///
-    /// ```ignore
+    /// ```no_run
+    /// # use blinc_app::prelude::*;
+    /// # use blinc_app::windowed::WindowedContext;
+    /// # fn example(ctx: &mut WindowedContext) {
     /// let count = ctx.use_signal(5);
     /// let doubled = ctx.use_derived(move |cx| cx.get(count).unwrap_or(0) * 2);
     ///
     /// assert_eq!(ctx.get_derived(doubled), Some(10));
+    /// # }
     /// ```
     pub fn use_derived<T, F>(&self, compute: F) -> Derived<T>
     where
@@ -243,13 +266,18 @@ impl WindowedContext {
     ///
     /// # Example
     ///
-    /// ```ignore
+    /// ```no_run
+    /// # use blinc_app::prelude::*;
+    /// # use blinc_app::windowed::WindowedContext;
+    /// # fn example(ctx: &mut WindowedContext) {
+    /// # let (x, y, z) = (ctx.use_signal(0), ctx.use_signal(0), ctx.use_signal(0));
     /// ctx.batch(|g| {
     ///     g.set(x, 10);
     ///     g.set(y, 20);
     ///     g.set(z, 30);
     /// });
     /// // Only one UI rebuild triggered
+    /// # }
     /// ```
     pub fn batch<F, R>(&self, f: F) -> R
     where
@@ -268,7 +296,7 @@ impl WindowedContext {
         Arc::clone(&self.reactive)
     }
 
-    /// Create a new DivRef that will trigger rebuilds when modified
+    /// Create an element ref that triggers a rebuild when modified
     ///
     /// Use this to create refs that can be mutated in event handlers.
     /// When you call `.borrow_mut()` or `.with_mut()` on the returned ref,
@@ -276,21 +304,27 @@ impl WindowedContext {
     ///
     /// # Example
     ///
-    /// ```ignore
-    /// let card_ref = ctx.create_ref::<Div>();
+    /// ```no_run
+    /// # use blinc_app::prelude::*;
+    /// # use blinc_app::windowed::WindowedContext;
+    /// # fn example(ctx: &mut WindowedContext) {
+    /// let card_ref = ctx.create_ref::<Stateful<ButtonState>>();
+    /// let card = ctx.use_fsm_keyed("card", ButtonState::Idle);
     ///
     /// div()
     ///     .child(
-    ///         div()
-    ///             .bind(&card_ref)
-    ///             .on_hover_enter({
-    ///                 let r = card_ref.clone();
-    ///                 move |_| {
-    ///                     // This automatically triggers a rebuild
-    ///                     r.with_mut(|d| *d = d.swap().bg(Color::RED));
-    ///                 }
-    ///             })
+    ///         stateful_from_handle(card)
+    ///             .on_state(|_state, card| *card = card.swap().bg(Color::RED))
+    ///             .bind(&card_ref),
     ///     )
+    ///     .on_click({
+    ///         let card_ref = card_ref.clone();
+    ///         move |_| {
+    ///             // This automatically triggers a rebuild
+    ///             card_ref.with_mut(|card| card.dispatch_state(ButtonState::Hovered));
+    ///         }
+    ///     });
+    /// # }
     /// ```
     pub fn create_ref<T>(&self) -> ElementRef<T> {
         ElementRef::with_dirty_flag(Arc::clone(&self.ref_dirty_flag))
@@ -308,7 +342,9 @@ impl WindowedContext {
     ///
     /// # Example
     ///
-    /// ```ignore
+    /// ```no_run
+    /// # use blinc_app::windowed::RefDirtyFlag;
+    /// # use std::sync::atomic::Ordering;
     /// struct MyState {
     ///     value: i32,
     ///     dirty_flag: RefDirtyFlag,
@@ -333,12 +369,16 @@ impl WindowedContext {
     ///
     /// # Example
     ///
-    /// ```ignore
+    /// ```no_run
+    /// # use blinc_app::prelude::*;
+    /// # use blinc_app::windowed::WindowedContext;
+    /// # fn example(ctx: &mut WindowedContext) {
     /// use blinc_animation::{AnimatedValue, SpringConfig};
     ///
-    /// let opacity = AnimatedValue::new(ctx.animations(), 1.0, SpringConfig::stiff());
+    /// let mut opacity = AnimatedValue::new(ctx.animation_handle(), 1.0, SpringConfig::stiff());
     /// opacity.set_target(0.5); // Auto-registers and animates
     /// let current = opacity.get(); // Get interpolated value
+    /// # }
     /// ```
     pub fn animation_handle(&self) -> SchedulerHandle {
         self.animations.lock().unwrap().handle()
@@ -352,8 +392,10 @@ impl WindowedContext {
     ///
     /// # Example
     ///
-    /// ```ignore
+    /// ```no_run
     /// use blinc_layout::prelude::*;
+    /// # use blinc_app::windowed::WindowedContext;
+    /// # use blinc_core::Color;
     ///
     /// fn my_ui(ctx: &WindowedContext) -> impl ElementBuilder {
     ///     let overlay_mgr = ctx.overlay_manager();
@@ -393,7 +435,17 @@ impl WindowedContext {
     ///
     /// # Example
     ///
-    /// ```ignore
+    /// ```no_run
+    /// # use blinc_app::prelude::*;
+    /// # use blinc_app::windowed::WindowedContext;
+    /// # fn example(ctx: &mut WindowedContext) {
+    /// # use std::sync::{Arc, Mutex};
+    /// # #[derive(Default)]
+    /// # struct World;
+    /// # impl World {
+    /// #     fn new() -> Self { World }
+    /// #     fn run_systems(&mut self, _dt: f32) {}
+    /// # }
     /// // Create ECS world (persisted via use_state)
     /// let world = ctx.use_state_keyed("world", || Arc::new(Mutex::new(World::new())));
     ///
@@ -406,6 +458,7 @@ impl WindowedContext {
     ///         w.run_systems(dt);
     ///     }
     /// });
+    /// # }
     /// ```
     #[track_caller]
     pub fn use_tick_callback<F>(&self, callback: F) -> blinc_animation::TickCallbackId
@@ -429,13 +482,17 @@ impl WindowedContext {
     ///
     /// # Example
     ///
-    /// ```ignore
+    /// ```no_run
+    /// # use blinc_app::prelude::*;
+    /// # use blinc_app::windowed::WindowedContext;
+    /// # fn example(ctx: &mut WindowedContext) {
     /// // Multiple tick callbacks with unique keys
     /// for i in 0..3 {
     ///     ctx.use_tick_callback_for(format!("system_{}", i), move |dt| {
     ///         // Per-frame update
     ///     });
     /// }
+    /// # }
     /// ```
     pub fn use_tick_callback_for<K: Hash, F>(
         &self,
@@ -473,12 +530,16 @@ impl WindowedContext {
     ///
     /// # Example
     ///
-    /// ```ignore
+    /// ```no_run
+    /// # use blinc_app::prelude::*;
+    /// # use blinc_app::windowed::WindowedContext;
+    /// # fn example(ctx: &mut WindowedContext) {
     /// let scheme = ctx.color_scheme();
     /// match scheme {
     ///     ColorScheme::Light => println!("Light mode"),
     ///     ColorScheme::Dark => println!("Dark mode"),
     /// }
+    /// # }
     /// ```
     pub fn color_scheme(&self) -> blinc_theme::ColorScheme {
         blinc_theme::ThemeState::get().scheme()
@@ -488,8 +549,12 @@ impl WindowedContext {
     ///
     /// # Example
     ///
-    /// ```ignore
+    /// ```no_run
+    /// # use blinc_app::prelude::*;
+    /// # use blinc_app::windowed::WindowedContext;
+    /// # fn example(ctx: &mut WindowedContext) {
     /// ctx.set_color_scheme(ColorScheme::Dark);
+    /// # }
     /// ```
     pub fn set_color_scheme(&self, scheme: blinc_theme::ColorScheme) {
         blinc_theme::ThemeState::get().set_scheme(scheme);
@@ -499,10 +564,11 @@ impl WindowedContext {
     ///
     /// # Example
     ///
-    /// ```ignore
-    /// button("Toggle Theme").on_click(|ctx| {
-    ///     ctx.toggle_color_scheme();
-    /// })
+    /// ```no_run
+    /// # use blinc_app::prelude::*;
+    /// # fn example() {
+    /// button("Toggle Theme").on_click(|_| ThemeState::get().toggle_scheme());
+    /// # }
     /// ```
     pub fn toggle_color_scheme(&self) {
         blinc_theme::ThemeState::get().toggle_scheme();
@@ -512,11 +578,15 @@ impl WindowedContext {
     ///
     /// # Example
     ///
-    /// ```ignore
+    /// ```no_run
+    /// # use blinc_app::prelude::*;
+    /// # use blinc_app::windowed::WindowedContext;
+    /// # fn example(ctx: &mut WindowedContext) {
     /// use blinc_theme::ColorToken;
     ///
     /// let primary = ctx.theme_color(ColorToken::Primary);
     /// let bg = ctx.theme_color(ColorToken::Background);
+    /// # }
     /// ```
     pub fn theme_color(&self, token: blinc_theme::ColorToken) -> blinc_core::Color {
         blinc_theme::ThemeState::get().color(token)
@@ -526,10 +596,14 @@ impl WindowedContext {
     ///
     /// # Example
     ///
-    /// ```ignore
+    /// ```no_run
+    /// # use blinc_app::prelude::*;
+    /// # use blinc_app::windowed::WindowedContext;
+    /// # fn example(ctx: &mut WindowedContext) {
     /// use blinc_theme::SpacingToken;
     ///
     /// let padding = ctx.theme_spacing(SpacingToken::Space4); // 16px
+    /// # }
     /// ```
     pub fn theme_spacing(&self, token: blinc_theme::SpacingToken) -> f32 {
         blinc_theme::ThemeState::get().spacing_value(token)
@@ -539,10 +613,14 @@ impl WindowedContext {
     ///
     /// # Example
     ///
-    /// ```ignore
+    /// ```no_run
+    /// # use blinc_app::prelude::*;
+    /// # use blinc_app::windowed::WindowedContext;
+    /// # fn example(ctx: &mut WindowedContext) {
     /// use blinc_theme::RadiusToken;
     ///
     /// let radius = ctx.theme_radius(RadiusToken::Lg); // 8px
+    /// # }
     /// ```
     pub fn theme_radius(&self, token: blinc_theme::RadiusToken) -> f32 {
         blinc_theme::ThemeState::get().radius(token)

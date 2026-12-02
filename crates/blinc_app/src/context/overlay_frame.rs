@@ -28,6 +28,7 @@ struct FrameCache {
     images_need_repaint: bool,
     collected_valid: bool,
     has_active_flows: bool,
+    static_foreground_baked: bool,
 }
 
 impl FrameCache {
@@ -91,6 +92,10 @@ impl FrameCache {
         );
         std::mem::swap(&mut self.collected_valid, &mut context.collected_valid);
         std::mem::swap(&mut self.has_active_flows, &mut context.has_active_flows);
+        std::mem::swap(
+            &mut self.static_foreground_baked,
+            &mut context.static_foreground_baked,
+        );
     }
 }
 

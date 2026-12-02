@@ -5693,8 +5693,17 @@ mod tests {
         assert_eq!(props.border_radius, CornerRadius::uniform(4.0));
     }
 
+    /// The background `tree` draws its root with, once what is queued for it is applied. A
+    /// state change writes to the node in the tree and leaves the element it was built from.
+    fn drawn_background(tree: &mut crate::RenderTree) -> Option<Brush> {
+        let updates = tree.take_pending_property_updates();
+        tree.apply_partial_property_updates(updates);
+        let root = tree.root().expect("the element is built");
+        tree.get_render_node(root)
+            .and_then(|node| node.props.background.clone())
+    }
+
     #[test]
-    #[ignore = "Test needs to be updated for new API"]
     fn test_state_transition_with_enum() {
         let elem = stateful_button()
             .w(100.0)
@@ -5709,15 +5718,16 @@ mod tests {
                 _ => {}
             });
 
-        let props = elem.render_props();
-        assert!(matches!(props.background, Some(Brush::Solid(c)) if c == Color::BLUE));
+        let mut tree = crate::RenderTree::from_element(&elem);
+        let drawn = drawn_background(&mut tree);
+        assert!(matches!(drawn, Some(Brush::Solid(c)) if c == Color::BLUE));
 
         let changed = elem.dispatch_state(ButtonState::Hovered);
         assert!(changed);
         assert_eq!(elem.state(), ButtonState::Hovered);
 
-        let props = elem.render_props();
-        assert!(matches!(props.background, Some(Brush::Solid(c)) if c == Color::GREEN));
+        let drawn = drawn_background(&mut tree);
+        assert!(matches!(drawn, Some(Brush::Solid(c)) if c == Color::GREEN));
 
         let changed = elem.dispatch_state(ButtonState::Hovered);
         assert!(!changed);
@@ -5790,7 +5800,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "Test needs to be updated to match latest API"]
     fn test_toggle_states() {
         let t = toggle(false)
             .w(50.0)
@@ -5804,17 +5813,20 @@ mod tests {
                 }
             });
 
+        let mut tree = crate::RenderTree::from_element(&t);
         assert_eq!(t.state(), ToggleState::Off);
-        let props = t.render_props();
-        assert!(matches!(props.background, Some(Brush::Solid(c)) if c == Color::GRAY));
+        let drawn = drawn_background(&mut tree);
+        assert!(matches!(drawn, Some(Brush::Solid(c)) if c == Color::GRAY));
 
         t.handle_event(event_types::POINTER_UP);
         assert_eq!(t.state(), ToggleState::On);
-        let props = t.render_props();
-        assert!(matches!(props.background, Some(Brush::Solid(c)) if c == Color::GREEN));
+        let drawn = drawn_background(&mut tree);
+        assert!(matches!(drawn, Some(Brush::Solid(c)) if c == Color::GREEN));
 
         t.handle_event(event_types::POINTER_UP);
         assert_eq!(t.state(), ToggleState::Off);
+        let drawn = drawn_background(&mut tree);
+        assert!(matches!(drawn, Some(Brush::Solid(c)) if c == Color::GRAY));
     }
 
     #[test]

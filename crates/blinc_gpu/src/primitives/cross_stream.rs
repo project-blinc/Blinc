@@ -32,6 +32,8 @@ pub struct CrossStreamGroups {
     /// For each deferred image, the clips of the frame where it was deferred and the frame's
     /// size, which place glass its batch brings.
     pub(crate) image_paints: HashMap<u64, (DynamicImage, (u32, u32))>,
+    /// The nodes whose glass can be moved, each with the id of its group's layer.
+    pub(crate) moving_glass: Vec<(u64, blinc_core::LayerId)>,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -448,5 +450,6 @@ impl PrimitiveBatch {
         self.cross_stream_groups.svg_nodes = source.cross_stream_groups.svg_nodes;
         self.cross_stream_groups.image_nodes = source.cross_stream_groups.image_nodes;
         self.cross_stream_groups.image_paints = source.cross_stream_groups.image_paints;
+        self.cross_stream_groups.moving_glass = source.cross_stream_groups.moving_glass;
     }
 }

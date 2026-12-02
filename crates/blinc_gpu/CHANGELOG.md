@@ -4,20 +4,31 @@ All notable changes to `blinc_gpu` will be documented in this file.
 
 ## [Unreleased]
 
+### OpenGL on Linux
+- Where Vulkan has no GPU adapter, the renderer takes an OpenGL 3.3 or ES 3.0 adapter that meets the limits of WebGL2. It asks a device below wgpu's default limits for the limits it has, so such a device opens.
+- `FrameTarget` paints a window's frames for a surface that takes only render attachments, as OpenGL's do.
+- An OpenGL device with storage buffers in the fragment stage only takes the data textures, where it failed to start.
+- On a GPU without compute shaders, particles are not drawn and compiling a compute flow returns an error.
+
 ### Breaking
+- The `fuchsia` feature is removed.
 - `GpuRenderer::apply_blur` takes a `BlurQuality` in place of a pass count. `apply_blur_with_alpha`, `apply_shadow_blur` and `BlurUniforms` are removed.
 - `GpuGlassPrimitive::type_info[0]` holds the blur's quality above the glass type; compare types with `is_type`.
 - `GpuGlassPrimitive` gains `optics`, the aberration, bevel and device scale of its rim, and is 160 bytes.
+- `GlassUniforms` gains `image_clip_bounds` and `image_clip_radius`, a rounded rect that cuts a glass draw, and `backdrop_size`. It is 80 bytes.
 
 ### Added
 - Liquid glass parts red and blue at its rim by `aberration`, and `bevel` sets the width and strength of the rim, curving it inward below zero. `GpuGlassPrimitive::with_optics` sets them.
 - `PrimitiveBatch::sharpest_glass_blur` gives the smallest blur of the glass in a batch that samples the frame's backdrop.
+- `GpuPaintContext::set_allows_moving_glass` paints glass that a binding moves into the dynamic batch. `PrimitiveBatch::move_glass` moves it there, and `has_moving_glass` and `draws_only_moving_glass` describe such a batch. The static layer can be sampled as a texture.
 
 ### Fixed
+- A spring close to critical damping follows its curve on a GPU with a coarse sine and cosine, such as Intel Iris Xe.
 - Glass and `backdrop-filter` blur by a Gaussian of the radius: the renderer blurs a copy of the backdrop for each radius, quality and clip, and glass samples it once, in place of 73 samples a pixel that left copies of fine detail.
 - A glass blur and the rim of liquid glass scale with the display and with transforms, as the glass shadow does. They were taken in device pixels, half the size on a 2x display.
 - `filter: blur()` and `LayerEffect::Blur` blur by a Gaussian of the radius, as CSS does. A wide blur spread several times too far and left a comb pattern. `BlurQuality`, which nothing read, now sets how far the content is shrunk before it is blurred.
-- Glass in a clipped or rounded container draws in one render pass when the clip cuts none of it, where it took four. This lowers the CPU time and GPU memory of a frame with such glass.
+- Blurred glass costs less CPU time and GPU memory: it samples the shrunk blurred copy in place of one drawn back at full size, the textures of that blur are kept from frame to frame, and a wide blur over a large area is shrunk once more.
+- Glass in a clipped or rounded container draws in one render pass, where it took four. This also holds where the clip cuts it, and lowers the CPU time and GPU memory of a frame with such glass. A fade, a transform or a clip of another shape still takes four.
 - Glass passes record into the command encoder of the frame, as other passes do.
 - Translucent shapes and paths drawn through a multisampled overlay are blended once. Their alpha was applied twice, so a stacked layer's 20% background showed at 4%.
 - A corner of no radius with a squircle, superellipse or scoop shape is square. It drew its quarter of the box, or of a clip, half transparent.
@@ -60,9 +71,10 @@ All notable changes to `blinc_gpu` will be documented in this file.
 - `GpuRenderer::update_time` does nothing: the renderer reads `blinc_core::FrameClock`, which the runners set each frame.
 
 ### Changed
+- The shaders compile with russl 0.4.
 - `TextRenderingContext::prepare_text_with_style` takes `word_spacing` after `letter_spacing`.
 - `render_primitives_overlay_msaa` multisamples only primitives that hold a tessellated triangle. Others are drawn straight onto the target, so a stacked layer without one holds no window-sized multisampled texture.
-- The `vulkan` feature (in the `desktop`, `android`, `fuchsia` and `harmony` presets) turns on wgpu's Vulkan backend for Windows, Linux and Android only. Before, it turned on Vulkan through MoltenVK on Apple targets too, which compiled `ash` and its helpers into every macOS build although the renderer only asks for Metal there.
+- The `vulkan` feature (in the `desktop`, `android` and `harmony` presets) turns on wgpu's Vulkan backend for Windows, Linux and Android only. Before, it turned on Vulkan through MoltenVK on Apple targets too, which compiled `ash` and its helpers into every macOS build although the renderer only asks for Metal there.
 - Workspace builds use `third_party/wgpu-hal`, wgpu-hal 26.0.5 whose Metal backend makes a command buffer only when a command needs one. Before, every render pass also cost an empty command buffer for its transitions. A crate that depends on `blinc_gpu` from crates.io still gets the published wgpu-hal.
 - `BLINC_DEBUG_FILL_RECT`, `BLINC_MULTISTOP_VERTEX` and `BLINC_FILL_RULE_EVENODD` are read once per process instead of on each rect, gradient or path, so changing them while the app runs has no effect.
 - The layer composite blits write their uniforms into one buffer the renderer keeps, ahead of each blit's pass, instead of creating a buffer for each blit.

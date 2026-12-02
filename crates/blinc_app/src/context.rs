@@ -45,6 +45,7 @@ mod image_decode;
 mod image_rendering;
 mod image_retry;
 mod mesh_rendering;
+mod moving_glass;
 mod node_rows;
 mod overlay_frame;
 mod overlay_rendering;
@@ -337,6 +338,8 @@ pub struct RenderContext {
     cursor_pos: [f32; 2],
     // Whether the last render contained @flow shader elements (triggers continuous redraw)
     has_active_flows: bool,
+    /// Whether the static foreground is part of the static layer, and not drawn each frame.
+    static_foreground_baked: bool,
     /// Whether image fades require another frame, tracked independently of flow shaders.
     has_pending_image_fade: bool,
     images_need_repaint: bool,
@@ -691,6 +694,7 @@ impl RenderContext {
             scratch_images: Vec::with_capacity(32), // Pre-allocate for image elements
             cursor_pos: [0.0; 2],
             has_active_flows: false,
+            static_foreground_baked: false,
             has_pending_image_fade: false,
             images_need_repaint: false,
             collected_valid: false,
@@ -754,10 +758,12 @@ impl RenderContext {
     pub fn set_async_image_decode(&mut self, on: bool) {
         #[cfg(not(target_arch = "wasm32"))]
         {
+            let gl = self.renderer.adapter().get_info().backend == wgpu::Backend::Gl;
             self.image_decode = on.then(|| {
                 image_decode::ImageDecoder::new(
                     self.image_ctx.device().clone(),
                     self.image_ctx.queue().clone(),
+                    gl,
                 )
             });
         }

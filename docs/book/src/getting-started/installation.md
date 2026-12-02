@@ -1,7 +1,8 @@
 # Installation
 
 Blinc requires Rust 1.89 or newer and a GPU supported by Vulkan, Metal or
-DirectX 12. Browser applications use WebAssembly and WebGPU.
+DirectX 12. On Linux, OpenGL 3.3 or OpenGL ES 3.0 also works. Browser
+applications use WebAssembly and WebGPU.
 
 ## Add Blinc
 
@@ -86,8 +87,12 @@ also uses SVG internally, and components depend on icon data.
 ## Platform setup
 
 macOS uses Metal. Windows uses DirectX 12 or Vulkan with supported GPU
-drivers. Linux needs its graphics and window-system development libraries;
-for a Vulkan setup:
+drivers. Linux uses Vulkan. Where Vulkan has no GPU driver, Linux uses an
+OpenGL device that meets the limits of WebGL2. A GPU without uniform buffers,
+such as Intel Ironlake, does not meet them. On OpenGL below 4.3 or ES 3.1,
+particles and compute flows do not run.
+
+Linux needs its graphics and window-system development libraries. For a Vulkan setup:
 
 ```bash
 # Ubuntu / Debian

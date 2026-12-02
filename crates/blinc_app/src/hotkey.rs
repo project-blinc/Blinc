@@ -4,8 +4,8 @@
 //!
 //! # Example
 //!
-//! ```ignore
-//! use blinc_app::hotkey::{GlobalHotkey, HotKeyModifiers};
+//! ```no_run
+//! use blinc_app::hotkey::GlobalHotkey;
 //!
 //! let hotkey = GlobalHotkey::new("Ctrl+Shift+P", || {
 //!     println!("Global shortcut triggered!");

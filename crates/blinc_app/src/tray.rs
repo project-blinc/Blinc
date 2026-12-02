@@ -5,7 +5,7 @@
 //!
 //! # Example
 //!
-//! ```ignore
+//! ```no_run
 //! use blinc_app::tray::{TrayIconBuilder, TrayMenuItem};
 //!
 //! let tray = TrayIconBuilder::new()

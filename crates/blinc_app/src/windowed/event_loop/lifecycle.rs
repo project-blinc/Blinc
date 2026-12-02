@@ -74,15 +74,13 @@ where
                             }
                             // A window draws on while an image decodes.
                             blinc_app.context().set_async_image_decode(true);
+                            let frame_target = blinc_gpu::FrameTarget::new(
+                                blinc_app.device(),
+                                format,
+                                surf.get_capabilities(blinc_app.adapter()).usages,
+                            );
                             let config = wgpu::SurfaceConfiguration {
-                                // COPY_DST is required by the layer
-                                // compositor's `composite_frame` step —
-                                // it `copy_texture_to_texture`s the
-                                // cached static layer into the surface
-                                // before drawing canvas overlays on top.
-                                usage: wgpu::TextureUsages::RENDER_ATTACHMENT
-                                    | wgpu::TextureUsages::COPY_SRC
-                                    | wgpu::TextureUsages::COPY_DST,
+                                usage: frame_target.surface_usage(),
                                 format,
                                 width,
                                 height,
@@ -177,6 +175,7 @@ where
                                 ws.surface = Some(surf);
                             }
                             ws.surface_config = Some(config);
+                            ws.frame_target = Some(frame_target);
                             ws.app = Some(blinc_app);
 
                             // Bring up the experimental Wayland
@@ -319,10 +318,13 @@ where
                                         blinc_app.adapter(),
                                         window_transparent,
                                     );
+                                    let frame_target = blinc_gpu::FrameTarget::new(
+                                        blinc_app.device(),
+                                        format,
+                                        surf.get_capabilities(blinc_app.adapter()).usages,
+                                    );
                                     let config = wgpu::SurfaceConfiguration {
-                                        usage: wgpu::TextureUsages::RENDER_ATTACHMENT
-                                            | wgpu::TextureUsages::COPY_SRC
-                                            | wgpu::TextureUsages::COPY_DST,
+                                        usage: frame_target.surface_usage(),
                                         format,
                                         width: w,
                                         height: h,
@@ -343,6 +345,7 @@ where
                                     sws.transparent = window_transparent;
                                     sws.surface = Some(surf);
                                     sws.surface_config = Some(config);
+                                    sws.frame_target = Some(frame_target);
 
                                     sws.ctx = Some(WindowedContext::from_window(
                                         window,

@@ -15,6 +15,7 @@ impl GpuRenderer {
         self.overlay_targets.next_frame();
         self.layer_texture_cache.evict_oversized();
         let now = self.overlay_targets.frame();
+        self.blur_textures.retire(now);
         if now.saturating_sub(self.scene_copy_last_frame) > IDLE_FRAMES {
             self.scene_copy_texture = None;
         }
@@ -31,13 +32,14 @@ impl GpuRenderer {
     }
 
     /// Frees what the renderer keeps between frames to draw the next one faster: the static
-    /// layer, the overlay targets, the pooled layer textures, the flow scene copy, the mesh
+    /// layer, the overlay targets, the pooled layer and blur textures, the flow scene copy, the mesh
     /// pass's window-sized targets and the upload buffers. Call it when the app has gone
     /// idle; the next frame allocates what it needs again and paints in full.
     pub fn release_idle_memory(&mut self) {
         self.static_layer = None;
         self.overlay_targets.clear();
         self.layer_texture_cache.clear_pools();
+        self.blur_textures.clear();
         self.scene_copy_texture = None;
         if let Some(mesh) = self.mesh_pipeline.as_mut() {
             mesh.release_targets();

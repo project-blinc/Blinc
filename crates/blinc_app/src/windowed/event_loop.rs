@@ -475,7 +475,14 @@ where
                                 {
                                     match surf.get_current_texture() {
                                         Ok(frame) => {
-                                            let view = frame.texture.create_view(
+                                            let painted = match sws.frame_target.as_mut() {
+                                                Some(target) => target.paint_texture(
+                                                    blinc_app.device(),
+                                                    &frame.texture,
+                                                ),
+                                                None => frame.texture.clone(),
+                                            };
+                                            let view = painted.create_view(
                                                 &wgpu::TextureViewDescriptor::default(),
                                             );
                                             blinc_app.set_clear_alpha(if sws.transparent {
@@ -490,6 +497,13 @@ where
                                                 config.width,
                                                 config.height,
                                             );
+                                            if let Some(target) = sws.frame_target.as_ref() {
+                                                target.finish(
+                                                    blinc_app.device(),
+                                                    blinc_app.queue(),
+                                                    &frame.texture,
+                                                );
+                                            }
                                             window.pre_present_notify();
                                             frame.present();
                                         }

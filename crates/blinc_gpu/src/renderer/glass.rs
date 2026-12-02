@@ -4,6 +4,23 @@ use super::{CachedGlassResources, GpuRenderer, LayerTexture};
 use crate::primitives::{GlassType, GlassUniforms, GpuGlassPrimitive};
 use std::ops::Range;
 
+/// What clips a glass draw.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum GlassClip {
+    /// The clip of each primitive.
+    Primitive,
+    /// The rounded rect clip of the image the glass belongs to, in place of the primitives' own.
+    Image { bounds: [f32; 4], radius: [f32; 4] },
+}
+
+impl GlassClip {
+    /// Nothing in the draw: the clip is applied by the image composed from it.
+    pub(super) const COMPOSED: Self = Self::Image {
+        bounds: GlassUniforms::NO_IMAGE_CLIP,
+        radius: [0.0; 4],
+    };
+}
+
 pub(super) struct GlassDataTexture {
     _texture: wgpu::Texture,
     view: wgpu::TextureView,
@@ -37,7 +54,7 @@ impl GpuRenderer {
             primitives,
             [self.viewport_size.0 as f32, self.viewport_size.1 as f32],
             [0.0; 2],
-            false,
+            GlassClip::Primitive,
         )
     }
 
@@ -47,7 +64,7 @@ impl GpuRenderer {
         primitives: &[GpuGlassPrimitive],
         sample_size: [f32; 2],
         origin: [f32; 2],
-        clip_in_image: bool,
+        clip: GlassClip,
     ) -> GlassDraw {
         // What the primitive buffer holds is what is drawn.
         let primitives = if self.has_storage_buffers {
@@ -66,12 +83,21 @@ impl GpuRenderer {
                 data: None,
             });
         }
+        let (clip_in_image, image_clip_bounds, image_clip_radius) = match clip {
+            GlassClip::Primitive => (0.0, GlassUniforms::NO_IMAGE_CLIP, [0.0; 4]),
+            GlassClip::Image { bounds, radius } => (1.0, bounds, radius),
+        };
+        let texels = backdrop.texture().size();
         let uniforms = GlassUniforms {
             viewport_size: [self.viewport_size.0 as f32, self.viewport_size.1 as f32],
             time: blinc_core::FrameClock::now_secs(),
-            clip_in_image: if clip_in_image { 1.0 } else { 0.0 },
+            clip_in_image,
             sample_size,
             origin,
+            image_clip_bounds,
+            image_clip_radius,
+            backdrop_size: [texels.width as f32, texels.height as f32],
+            _padding: [0.0; 2],
         };
         self.uploads.write(
             &self.device,
@@ -196,8 +222,9 @@ impl GpuRenderer {
 
     /// Gives back the blurred copies of a draw that has been submitted.
     pub(super) fn release_glass(&mut self, draw: GlassDraw) {
+        let frame = self.current_frame();
         for texture in draw.blurred {
-            self.layer_texture_cache.release(texture);
+            self.blur_textures.release(texture, frame);
         }
     }
 

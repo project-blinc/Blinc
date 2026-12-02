@@ -234,7 +234,10 @@ where
 /// Typical use: call once at app startup, before
 /// `WindowedApp::run`, with the project's asset directory.
 ///
-/// ```ignore
+/// ```no_run
+/// # use blinc_app::prelude::*;
+/// # use blinc_app::windowed::WindowedContext;
+/// # fn build_ui(_ctx: &mut WindowedContext) -> Div { div() }
 /// fn main() -> blinc_app::Result<()> {
 ///     #[cfg(feature = "hot-reload")]
 ///     blinc_app::hot_reload::watch_dir("assets");
@@ -575,10 +578,14 @@ pub fn reload_error() -> Option<String> {
 /// A banner showing [`reload_error`], or an empty element when there is
 /// none. Compose it over the UI:
 ///
-/// ```ignore
+/// ```no_run
+/// # use blinc_app::prelude::*;
+/// # use blinc_app::windowed::WindowedContext;
+/// # fn compose(ctx: &WindowedContext, app_ui: Box<dyn ElementBuilder>) -> Div {
 /// div().w(ctx.width).h(ctx.height).relative()
 ///     .child_box(app_ui)
 ///     .child(blinc_app::hot_reload::error_banner(ctx.width))
+/// # }
 /// ```
 ///
 /// Monospace and line-per-line, because the text is a rendered

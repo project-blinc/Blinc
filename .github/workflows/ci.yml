@@ -197,6 +197,21 @@ jobs:
           MESA_GL_VERSION_OVERRIDE: "4.5"
           LIBGL_ALWAYS_SOFTWARE: "1"
 
+      # The ignored canary fails while tbc has its BC4 index defect, so a pass means
+      # Blinc's correction can go. nextest exits with 100 for a failed test; any other
+      # failure, such as a filter that matches no test, fails the job.
+      - name: Watch for the tbc BC4 fix (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          code=0
+          cargo nextest run --workspace --all-features $DSL_EXCLUDES --run-ignored only \
+            -E 'test(=bc4_quality::bc4_indices_are_the_nearest_palette_entry)' || code=$?
+          case $code in
+            0) echo "::warning::tbc picks the nearest BC4 index. The correction in blinc_gpu::bc_encode can go." ;;
+            100) echo "tbc still has its BC4 index defect, as expected." ;;
+            *) exit $code ;;
+          esac
+
       - name: Run tests (non-Linux)
         if: runner.os != 'Linux'
         # bash on Windows too, so $DSL_EXCLUDES expands.

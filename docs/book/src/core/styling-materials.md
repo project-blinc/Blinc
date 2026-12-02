@@ -194,6 +194,34 @@ Glass shows what is painted behind it, text and SVGs included. A glass with a
 blur under 2 device pixels keeps full detail. Content that moves behind a glass
 through a motion binding does not show in it yet.
 
+A window can move a glass without painting the page again. Use this for a lens
+that the pointer drags. Bind the position of the glass to a signal:
+
+```rust
+div()
+    .absolute()
+    .w(190.0)
+    .h(190.0)
+    .rounded(95.0)
+    .effect(GlassMaterial::new().blur(0.0))
+    .bind_transform_from(position, |(x, y)| Transform::translate(x, y))
+```
+
+The window moves the glass in this way when all of these are true:
+
+- The binding only translates the glass.
+- The glass has no children.
+- No ancestor of the glass fades, scales or rotates it, or adds an effect to it.
+- The ancestors of the glass clip it to an area. In that area, nothing paints
+  after the glass.
+- Nothing under the glass in that area is another glass, a canvas, or content
+  that a binding or an animation moves.
+- No entry, exit, layout or CSS animation is running.
+
+If one of these is not true, each move paints the page again. The result looks
+the same, but it uses more CPU time and GPU memory. Put the lens in a container
+with `overflow_clip()`, as the last child, to meet the rules about the area.
+
 `liquid_glass_demo` in the examples crate shows a range of aberrations and a lens
 that you can drag:
 

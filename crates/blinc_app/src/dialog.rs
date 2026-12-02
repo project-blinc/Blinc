@@ -5,7 +5,7 @@
 //!
 //! # Example
 //!
-//! ```ignore
+//! ```no_run
 //! use blinc_app::dialog::{open_file, save_file, pick_folder, FileFilter};
 //!
 //! // Open a single file
@@ -47,8 +47,9 @@ use std::path::PathBuf;
 
 /// File type filter for dialogs.
 ///
-/// ```ignore
-/// FileFilter::new("Images").ext("png").ext("jpg").ext("webp")
+/// ```no_run
+/// # use blinc_app::dialog::FileFilter;
+/// FileFilter::new("Images").ext("png").ext("jpg").ext("webp");
 /// ```
 #[derive(Clone, Debug)]
 pub struct FileFilter {

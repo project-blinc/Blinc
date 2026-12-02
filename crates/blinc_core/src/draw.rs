@@ -1865,6 +1865,18 @@ pub trait DrawContext {
     /// Pair with [`Self::push_motion_subtree`]. Default no-op.
     fn pop_motion_subtree(&mut self) {}
 
+    /// Whether glass that a binding moves can be painted into the dynamic batch, for a caller
+    /// that moves it there and draws it over the rest of the frame. Default false.
+    fn allows_moving_glass(&self) -> bool {
+        false
+    }
+
+    /// [`Self::push_motion_subtree`] for the subtree of such glass, which also leaves the open
+    /// groups that change none of its pixels. Pair with [`Self::pop_motion_subtree`].
+    fn push_moving_glass_subtree(&mut self) {
+        self.push_motion_subtree();
+    }
+
     /// Stamp the primitives emitted from now on with `ordinal`, the number the walker gave the
     /// innermost motion-bound node being painted (zero for none), and return the previous one
     /// to restore. Default no-op for contexts that do not stamp.

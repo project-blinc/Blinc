@@ -1,3 +1,5 @@
+//! Liquid glass demo
+//!
 //! Liquid glass with chromatic aberration: panels whose colours part at the rim from not at all
 //! to the most, over discs and type, and a lens to drag with its rim, blur and tint on dials.
 //!

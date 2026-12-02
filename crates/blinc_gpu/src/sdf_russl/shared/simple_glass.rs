@@ -5,7 +5,7 @@
 //! the specialisations set.
 
 russl::russl! {
-    use super::clip::abi_shape_clip_alpha;
+    use super::clip::{abi_shape_clip_alpha, clipped, rounded_clip_alpha};
     use super::common::sd_rounded_rect;
     use super::glass_data::{GLASS_UNIFORMS, backdrop_at, glass_primitive};
 
@@ -120,6 +120,8 @@ russl::russl! {
         if clip_alpha < 0.001 {
             discard!();
         }
+        // What an image the glass belongs to would cut from the whole of it.
+        let image_alpha = rounded_clip_alpha(p, GLASS_UNIFORMS.image_clip_bounds, GLASS_UNIFORMS.image_clip_radius);
 
         let origin = prim.bounds.xy;
         let size = prim.bounds.zw;
@@ -145,7 +147,7 @@ russl::russl! {
 
             if mask < 0.001 {
                 if shadow_alpha > 0.001 && clip_alpha > 0.001 {
-                    return shadow_color_premult;
+                    return clipped(shadow_color_premult, image_alpha);
                 }
                 discard!();
             }
@@ -194,10 +196,10 @@ russl::russl! {
             let final_alpha = mask + shadow_contrib;
             if final_alpha > 0.001 {
                 let final_rgb = (result_rgb * mask + shadow_color_premult.xyz * shadow_contrib) / final_alpha;
-                return Vec4::new(final_rgb.x, final_rgb.y, final_rgb.z, final_alpha);
+                return clipped(Vec4::new(final_rgb.x, final_rgb.y, final_rgb.z, final_alpha), image_alpha);
             }
         }
 
-        return Vec4::new(result_rgb.x, result_rgb.y, result_rgb.z, mask);
+        return clipped(Vec4::new(result_rgb.x, result_rgb.y, result_rgb.z, mask), image_alpha);
     }
 }

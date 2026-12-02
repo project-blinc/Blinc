@@ -227,7 +227,6 @@ live in `tools/blinc-bench`, which is not published
 Currently opted out:
 
 - `css_parser_demo` — CLI diagnostic, no event loop
-- `fuchsia_hello` — Fuchsia OS target
 - `multi_window_demo` — multi-window not supported on web
 
 ## Running locally

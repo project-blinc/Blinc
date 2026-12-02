@@ -129,8 +129,17 @@ pub(super) fn device_required_limits(adapter: &wgpu::Adapter) -> wgpu::Limits {
     // to fail. Using the adapter's limits verbatim is always safe.
     #[cfg(target_arch = "wasm32")]
     let mut limits = supported.clone();
+    // A device below wgpu's defaults, such as OpenGL without storage buffers, is asked for
+    // what it has.
     #[cfg(not(target_arch = "wasm32"))]
-    let mut limits = wgpu::Limits::default();
+    let mut limits = {
+        let defaults = wgpu::Limits::default();
+        if defaults.check_limits(&supported) {
+            defaults
+        } else {
+            supported.clone()
+        }
+    };
 
     if let Some(mib) = env_u64("BLINC_WGPU_MAX_BUFFER_MB") {
         let requested = mib.saturating_mul(1024 * 1024);

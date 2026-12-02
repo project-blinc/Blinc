@@ -120,14 +120,25 @@ russl::russl! {
         }
         if z < 1.0 {
             let wd = w * sqrt(1.0 - z * z);
-            let b = (v0 + z * w * x0) / wd;
+            let u = wd * t;
             let e = exp(-z * w * t);
-            let s = sin(wd * t);
-            let co = cos(wd * t);
-            return Vec2::new(
-                e * (x0 * co + b * s),
-                e * (-z * w * (x0 * co + b * s) + wd * (-x0 * s + b * co))
-            );
+            let s = sin(u);
+            // cos(u) and sin(u) / u, by their series for a small angle, where a GPU's own are
+            // too coarse. Near critical damping `wd` is small, so dividing the sine by it
+            // would magnify its error.
+            let mut co = 1.0;
+            let mut sinc = 1.0;
+            if abs(u) < 0.5 {
+                let q = u * u;
+                co = 1.0 - q / 2.0 * (1.0 - q / 12.0 * (1.0 - q / 30.0 * (1.0 - q / 56.0)));
+                sinc = 1.0 - q / 6.0 * (1.0 - q / 20.0 * (1.0 - q / 42.0));
+            } else {
+                co = cos(u);
+                sinc = s / u;
+            }
+            let a = v0 + z * w * x0;
+            let x = x0 * co + a * t * sinc;
+            return Vec2::new(e * x, e * (a * co - z * w * x - wd * x0 * s));
         }
         let root = sqrt(z * z - 1.0);
         let r1 = -w * (z - root);
