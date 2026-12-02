@@ -1,1 +1,1 @@
-{"author":{"id":"dec876858d28babbadcead4137861bf586626b8518cbce9c5f4fc52ac3b424b8"},"ops":[{"type":4,"timestamp":1796212142,"nonce":"65CL25cupVOj34YccMwHDojs8EY=","status":2}]}
+{"author":{"id":"dec876858d28babbadcead4137861bf586626b8518cbce9c5f4fc52ac3b424b8"},"ops":[{"type":3,"timestamp":1796224290,"nonce":"Ny3hqgRSJJN650GOhBD42fb7WPk=","message":"The Fuchsia SDK scripts and the fuchsia project template are deleted in 64792ded0ea972894b3a8313d5b6b23c6bef24bf. Only .cargo/config-fuchsia.toml and the archived Fuchsia crates remain.","files":null}]}
