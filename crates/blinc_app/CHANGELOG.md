@@ -4,6 +4,8 @@ All notable changes to `blinc_app` will be documented in this file.
 
 ## [Unreleased]
 
+- The `fuchsia` feature, `FuchsiaApp` and the `fuchsia_hello` example are removed. Fuchsia has no public SDK, and the module did not build.
+
 - On Linux without a Vulkan GPU, a window draws with OpenGL.
 
 - The examples in the API documentation compile, and show the current API.

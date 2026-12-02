@@ -9,7 +9,7 @@ description = "Example apps for the Blinc framework — not published to crates.
 publish = false
 
 [lints.rust]
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("fuchsia", "ohos"))', 'cfg(target_env, values("ohos"))'] }
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("ohos"))', 'cfg(target_env, values("ohos"))'] }
 
 # Demo-specific features. Heavy subsystems are opt-in so a developer
 # iterating on `hello_blinc` (or any of the ~40 lightweight demos)

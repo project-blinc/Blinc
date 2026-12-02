@@ -26,7 +26,6 @@ webgpu = ["wgpu/webgpu"]
 desktop = ["vulkan", "metal", "dx12", "winit"]  # All desktop backends + windowing
 android = ["vulkan"]                    # Android only uses Vulkan (native windowing)
 ios = ["metal"]                         # iOS only uses Metal (native windowing)
-fuchsia = ["vulkan"]                    # Fuchsia uses Vulkan via Scenic (native windowing)
 harmony = ["vulkan"]                    # HarmonyOS prefers Vulkan (native windowing)
 web = ["webgpu", "webgl"]               # Browser: WebGPU primary, WebGL2 fallback
 # Runtime BC1/BC3 texture encoding for 2D images and masks. ~50-150 ms

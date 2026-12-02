@@ -49,7 +49,7 @@ pub struct WindowedContext {
     ///     `WindowInsets.Type.ime().bottom` in
     ///     `BlincNativeBridge.kt`, dispatched into Rust through the
     ///     `keyboard.set_inset` native-bridge handler.
-    ///   - Desktop / web / Fuchsia: always zero.
+    ///   - Desktop / web: always zero.
     ///
     /// The text-input refocus path consumes this to scroll the focused
     /// input above the keyboard when it appears, mirroring the iOS UIKit
@@ -303,7 +303,7 @@ impl WindowedContext {
 
     /// Create a WindowedContext for the web target.
     ///
-    /// Mirrors [`Self::new_android`] / [`Self::new_ios`] / [`Self::new_fuchsia`]:
+    /// Mirrors [`Self::new_android`] / [`Self::new_ios`]:
     /// the web runner extracts canvas dimensions and `devicePixelRatio`
     /// from the browser before calling, instead of going through the
     /// `Window` trait (which requires `raw-window-handle` types that
@@ -406,63 +406,6 @@ impl WindowedContext {
             had_visible_overlays: false,
             element_registry: Arc::new(blinc_layout::selector::ElementRegistry::new()),
             ready_callbacks: Arc::new(Mutex::new(Vec::new())),
-            stylesheet: None,
-            css_sources: Vec::new(),
-            css_overrides: Vec::new(),
-            added_sheets: Vec::new(),
-            #[cfg(all(
-                feature = "css-hot-reload",
-                debug_assertions,
-                any(target_os = "macos", target_os = "linux", target_os = "windows")
-            ))]
-            css_watches: Default::default(),
-            pointer_query: blinc_layout::pointer_query::PointerQueryState::new(),
-            open_window_fn: None,
-            close_fn: None,
-            drag_fn: None,
-            minimize_fn: None,
-            maximize_fn: None,
-        }
-    }
-
-    /// Create a WindowedContext for Fuchsia
-    ///
-    /// This is used by the Fuchsia runner since it doesn't have a Window trait implementation.
-    #[cfg(all(feature = "fuchsia", target_os = "fuchsia"))]
-    pub(crate) fn new_fuchsia(
-        logical_width: f32,
-        logical_height: f32,
-        scale_factor: f64,
-        physical_width: f32,
-        physical_height: f32,
-        focused: bool,
-        animations: SharedAnimationScheduler,
-        ref_dirty_flag: RefDirtyFlag,
-        reactive: SharedReactiveGraph,
-        hooks: SharedHookState,
-        overlay_mgr: OverlayManager,
-        element_registry: SharedElementRegistry,
-        ready_callbacks: SharedReadyCallbacks,
-    ) -> Self {
-        Self {
-            width: logical_width,
-            height: logical_height,
-            scale_factor,
-            safe_area: (0.0, 0.0, 0.0, 0.0),
-            keyboard_inset: 0.0,
-            physical_width,
-            physical_height,
-            focused,
-            rebuild_count: 0,
-            event_router: EventRouter::new(),
-            animations,
-            ref_dirty_flag,
-            reactive,
-            hooks,
-            overlay_manager: overlay_mgr,
-            had_visible_overlays: false,
-            element_registry,
-            ready_callbacks,
             stylesheet: None,
             css_sources: Vec::new(),
             css_overrides: Vec::new(),

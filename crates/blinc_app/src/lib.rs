@@ -93,14 +93,6 @@ pub fn system_font_paths() -> &'static [&'static str] {
             "/System/Library/Fonts/CoreUI/Menlo.ttc", // Menlo (monospace)
         ]
     }
-    #[cfg(target_os = "fuchsia")]
-    {
-        // Fuchsia system fonts - from package namespace or system fonts
-        &[
-            "/pkg/data/fonts/Roboto-Regular.ttf",
-            "/system/fonts/Roboto-Regular.ttf",
-        ]
-    }
     #[cfg(target_env = "ohos")]
     {
         // HarmonyOS/OpenHarmony system fonts
@@ -116,7 +108,6 @@ pub fn system_font_paths() -> &'static [&'static str] {
         target_os = "windows",
         target_os = "android",
         target_os = "ios",
-        target_os = "fuchsia",
         target_env = "ohos"
     )))]
     {
@@ -149,14 +140,13 @@ mod svg_atlas;
 #[cfg(feature = "hot-reload")]
 pub mod hot_reload;
 
-// Windowed module is compiled for desktop (windowed feature), Android, iOS, Fuchsia, HarmonyOS,
+// Windowed module is compiled for desktop (windowed feature), Android, iOS, HarmonyOS,
 // AND web — since `WindowedContext` and the shared scheduler / overlay / registry types are
 // used by every platform runner. The web runner also lives behind a wasm32 cfg gate (see below).
 #[cfg(any(
     feature = "windowed",
     all(feature = "android", target_os = "android"),
     all(feature = "ios", target_os = "ios"),
-    all(feature = "fuchsia", target_os = "fuchsia"),
     all(feature = "harmony", target_env = "ohos"),
     all(feature = "web", target_arch = "wasm32")
 ))]
@@ -215,11 +205,6 @@ pub use android::AndroidApp;
 
 #[cfg(all(feature = "ios", target_os = "ios"))]
 pub mod ios;
-
-#[cfg(all(feature = "fuchsia", target_os = "fuchsia"))]
-pub mod fuchsia;
-#[cfg(all(feature = "fuchsia", target_os = "fuchsia"))]
-pub use fuchsia::FuchsiaApp;
 
 #[cfg(all(feature = "web", target_arch = "wasm32"))]
 pub mod web;

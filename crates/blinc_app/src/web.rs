@@ -1,7 +1,7 @@
 //! Web platform runner — `wasm32-unknown-unknown` only.
 //!
 //! Sibling of [`crate::windowed`] / [`crate::android`] / [`crate::ios`]
-//! (and the Fuchsia stub) that owns the per-frame loop and browser
+//! that owns the per-frame loop and browser
 //! event wiring. The frame loop drives the same render pipeline the
 //! desktop runner uses; only the *driver* differs:
 //!
