@@ -516,6 +516,54 @@ fn clip_text_scene(scrolled: bool, settle: bool) -> Scene {
     }
 }
 
+/// Two rounded clipped boxes in a scroll container, each with a bound card, and a label on the
+/// second only. The first box adds a clip shape to the dynamic batch and none to the glyph batch,
+/// so the second box's shape sits at a different place in the one than in the other.
+fn clip_text_pair_scene() -> Scene {
+    let steps = 14;
+    Scene {
+        name: "motion text across two clipped boxes, scrolled",
+        steps,
+        step_ms: 16,
+        build: Box::new(move |ui| {
+            let x = bound(ui, 0.0);
+            let handle = x.clone();
+            ui.mount(move |_| {
+                let boxed = |x: Arc<Mutex<AnimatedValue>>, label: bool| {
+                    div()
+                        .w(160.0)
+                        .h(84.0)
+                        .rounded(14.0)
+                        .overflow_clip()
+                        .bg(Color::rgb(0.16, 0.18, 0.24))
+                        .flex_row()
+                        .items_center()
+                        .justify_center()
+                        .child(
+                            div()
+                                .w(120.0)
+                                .h(64.0)
+                                .child(card(label).motion().translate_x(x)),
+                        )
+                };
+                stage().child(
+                    scroll().w(220.0).h(200.0).child(
+                        div()
+                            .flex_col()
+                            .gap(8.0)
+                            .child(boxed(x.clone(), false))
+                            .child(boxed(x.clone(), true)),
+                    ),
+                )
+            });
+            Box::new(move |_, step| {
+                let t = (step + 1) as f32 / steps as f32;
+                handle.lock().unwrap().set_target(110.0 * t);
+            })
+        }),
+    }
+}
+
 /// A bound card with a layer effect (a drop shadow the group casts), which sizes its layer by
 /// what is under it.
 fn effect_scene(label: bool) -> Scene {
@@ -1874,6 +1922,7 @@ fn scenes() -> Vec<Scene> {
         clip_text_scene(true, false),
         clip_text_scene(false, true),
         clip_text_scene(true, true),
+        clip_text_pair_scene(),
         effect_scene(false),
         effect_scene(true),
         image_scene("motion, an image", ImageKind::Move),
@@ -1989,6 +2038,7 @@ const KNOWN_DIFFERENT: &[&str] = &[
     "motion text across a clipped box, scrolled",
     "motion text across a clipped box, settling",
     "motion text across a clipped box, scrolled, settling",
+    "motion text across two clipped boxes, scrolled",
     "motion, an image",
     "motion rotate, an image",
     "motion, a rounded image",
@@ -2180,6 +2230,7 @@ const ON_ROWS: &[&str] = &[
     "motion text across a clipped box, scrolled",
     "motion text across a clipped box, settling",
     "motion text across a clipped box, scrolled, settling",
+    "motion text across two clipped boxes, scrolled",
     "motion with a layer effect, no text",
     "motion with a layer effect",
     "motion, an image",
