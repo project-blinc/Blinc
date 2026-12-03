@@ -465,6 +465,52 @@ fn clip_scene(own: bool) -> Scene {
     }
 }
 
+/// A bound card whose label is carried across the edge of a rounded box that clips it: the clip
+/// belongs to content around the card, so it stays while the label moves. In a scroll container
+/// the label has a scroll clip as well, and the box's clip is the inner one.
+fn clip_text_scene(scrolled: bool) -> Scene {
+    let steps = 14;
+    Scene {
+        name: if scrolled {
+            "motion text across a clipped box, scrolled"
+        } else {
+            "motion text across a clipped box"
+        },
+        steps,
+        step_ms: 16,
+        build: Box::new(move |ui| {
+            let x = bound(ui, 0.0);
+            let handle = x.clone();
+            ui.mount(move |_| {
+                let boxed = div()
+                    .w(160.0)
+                    .h(84.0)
+                    .rounded(14.0)
+                    .overflow_clip()
+                    .bg(Color::rgb(0.16, 0.18, 0.24))
+                    .flex_row()
+                    .items_center()
+                    .justify_center()
+                    .child(
+                        div()
+                            .w(120.0)
+                            .h(64.0)
+                            .child(card(true).motion().translate_x(x.clone())),
+                    );
+                if scrolled {
+                    stage().child(scroll().w(220.0).h(140.0).child(boxed))
+                } else {
+                    stage().child(boxed)
+                }
+            });
+            Box::new(move |_, step| {
+                let t = (step + 1) as f32 / steps as f32;
+                handle.lock().unwrap().set_target(110.0 * t);
+            })
+        }),
+    }
+}
+
 /// A bound card with a layer effect (a drop shadow the group casts), which sizes its layer by
 /// what is under it.
 fn effect_scene(label: bool) -> Scene {
@@ -1819,6 +1865,8 @@ fn scenes() -> Vec<Scene> {
         beside_settled_scene(),
         clip_scene(false),
         clip_scene(true),
+        clip_text_scene(false),
+        clip_text_scene(true),
         effect_scene(false),
         effect_scene(true),
         image_scene("motion, an image", ImageKind::Move),
@@ -1930,6 +1978,8 @@ const KNOWN_DIFFERENT: &[&str] = &[
     "motion nested, no text",
     "motion in a clipped box",
     "motion with its own clip",
+    "motion text across a clipped box",
+    "motion text across a clipped box, scrolled",
     "motion, an image",
     "motion rotate, an image",
     "motion, a rounded image",
@@ -2117,6 +2167,8 @@ const ON_ROWS: &[&str] = &[
     "motion beside a settled one",
     "motion in a clipped box",
     "motion with its own clip",
+    "motion text across a clipped box",
+    "motion text across a clipped box, scrolled",
     "motion with a layer effect, no text",
     "motion with a layer effect",
     "motion, an image",
