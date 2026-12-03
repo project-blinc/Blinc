@@ -1287,10 +1287,65 @@ fn scroll_inner_clips_scene(name: &'static str) -> Scene {
     }
 }
 
+/// An image whose load is held until the scene lets it finish: a named pipe, which the worker that
+/// loads it blocks on, so the image arrives at a chosen step on the clock the scene runs by.
+struct LateImage {
+    path: std::path::PathBuf,
+}
+
+impl LateImage {
+    fn new() -> Self {
+        static COUNT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let n = COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let path =
+            std::env::temp_dir().join(format!("blinc-late-image-{}-{n}.png", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let made = std::process::Command::new("mkfifo")
+            .arg(&path)
+            .status()
+            .expect("mkfifo runs");
+        assert!(made.success(), "mkfifo made the pipe");
+        Self { path }
+    }
+
+    fn source(&self) -> String {
+        self.path.to_string_lossy().into_owned()
+    }
+
+    /// Let the load finish, and wait for the worker to decode and upload the image, so the next
+    /// frame is the first paint after it arrives.
+    fn release(&self) {
+        let mut bytes = Vec::new();
+        {
+            let mut encoder = png::Encoder::new(&mut bytes, 1, 1);
+            encoder.set_color(png::ColorType::Rgb);
+            encoder.set_depth(png::BitDepth::Eight);
+            let mut writer = encoder.write_header().unwrap();
+            writer.write_image_data(&[200, 120, 40]).unwrap();
+        }
+        let path = self.path.clone();
+        let writer = std::thread::spawn(move || std::fs::write(path, bytes));
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        assert!(
+            writer.is_finished(),
+            "no worker was waiting on the pipe: the late image was never requested"
+        );
+        writer.join().unwrap().unwrap();
+    }
+}
+
+impl Drop for LateImage {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.path);
+    }
+}
+
 /// A scrolled page of rounded rows holding an image in a faded group, so the image is drawn in
 /// the batch's ordered stream, loaded on the worker as in a window; it scrolls, then stops. Rows
-/// decline such a batch today (git-bug 2abee0a).
-fn scroll_grouped_images_scene(name: &'static str) -> Scene {
+/// decline such a batch today (git-bug 2abee0a). With `late` the images are plain, as an avatar's
+/// is, and one visible row's has a placeholder and arrives while the page scrolls: the frames
+/// before it are full paints whose rows decline, and the one that first draws it is a full paint.
+fn scroll_grouped_images_scene(name: &'static str, late: bool) -> Scene {
     Scene {
         name,
         steps: 16,
@@ -1298,11 +1353,23 @@ fn scroll_grouped_images_scene(name: &'static str) -> Scene {
         build: Box::new(move |ui| {
             // Images load on the worker, as in a window.
             ui.set_async_image_decode(true);
+            let late = late.then(LateImage::new);
+            let late_source = late.as_ref().map(LateImage::source);
             let reference = blinc_layout::selector::ScrollRef::new();
             let bound_ref = reference.clone();
             ui.mount(move |_| {
                 let mut list = div().flex_col().gap(4.0).w(W as f32 - 20.0).p(4.0);
                 for i in 0..24 {
+                    let (source, fade, placeholder) = match (&late_source, i) {
+                        (Some(late), 3) => (late.clone(), std::time::Duration::ZERO, true),
+                        _ => (PIXEL.to_string(), std::time::Duration::ZERO, false),
+                    };
+                    let picture = blinc_layout::image(source).size(36.0, 36.0).fade_in(fade);
+                    let picture = if placeholder {
+                        picture.placeholder_color(Color::rgb(0.3, 0.3, 0.36))
+                    } else {
+                        picture
+                    };
                     list = list.child(
                         div()
                             .flex_row()
@@ -1312,13 +1379,12 @@ fn scroll_grouped_images_scene(name: &'static str) -> Scene {
                             .overflow_clip()
                             .bg(Color::rgb(0.15, 0.17, 0.22))
                             .p(2.0)
-                            .child(
-                                div().opacity(0.9).child(
-                                    blinc_layout::image(PIXEL)
-                                        .size(36.0, 36.0)
-                                        .fade_in(std::time::Duration::ZERO),
-                                ),
-                            )
+                            .child(if late_source.is_some() {
+                                // A plain image in the scrolled content, as an avatar is.
+                                div().child(picture)
+                            } else {
+                                div().opacity(0.9).child(picture)
+                            })
                             .child(text(format!("Row {i}")).size(13.0).color(Color::WHITE)),
                     );
                 }
@@ -1337,6 +1403,11 @@ fn scroll_grouped_images_scene(name: &'static str) -> Scene {
             Box::new(move |ui, step| {
                 reference.set_scroll_offset(0.0, 6.0 * (step + 1).min(10) as f32);
                 ui.settle_scroll();
+                if step == 4
+                    && let Some(late) = &late
+                {
+                    late.release();
+                }
             })
         }),
     }
@@ -1971,7 +2042,9 @@ fn scenes() -> Vec<Scene> {
         spinner_scene("css keyframes, spinners"),
         scroll_spinners_scene("scroll a list of spinners"),
         scroll_inner_clips_scene("scroll a page with clips of its own"),
-        scroll_grouped_images_scene("scroll grouped images, then stop"),
+        scroll_grouped_images_scene("scroll grouped images, then stop", false),
+        #[cfg(unix)]
+        scroll_grouped_images_scene("scroll images, one arrives late", true),
         scroll_grouped_icons_scene("scroll grouped icons"),
         scroll_turned_icons_scene("scroll turned icons"),
         scroll_canvas_paths_scene("scroll canvases that fill paths"),
