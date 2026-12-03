@@ -1323,19 +1323,33 @@ impl NodeRows {
             let mut translated = false;
             let mut visual = false;
             let mut animating = false;
+            // A scroll container is a slot with no binding of its own above the node.
+            let mut under_scroll = false;
             let mut up = Some(index as u32);
             while let Some(i) = up {
                 let ancestor = &self.slots[i as usize];
                 translated |= property(ancestor.node).is_some();
                 visual |= ancestor.visual.is_some();
+                under_scroll |= i as usize != index
+                    && ancestor.visual.is_none()
+                    && property(ancestor.node).is_none()
+                    && motion.get(&ancestor.node).is_none();
                 animating |= motion
                     .get(&ancestor.node)
                     .is_some_and(|b| b.is_any_animating());
                 up = ancestor.parent;
             }
-            // Text of a visual animation is placed as still text is, a half pixel rounded up.
-            if (translated || visual) && !animating {
-                let snap = if visual { 2.0 } else { 1.0 };
+            // Text of a visual animation is placed as still text is, a half pixel rounded up. A
+            // bound node that has stopped inside a scroll container keeps the glyph positions it
+            // had while it moved, which cannot be baked there, so its text snaps the same way.
+            let snap = if (translated || visual) && !animating {
+                Some(if visual { 2.0 } else { 1.0 })
+            } else if under_scroll && !animating && motion.get(&slot.node).is_some() {
+                Some(1.0)
+            } else {
+                None
+            };
+            if let Some(snap) = snap {
                 batch_row.link[1] = snap;
                 text_row.link[1] = snap;
             }
