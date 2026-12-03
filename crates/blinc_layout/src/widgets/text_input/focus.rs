@@ -382,6 +382,19 @@ pub fn focused_text_input_node_id() -> Option<LayoutNodeId> {
     guard.node_id
 }
 
+/// Whether the focused text input shows a suggestion that Tab accepts. It keeps Tab then, and the
+/// key does not move focus.
+pub fn focused_text_input_takes_tab() -> bool {
+    let Ok(focused) = FOCUSED_TEXT_INPUT.lock() else {
+        return false;
+    };
+    let Some(data) = focused.as_ref().and_then(Weak::upgrade) else {
+        return false;
+    };
+    data.lock()
+        .is_ok_and(|d| super::content::accepts_suggestion(&d, 9))
+}
+
 /// Get the layout node ID of the currently focused TextArea, if any.
 ///
 /// This allows the CSS styling system to bridge TextArea focus state

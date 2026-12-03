@@ -909,8 +909,21 @@ fn alerts_section() -> impl ElementBuilder + use<> {
 fn form_inputs_section(ctx: &WindowedContext) -> impl ElementBuilder + use<> {
     let username_data = text_input_data();
     let email_data = text_input_data();
+    let contact_data = text_input_data();
     let password_data = text_input_data();
     let bio_state = blinc_layout::widgets::text_area::text_area_state();
+
+    // The field keeps its value in its data, so the typed text is copied into a signal that the
+    // suggestion is computed from.
+    let typed = ctx.use_signal(String::new());
+    let contact_hint = computed(move |g| {
+        let typed = g.get(typed).unwrap_or_default();
+        ["ada@example.org", "maria@example.org", "mo@example.org"]
+            .iter()
+            .find(|c| !typed.is_empty() && c.starts_with(typed.as_str()))
+            .map(|c| c.to_string())
+            .unwrap_or_default()
+    });
 
     // Number input states for the new cn::number_input row.
     let qty = ctx.use_signal(1.0);
@@ -952,6 +965,13 @@ fn form_inputs_section(ctx: &WindowedContext) -> impl ElementBuilder + use<> {
                                 .label("Email")
                                 .placeholder("you@example.com")
                                 .required(),
+                        )
+                        .child(
+                            cn::input(&contact_data)
+                                .label("Contact")
+                                .placeholder("Type ma, mo or ad")
+                                .on_change(move |value| typed.set(value.to_string()))
+                                .suggestion(contact_hint),
                         )
                         .child(
                             cn::input(&password_data)
@@ -1587,6 +1607,7 @@ fn combobox_section(ctx: &WindowedContext) -> impl ElementBuilder + use<> {
     let country = ctx.use_signal(String::new());
     let framework = ctx.use_signal(String::new());
     let custom_value = ctx.use_signal(String::new());
+    let people = ctx.use_signal(Vec::<String>::new());
 
     section_container().child(section_title("Combobox")).child(
         div()
@@ -1636,6 +1657,19 @@ fn combobox_section(ctx: &WindowedContext) -> impl ElementBuilder + use<> {
                     .option("preset3", "Preset Option 3")
                     .allow_custom(true)
                     .on_change(|v| tracing::info!("Custom value: {}", v)),
+            )
+            // Combobox with several values
+            .child(
+                cn::combobox_multi(people)
+                    .label("Assign people")
+                    .placeholder("Search people...")
+                    .option("ada", "Ada Lovelace")
+                    .option("grace", "Grace Hopper")
+                    .option("alan", "Alan Turing")
+                    .option("katherine", "Katherine Johnson")
+                    .option("margaret", "Margaret Hamilton")
+                    .w(280.0)
+                    .on_change(|v| tracing::info!("Added or removed: {}", v)),
             ),
     )
 }

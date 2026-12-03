@@ -44,7 +44,7 @@ use blinc_core::Color;
 use blinc_layout::div::ElementTypeId;
 use blinc_layout::prelude::*;
 use blinc_layout::widgets::text_input::{
-    InputType, OnChangeCallback, SharedTextInputData, TextInput,
+    InputType, OnChangeCallback, SharedTextInputData, SuggestionKey, TextInput,
 };
 use blinc_theme::{ColorToken, RadiusToken, SpacingToken, ThemeState, TypographyTokens};
 use std::ops::{Deref, DerefMut};
@@ -233,6 +233,12 @@ impl Input {
             input = input.border_width(width);
         }
 
+        if let Some(ref suggestion) = config.suggestion {
+            input = input.suggestion(suggestion.clone());
+        }
+        if let Some(ref keys) = config.suggestion_keys {
+            input = input.suggestion_keys(keys.iter().copied());
+        }
         if let Some(ref placeholder) = config.placeholder {
             input = input.placeholder(placeholder.clone());
         }
@@ -341,6 +347,8 @@ struct InputConfig {
     required: bool,
     input_type: InputType,
     placeholder: Option<blinc_layout::binding::Reactive<String>>,
+    suggestion: Option<blinc_layout::binding::Reactive<String>>,
+    suggestion_keys: Option<Vec<SuggestionKey>>,
     password: bool,
     width: Option<f32>,
     full_width: bool,
@@ -369,6 +377,8 @@ impl Default for InputConfig {
             required: false,
             input_type: InputType::Text,
             placeholder: None,
+            suggestion: None,
+            suggestion_keys: None,
             password: false,
             width: None,
             full_width: true,
@@ -469,6 +479,24 @@ impl InputBuilder {
         placeholder: impl blinc_layout::binding::IntoReactive<String>,
     ) -> Self {
         self.config.placeholder = Some(placeholder.into_reactive());
+        self
+    }
+
+    /// A value to suggest as the user types: a string, Signal or Computed. While the caret is at
+    /// the end of a value that the suggestion starts with, the rest shows greyed after it. Tab, the right
+    /// arrow and End make it part of the value, and `on_change` then gets the whole value.
+    pub fn suggestion(
+        mut self,
+        suggestion: impl blinc_layout::binding::IntoReactive<String>,
+    ) -> Self {
+        self.config.suggestion = Some(suggestion.into_reactive());
+        self
+    }
+
+    /// The keys that accept the suggestion while it shows. The default is Tab, the right arrow and
+    /// End. Enter is left out unless set here, because an Enter that accepts does not submit.
+    pub fn suggestion_keys(mut self, keys: impl IntoIterator<Item = SuggestionKey>) -> Self {
+        self.config.suggestion_keys = Some(keys.into_iter().collect());
         self
     }
 

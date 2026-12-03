@@ -10,6 +10,8 @@ impl TextInputData {
             cursor: 0,
             selection_start: None,
             placeholder: String::new(),
+            suggestion: String::new(),
+            suggestion_keys: SuggestionKey::DEFAULT.to_vec(),
             input_type: InputType::Text,
             constraints: InputConstraints::default(),
             disabled: false,

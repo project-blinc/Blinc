@@ -35,11 +35,20 @@
 //! // Allow custom values (not just from options)
 //! cn::combobox(value)
 //!     .allow_custom(true)
+//!
+//! // Several values: each shows as a chip, and the list stays open
+//! cn::combobox_multi(values)
+//!     .option("ada", "Ada")
+//!     .option("grace", "Grace")
 //! ```
+
+mod list;
+mod multi;
 
 use super::names::{Names, name_methods};
 use std::cell::OnceCell;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use blinc_core::context_state::BlincContextState;
 use blinc_core::owner::Owner;
@@ -205,35 +214,65 @@ impl Combobox {
         // value and the search, and its border is `.cn-combobox-trigger` rules
         // over `:hover`, `:disabled` and `data-state="open"`; the list is built
         // while it is open, and its rows follow the search.
-        let (value, open, query) = (config.value, open_state, search_query_state);
+        let (open, query) = (open_state, search_query_state);
 
         let options_for_display = config.options.clone();
         let placeholder = config
             .placeholder
             .clone()
             .unwrap_or_else(|| blinc_layout::binding::Reactive::Const("Search...".to_string()));
-        let display_text = computed(move |g: &ReactiveGraph| {
-            let current = g.get(value).unwrap_or_default();
-            if let Some(opt) = options_for_display.iter().find(|o| o.value == current) {
-                return opt.label.clone();
+        // A press on a chip's button also reaches the trigger; the chip sets this, and the
+        // trigger lets that press pass.
+        let chip_pressed = Arc::new(AtomicBool::new(false));
+        // What the trigger shows, and whether it is the placeholder. Nothing chosen: the
+        // trigger carries `data-placeholder`, and its rule dims the shown text, which
+        // inherits the trigger's colour.
+        let (shown, placeholder_shown) = match config.value {
+            ComboboxValue::One(value) => {
+                let display_text = computed(move |g: &ReactiveGraph| {
+                    let current = g.get(value).unwrap_or_default();
+                    if let Some(opt) = options_for_display.iter().find(|o| o.value == current) {
+                        return opt.label.clone();
+                    }
+                    if !current.is_empty() {
+                        return current;
+                    }
+                    let search = g.get(query).unwrap_or_default();
+                    if !search.is_empty() && g.get(open).unwrap_or(false) {
+                        search
+                    } else {
+                        placeholder.read(g).unwrap_or_default()
+                    }
+                });
+                let options_for_placeholder = config.options.clone();
+                let placeholder_shown = computed(move |g: &ReactiveGraph| {
+                    let current = g.get(value).unwrap_or_default();
+                    current.is_empty()
+                        && !options_for_placeholder.iter().any(|o| o.value == current)
+                });
+                let shown = div().flex_1().overflow_clip().child(
+                    Text::bound(display_text.into_reactive())
+                        .size(font_size)
+                        .no_wrap()
+                        .no_cursor(),
+                );
+                (shown, placeholder_shown)
             }
-            if !current.is_empty() {
-                return current;
+            ComboboxValue::Many(values) => {
+                let placeholder_shown =
+                    computed(move |g: &ReactiveGraph| g.get(values).unwrap_or_default().is_empty());
+                let shown = multi::chips(
+                    values,
+                    config.options.clone(),
+                    placeholder,
+                    font_size,
+                    disabled.clone(),
+                    config.on_change.clone(),
+                    chip_pressed.clone(),
+                );
+                (shown, placeholder_shown)
             }
-            let search = g.get(query).unwrap_or_default();
-            if !search.is_empty() && g.get(open).unwrap_or(false) {
-                search
-            } else {
-                placeholder.read(g).unwrap_or_default()
-            }
-        });
-        // Nothing chosen: the trigger carries `data-placeholder`, and its rule
-        // dims the shown text, which inherits the trigger's colour.
-        let options_for_placeholder = config.options.clone();
-        let placeholder_shown = computed(move |g: &ReactiveGraph| {
-            let current = g.get(value).unwrap_or_default();
-            current.is_empty() && !options_for_placeholder.iter().any(|o| o.value == current)
-        });
+        };
         // Chevron SVG (down arrow)
         let chevron_svg = r#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>"#;
 
@@ -252,19 +291,11 @@ impl Combobox {
             .flex_row()
             .w_full()
             .items_center()
-            .h(height)
             // Side padding only: the height and centring place the line.
             .padding_x_px(padding)
             .border_width(1.0)
             .rounded(radius)
-            .child(
-                div().flex_1().overflow_clip().child(
-                    Text::bound(display_text.into_reactive())
-                        .size(font_size)
-                        .no_wrap()
-                        .no_cursor(),
-                ),
-            )
+            .child(shown)
             .flex_shrink_0()
             // Turns while the list is open: `.cn-chevron` rules key it on the
             // trigger's `data-state`, so it eases and does not flip.
@@ -277,6 +308,9 @@ impl Combobox {
             )
             .cursor_pointer()
             .on_click(move |_ctx| {
+                if chip_pressed.swap(false, Ordering::Relaxed) {
+                    return;
+                }
                 if disabled_for_click.now().unwrap_or(false) {
                     return;
                 }
@@ -296,6 +330,12 @@ impl Combobox {
                 open_state_trigger.set(!is_currently_open);
             });
 
+        // One value sits on a line of fixed height. Chips wrap, so the trigger grows with them.
+        let trigger = match config.value {
+            ComboboxValue::One(_) => trigger.h(height),
+            ComboboxValue::Many(_) => trigger.min_h(height).padding_y_px(4.0),
+        };
+
         // Unique element ID for click-outside detection
         let wrapper_id = format!("cn-combobox-{}", instance_key);
         let wrapper_id_for_list = wrapper_id.clone();
@@ -309,54 +349,62 @@ impl Combobox {
         let placeholder_for_content = config.placeholder.clone();
         let instance_key_owned = instance_key.to_string();
 
-        // The wrapper is positioned so the list can sit absolutely below the
-        // trigger.
+        // The list hangs from a line of no height under the trigger, so it follows the trigger
+        // when chips make it taller.
+        let anchor =
+            div()
+                .relative()
+                .w_full()
+                .h(0.0)
+                .overflow_visible()
+                .show(open_state, move || {
+                    // A click outside closes the list, and clears the search, for
+                    // as long as it is open.
+                    let dismiss_state = open_state_for_dropdown;
+                    let dismiss_search_data = search_data_for_dropdown.clone();
+                    let dismiss_search_query = search_query_for_dropdown;
+                    click_outside::register_click_outside(
+                        &wrapper_id_for_list,
+                        &wrapper_id_for_list,
+                        move || {
+                            dismiss_state.set(false);
+                            if let Ok(mut data) = dismiss_search_data.lock() {
+                                data.value.clear();
+                                data.cursor = 0;
+                            }
+                            dismiss_search_query.set(String::new());
+                        },
+                    );
+                    let registered = wrapper_id_for_list.clone();
+                    Owner::on_cleanup(move || click_outside::unregister_click_outside(&registered));
+
+                    list::build_dropdown_content(
+                        &options_for_dropdown,
+                        value_for_dropdown,
+                        open_state_for_dropdown,
+                        &on_change_for_dropdown,
+                        &instance_key_owned,
+                        &search_data_for_dropdown,
+                        search_query_for_dropdown,
+                        dropdown_width,
+                        height,
+                        font_size,
+                        padding,
+                        radius,
+                        allow_custom,
+                        &placeholder_for_content,
+                    )
+                });
+        // The wrapper is positioned so the list can sit absolutely below the trigger.
         let combobox_element = div()
             .class("cn-combobox")
             .id(&wrapper_id)
             .relative()
             .overflow_visible()
+            .flex_col()
             .w(dropdown_width)
             .child(trigger)
-            .show(open_state, move || {
-                // A click outside closes the list, and clears the search, for
-                // as long as it is open.
-                let dismiss_state = open_state_for_dropdown;
-                let dismiss_search_data = search_data_for_dropdown.clone();
-                let dismiss_search_query = search_query_for_dropdown;
-                click_outside::register_click_outside(
-                    &wrapper_id_for_list,
-                    &wrapper_id_for_list,
-                    move || {
-                        dismiss_state.set(false);
-                        if let Ok(mut data) = dismiss_search_data.lock() {
-                            data.value.clear();
-                            data.cursor = 0;
-                        }
-                        dismiss_search_query.set(String::new());
-                    },
-                );
-                let registered = wrapper_id_for_list.clone();
-                Owner::on_cleanup(move || click_outside::unregister_click_outside(&registered));
-
-                build_dropdown_content(
-                    &options_for_dropdown,
-                    &value_for_dropdown.try_get().unwrap_or_default(),
-                    value_for_dropdown,
-                    open_state_for_dropdown,
-                    &on_change_for_dropdown,
-                    &instance_key_owned,
-                    &search_data_for_dropdown,
-                    search_query_for_dropdown,
-                    dropdown_width,
-                    height,
-                    font_size,
-                    padding,
-                    radius,
-                    allow_custom,
-                    &placeholder_for_content,
-                )
-            });
+            .child(anchor);
 
         // Build the outer container with optional label
         let container_width = config.width.unwrap_or(dropdown_width);
@@ -421,11 +469,18 @@ impl ElementBuilder for Combobox {
     }
 }
 
+/// What a combobox is bound to: one value, or a list of them.
+#[derive(Clone, Copy)]
+enum ComboboxValue {
+    One(Signal<String>),
+    Many(Signal<Vec<String>>),
+}
+
 /// Internal configuration for building a Combobox
 #[derive(Clone)]
 #[allow(clippy::type_complexity)]
 struct ComboboxConfig {
-    value: Signal<String>,
+    value: ComboboxValue,
     options: Vec<ComboboxOption>,
     placeholder: Option<blinc_layout::binding::Reactive<String>>,
     label: Option<Reactive<String>>,
@@ -438,7 +493,7 @@ struct ComboboxConfig {
 }
 
 impl ComboboxConfig {
-    fn new(value: Signal<String>) -> Self {
+    fn new(value: ComboboxValue) -> Self {
         Self {
             value,
             options: Vec::new(),
@@ -471,7 +526,7 @@ impl ComboboxBuilder {
     pub fn new(value: Signal<String>) -> Self {
         Self {
             key: InstanceKey::new("combobox"),
-            config: ComboboxConfig::new(value),
+            config: ComboboxConfig::new(ComboboxValue::One(value)),
             built: OnceCell::new(),
             names: Names::default(),
         }
@@ -481,7 +536,29 @@ impl ComboboxBuilder {
     pub fn with_key(key: impl Into<String>, value: Signal<String>) -> Self {
         Self {
             key: InstanceKey::explicit(key),
-            config: ComboboxConfig::new(value),
+            config: ComboboxConfig::new(ComboboxValue::One(value)),
+            built: OnceCell::new(),
+            names: Names::default(),
+        }
+    }
+
+    /// A combobox that holds several values: choosing an option adds it, or removes it when
+    /// it is there, and the list stays open. `values` keeps the order of choosing.
+    #[track_caller]
+    pub fn new_multi(values: Signal<Vec<String>>) -> Self {
+        Self {
+            key: InstanceKey::new("combobox"),
+            config: ComboboxConfig::new(ComboboxValue::Many(values)),
+            built: OnceCell::new(),
+            names: Names::default(),
+        }
+    }
+
+    /// [`Self::new_multi`] with an explicit key
+    pub fn with_key_multi(key: impl Into<String>, values: Signal<Vec<String>>) -> Self {
+        Self {
+            key: InstanceKey::explicit(key),
+            config: ComboboxConfig::new(ComboboxValue::Many(values)),
             built: OnceCell::new(),
             names: Names::default(),
         }
@@ -555,7 +632,8 @@ impl ComboboxBuilder {
         self
     }
 
-    /// Set the change callback
+    /// Set the change callback. A combobox with several values calls it with the value that
+    /// was added or removed.
     pub fn on_change<F>(mut self, callback: F) -> Self
     where
         F: Fn(&str) + Send + Sync + 'static,
@@ -622,211 +700,31 @@ pub fn combobox(value: Signal<String>) -> ComboboxBuilder {
     ComboboxBuilder::new(value)
 }
 
-/// A row of the open list.
-#[derive(Clone, PartialEq, Eq, Hash)]
-enum ListRow {
-    /// The option at this index.
-    Option(usize),
-    /// Nothing matches the search.
-    NoResults,
-    /// Use the search text as the value.
-    Custom(String),
-}
-
-/// Build the dropdown content as an absolutely positioned child.
+/// A combobox that holds several values, bound to `values`.
 ///
-/// This includes a search input and filtered options list.
-#[allow(clippy::too_many_arguments)]
-#[allow(clippy::type_complexity)]
-fn build_dropdown_content(
-    options: &[ComboboxOption],
-    current_selected: &str,
-    value_state: Signal<String>,
-    open_state: Signal<bool>,
-    on_change: &Option<Arc<dyn Fn(&str) + Send + Sync>>,
-    key: &str,
-    search_data: &SharedTextInputData,
-    search_query_state: Signal<String>,
-    width: f32,
-    trigger_height: f32,
-    font_size: f32,
-    padding: f32,
-    radius: f32,
-    allow_custom: bool,
-    placeholder: &Option<blinc_layout::binding::Reactive<String>>,
-) -> Div {
-    let theme = ThemeState::get();
-    let dropdown_id = key;
-
-    let mut dropdown_div = div()
-        .class("cn-combobox-content")
-        .id(dropdown_id)
-        .flex_col()
-        .w(width)
-        // Fill, border, radius and shadow are `.cn-combobox-content` rules; the
-        // radius stays here too because the panel clips its rows to it.
-        .rounded(radius)
-        .overflow_clip()
-        // Absolutely positioned below the trigger, rendered in foreground pass
-        // so it appears above all sibling content regardless of tree order
-        .absolute()
-        .top(trigger_height + 4.0)
-        .left(0.0)
-        .foreground();
-
-    // Search input at the top
-    let search_placeholder = placeholder
-        .clone()
-        .unwrap_or_else(|| blinc_layout::binding::Reactive::Const("Type to search...".to_string()));
-
-    let search_query_for_sync = search_query_state;
-
-    // No `.w_full()` — inside the flex_row container `flex_grow()` distributes
-    // the remaining width after the container's padding. `w_full()` would
-    // make the input claim 100% of the container's outer (padded) width.
-    let search_input = blinc_layout::widgets::text_input::text_input(search_data)
-        .id(&format!("{}_search_input", key))
-        .h(trigger_height)
-        .w(width - (width * padding / width)) // Subtract padding from width to account for container padding (since input is direct child of container)
-        .text_size(font_size)
-        .rounded(theme.radii().radius_md)
-        .placeholder(search_placeholder)
-        .class("cn-combobox-search")
-        .flex_grow()
-        .on_change(move |new_value: &str| {
-            search_query_for_sync.set(new_value.to_string());
-        });
-
-    // Container is flex_row so the input is a true flex item — without an
-    // explicit direction, `w_full()` on the input sizes to the container's
-    // full width *including* its padding (border-box), so the right edge
-    // got cropped at the dropdown's right border. Flex layout distributes
-    // remaining space after padding instead.
-    let search_container = div()
-        .class("cn-combobox-search-row")
-        .w_full()
-        .flex_shrink_0()
-        .flex_row()
-        .items_center()
-        .justify_center()
-        .px(padding / 8.0)
-        .py(padding / 8.0)
-        .child(search_input);
-
-    dropdown_div = dropdown_div.child(search_container);
-
-    // The rows follow the search in place: the options that match, else a
-    // "no results" row and, when allowed, one to use the search as the value.
-    let options_content_key = format!("{}_options_content", key);
-    let query = search_query_state;
-    let options_for_rows = options.to_vec();
-    let rows = computed(move |g: &ReactiveGraph| {
-        let search = g.get(query).unwrap_or_default();
-        let mut rows: Vec<ListRow> = options_for_rows
-            .iter()
-            .enumerate()
-            .filter(|(_, opt)| opt.matches(&search))
-            .map(|(idx, _)| ListRow::Option(idx))
-            .collect();
-        if rows.is_empty() {
-            rows.push(ListRow::NoResults);
-            if allow_custom && !search.is_empty() {
-                rows.push(ListRow::Custom(search));
-            }
-        }
-        rows
-    });
-
-    let options = options.to_vec();
-    let current_selected = current_selected.to_string();
-    let on_change = on_change.clone();
-    let search_data = search_data.clone();
-    let key = key.to_string();
-    // Choosing a value closes the list and clears the search.
-    let choose = Arc::new(move |chosen: String| {
-        value_state.set(chosen.clone());
-        open_state.set(false);
-        if let Ok(mut data) = search_data.lock() {
-            data.value.clear();
-            data.cursor = 0;
-        }
-        search_query_state.set(String::new());
-        if let Some(ref cb) = on_change {
-            cb(&chosen);
-        }
-    });
-
-    let options_content = div()
-        .id(&options_content_key)
-        .flex_col()
-        .max_h(200.0)
-        .overflow_y_scroll()
-        .w_full()
-        .for_each(
-            rows,
-            |row: &ListRow| row.clone(),
-            move |row: ListRow| -> Div {
-                match row {
-                    ListRow::NoResults => div().w_full().p_px(padding).child(
-                        text("No results found")
-                            .class("cn-combobox-empty")
-                            .size(font_size),
-                    ),
-                    ListRow::Custom(custom_value) => {
-                        let choose = choose.clone();
-                        div()
-                            .id(format!("{}_custom", key))
-                            .class("cn-combobox-item")
-                            .w_full()
-                            .h_fit()
-                            .flex_row()
-                            .items_center()
-                            .child(
-                                div().child(
-                                    text(format!("Use \"{}\"", custom_value))
-                                        .size(font_size)
-                                        .no_cursor(),
-                                ),
-                            )
-                            .on_click(move |_ctx| choose(custom_value.clone()))
-                    }
-                    ListRow::Option(idx) => {
-                        let opt = &options[idx];
-                        let is_opt_disabled = opt.disabled;
-                        // Fill, text colour and cursor, selected, hovered or
-                        // disabled, are `.cn-combobox-item` rules.
-                        let mut option_item = div()
-                            .id(format!("{}_opt_{}", key, idx))
-                            .class("cn-combobox-item")
-                            .w_full()
-                            .h_fit()
-                            .attr_when("disabled", "", is_opt_disabled)
-                            .flex_row()
-                            .items_center();
-                        if opt.value == current_selected {
-                            option_item = option_item.class("cn-combobox-item--selected");
-                        }
-                        let choose = choose.clone();
-                        let value = opt.value.clone();
-                        option_item
-                            .child(if let Some(ref content_fn) = opt.content {
-                                content_fn()
-                            } else {
-                                div().child(text(&opt.label).size(font_size).no_cursor())
-                            })
-                            .on_click(move |_ctx| {
-                                if !is_opt_disabled {
-                                    choose(value.clone());
-                                }
-                            })
-                    }
-                }
-            },
-        );
-
-    dropdown_div = dropdown_div.child(options_content);
-
-    dropdown_div
+/// Choosing an option adds its value to `values`, or removes it when it is there, and the list
+/// stays open. Each chosen value shows in the trigger as a chip with a button that removes it.
+/// The builder is the one of [`combobox`], so the options, label, size and `disabled` are the
+/// same, and `on_change` receives the value that was added or removed.
+///
+/// # Example
+///
+/// ```ignore
+/// use blinc_cn::prelude::*;
+///
+/// fn build_ui(ctx: &WindowedContext) -> impl ElementBuilder {
+///     let people = ctx.use_signal(Vec::<String>::new());
+///
+///     cn::combobox_multi(people)
+///         .placeholder("Assign people...")
+///         .option("ada", "Ada")
+///         .option("grace", "Grace")
+///         .option("alan", "Alan")
+/// }
+/// ```
+#[track_caller]
+pub fn combobox_multi(values: Signal<Vec<String>>) -> ComboboxBuilder {
+    ComboboxBuilder::new_multi(values)
 }
 
 #[cfg(test)]

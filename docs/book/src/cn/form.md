@@ -54,6 +54,94 @@ The placeholder, description and error each take a string or a signal, and they
 change in place. While the error is not empty, it shows instead of the
 description.
 
+### Suggestion
+
+`cn::input(..).suggestion(..)` sets a full value that the field suggests while
+the user types. It takes a string, a signal, or a computed. [State](../core/state.md)
+describes signals and computeds. With the suggestion `maria@example.org`, a
+field that holds `ma` shows the rest, `ria@example.org`, after the caret in a
+muted color. The rest is not part of the value, the selection, or the
+clipboard.
+
+The rest shows only while all of these are true:
+
+- The field has focus.
+- The value is not empty.
+- The suggestion starts with the value.
+- The caret is at the end of the value.
+- Nothing is selected.
+
+A password field and a disabled field never show a suggestion, and an empty
+suggestion shows nothing. The match is case-sensitive, so `Ma` does not match
+`maria@example.org`.
+
+Tab, the right arrow, and End add the rest to the value. One undo removes the
+added text, and `on_change` runs once with the whole new value. Showing the
+rest does not run `on_change`.
+
+The field keeps its value in its own data, not in a signal, so a computed
+cannot read the value directly. To suggest from a list of known values, such as
+contacts, do these steps:
+
+1. Make a signal for the typed text.
+2. In `on_change`, set the signal to the new value.
+3. Compute the suggestion from the signal, and pass it to `suggestion(..)`.
+
+This example does all three steps. `email` is the data of the field, made with
+`text_input_data()` as in the first example on this page:
+
+```rust
+use blinc::layout::widgets::text_input::text_input_data;
+use blinc::prelude::{computed, signal};
+
+let email = text_input_data();
+let typed = signal(String::new());
+let hint = computed(move |g| {
+    let text = g.get(typed).unwrap_or_default();
+    ["maria@example.org", "mo@example.org"]
+        .iter()
+        .find(|c| !text.is_empty() && c.starts_with(text.as_str()))
+        .map(|c| c.to_string())
+        .unwrap_or_default()
+});
+
+cn::input(&email)
+    .placeholder("Email")
+    .on_change(move |value| typed.set(value.to_string()))
+    .suggestion(hint)
+```
+
+`suggestion_keys(..)` sets the keys that accept the suggestion. The default
+keys are `SuggestionKey::Tab`, `SuggestionKey::Right`, and `SuggestionKey::End`,
+and a list that you pass replaces them. While the field shows a suggestion that
+Tab accepts, Tab does not move focus. When no suggestion shows, Tab moves focus
+to the next field, and Shift+Tab moves it to the previous field.
+
+Enter is not a default key. While a suggestion shows, an Enter that accepts it
+does not submit the form. Without a suggestion, Enter submits as before. To
+accept with Enter, list all the keys that you want:
+
+```rust
+use blinc::layout::widgets::text_input::SuggestionKey;
+
+cn::input(&email)
+    .suggestion(hint) // the computed from the example above
+    .suggestion_keys([
+        SuggestionKey::Tab,
+        SuggestionKey::Right,
+        SuggestionKey::End,
+        SuggestionKey::Enter,
+    ])
+```
+
+The rest is a text element in the field with the class
+`blinc-input-suggestion`. Its color is `var(--text-tertiary)`. To change the
+color, add a rule to your stylesheet:
+
+```css
+.blinc-input-suggestion { color: #6b7280; }
+```
+
 ### Styling
 
 The field is one element with the class `cn-input`. While it is hovered,
@@ -530,6 +618,34 @@ cn::combobox(framework)
 ```
 
 The text that you type in the search field of the list filters the options.
+
+### Several values
+
+`cn::combobox_multi` is bound to a `Signal<Vec<String>>`. A click on an option
+adds its value to the list. If the list already has the value, the click
+removes it. The list stays open, and the search field clears after each click.
+The list keeps the values in the order that you chose them:
+
+```rust
+let people = ctx.use_signal(Vec::<String>::new());
+
+cn::combobox_multi(people)
+    .option("ada", "Ada")
+    .option("grace", "Grace")
+    .option("alan", "Alan")
+    .placeholder("Assign people...")
+    .on_change(|value| println!("added or removed: {value}"))
+```
+
+The builder is the one of `cn::combobox`, so the options, the label, the size,
+`disabled` and `allow_custom` work the same way. `on_change` gets the value
+that was added or removed.
+
+The trigger shows each value as a chip with the class `cn-combobox-chip`. The
+button of a chip has the class `cn-combobox-chip-remove`, and a click on it
+removes the value. If the chips do not fit on one line, the trigger grows and
+the list stays below it. Each chosen row of the list has the attribute
+`data-selected`.
 
 ### Styling
 

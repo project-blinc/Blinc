@@ -455,6 +455,17 @@ impl TextInput {
                             }
                             value_changed = true;
                         }
+                        9 | 13 | 35 | 39
+                            if !ctx.shift
+                                && !mod_key
+                                && super::content::accepts_suggestion(&d, ctx.key_code) =>
+                        {
+                            // A key set by `suggestion_keys` takes the suggestion.
+                            let rest = super::content::suggestion_rest(&d);
+                            let before = d.value.len();
+                            d.insert(&rest);
+                            value_changed = d.value.len() != before;
+                        }
                         13 if d.on_submit_callback.is_some() => {
                             if let Some(cb) = d.on_submit_callback.as_ref().map(Arc::clone) {
                                 drop(d);

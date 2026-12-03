@@ -148,10 +148,13 @@ russl::russl! {
     }
 
     pub fn sd_ellipse(p: Vec2, center: Vec2, radii: Vec2) -> f32 {
+        // Kept off zero: a call behind a branch can still run, and a division by zero would spoil
+        // the distance it feeds.
+        let r = max(radii, Vec2::splat(0.001));
         let p_centered = p - center;
-        let p_norm = p_centered / radii;
+        let p_norm = p_centered / r;
         let dist = length(p_norm);
-        return (dist - 1.0) * min(radii.x, radii.y);
+        return (dist - 1.0) * min(r.x, r.y);
     }
 
     pub fn sd_rounded_rect(p: Vec2, origin: Vec2, size: Vec2, radius: Vec4) -> f32 {

@@ -70,7 +70,7 @@ pub mod cn {
     pub use crate::components::code_editor::code_editor;
     pub use crate::components::collapsible::{collapsible, collapsible_section};
     pub use crate::components::color_picker::color_picker;
-    pub use crate::components::combobox::combobox;
+    pub use crate::components::combobox::{combobox, combobox_multi};
     pub use crate::components::context_menu::context_menu;
     pub use crate::components::date_picker::date_picker;
     pub use crate::components::dialog::{alert_dialog, dialog};

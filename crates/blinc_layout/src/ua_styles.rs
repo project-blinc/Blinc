@@ -212,6 +212,7 @@ pub const UA_STYLES: &str = concat!(
    keeps in step with its data. An invalid value keeps its error border while
    hovered or focused. */
 .blinc-ime-composition { text-decoration: underline; }
+.blinc-input-suggestion { color: var(--text-tertiary); }
 
 .blinc-input {
     background: var(--input-bg);

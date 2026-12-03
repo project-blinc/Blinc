@@ -74,11 +74,14 @@
 .cn-combobox-item:hover:not(:disabled) {
     background: var(--accent-subtle);
 }
-.cn-combobox-item--selected {
+/* A combobox with several values marks each chosen row with `data-selected`. */
+.cn-combobox-item--selected,
+.cn-combobox-item[data-selected] {
     background: var(--selection) !important;
     color: var(--accent) !important;
 }
-.cn-combobox-item--selected:disabled {
+.cn-combobox-item--selected:disabled,
+.cn-combobox-item[data-selected]:disabled {
     color: var(--text-tertiary) !important;
     background: transparent !important;
 }
@@ -90,3 +93,23 @@
 .cn-combobox-empty { color: var(--text-tertiary); }
 .cn-combobox-search-row { border-bottom: 1px solid var(--border); }
 .cn-combobox-trigger > .cn-chevron { color: var(--text-tertiary); }
+
+/* A chosen value in the trigger of a combobox with several values, and the button that
+   removes it. */
+.cn-combobox-chip {
+    gap: var(--space-1);
+    padding: var(--space-0-5) var(--space-1) var(--space-0-5) var(--space-2);
+    background: var(--surface-elevated);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    color: var(--text-primary);
+}
+.cn-combobox-chip-remove {
+    padding: var(--space-0-5);
+    border-radius: var(--radius-sm);
+    color: var(--text-tertiary);
+    @include transition(background-color color);
+}
+.cn-combobox-chip-remove:hover { background: var(--accent-subtle); color: var(--text-primary); }
+.cn-combobox-trigger:disabled .cn-combobox-chip { color: var(--text-tertiary); }
+.cn-combobox-trigger:disabled .cn-combobox-chip-remove { cursor: not-allowed; }
