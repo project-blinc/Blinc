@@ -18,7 +18,8 @@ fn generated_android_host_includes_the_native_editing_connection() {
         if canonical.exists() {
             assert_eq!(
                 std::fs::read(canonical.join(name)).unwrap(),
-                std::fs::read(kotlin.join(name)).unwrap()
+                std::fs::read(kotlin.join(name)).unwrap(),
+                "Android template differs from the platform copy: {name}"
             );
         }
         if example.exists() {

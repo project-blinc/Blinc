@@ -1,4 +1,4 @@
-mod common;
+use crate::common;
 
 use blinc_layout::{
     accessibility::{AccessibilityAction, AccessibilityRole},
@@ -62,6 +62,26 @@ fn assistive_focus_opens_the_ime_session_and_edits_keep_the_field_identity() {
             assert_eq!(after.value, text);
             assert_eq!(tree.ime_snapshot().unwrap().id, name.id);
         }
+        assert!(tree.perform_accessibility_action_with_router(
+            &mut router,
+            name.id,
+            AccessibilityAction::SetSelection { start: 3, end: 1 },
+        ));
+        assert_eq!(field(&tree).selection, Some([3, 1]));
+        {
+            let data = data.lock().unwrap();
+            assert_eq!(data.selection_start, Some(3));
+            assert_eq!(data.cursor, 1);
+        }
+        assert!(!tree.perform_accessibility_action_with_router(
+            &mut router,
+            name.id,
+            AccessibilityAction::ReplaceText {
+                start: 3,
+                end: 1,
+                text: "x".into(),
+            },
+        ));
         assert_eq!(data.lock().unwrap().value, "Ada");
     });
 }

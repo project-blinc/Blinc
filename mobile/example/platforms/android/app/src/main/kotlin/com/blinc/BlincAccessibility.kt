@@ -1,6 +1,8 @@
 package com.blinc
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Rect
 import android.os.Build
@@ -14,6 +16,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeProvider
 import org.json.JSONObject
 import java.lang.ref.WeakReference
+import android.icu.text.BreakIterator
 import kotlin.math.roundToInt
 
 /** Publishes Blinc's rendered controls to accessibility services as virtual views of the native content view. */
@@ -22,9 +25,11 @@ internal object BlincAccessibility {
 
     fun install(context: Context) {
         val manager = context.applicationContext.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager ?: return
-        manager.addAccessibilityStateChangeListener { BlincNativeBridge.nativeAccessibilityEnabled(it) }
+        val publish = { BlincNativeBridge.nativeAccessibilityEnabled(manager.isEnabled, manager.isTouchExplorationEnabled) }
+        manager.addAccessibilityStateChangeListener { publish() }
+        manager.addTouchExplorationStateChangeListener { publish() }
         BlincIme.accessibilityInputFocus = { provider.get()?.inputFocus() }
-        BlincNativeBridge.nativeAccessibilityEnabled(manager.isEnabled)
+        publish()
     }
 
     fun synchronize(activity: Activity, json: String) {
@@ -56,28 +61,43 @@ internal class BlincNodeProvider(val host: View) : AccessibilityNodeProvider() {
     private data class Range(val min: Float, val max: Float, val current: Float)
 
     private data class Node(
-        val blincId: String, val label: String, val x: Float, val y: Float, val width: Float, val height: Float,
-        val disabled: Boolean, val activatable: Boolean, val checked: Boolean?,
+        val blincId: String, val role: String, val label: String,
+        val x: Float, val y: Float, val width: Float, val height: Float,
+        val disabled: Boolean, val activatable: Boolean, val checked: Boolean?, val selected: Boolean,
         val value: String, val range: Range?, val increment: Boolean, val decrement: Boolean,
         val editable: Boolean, val focusable: Boolean, val inputFocused: Boolean,
-        val placeholder: String, val secure: Boolean, val selection: Pair<Int, Int>?,
-        val text: Boolean, val live: Int,
+        val placeholder: String, val secure: Boolean, val selection: Pair<Int, Int>?, val live: Int,
     ) {
-        val className get() = when {
-            text -> TEXT_VIEW
-            editable -> EDIT_TEXT
-            range != null -> SEEKBAR
-            checked != null -> CHECKBOX
+        val textField get() = role == "textfield"
+        val className get() = when (role) {
+            "textfield" -> EDIT_TEXT
+            "slider" -> SEEKBAR
+            "checkbox" -> CHECKBOX
+            "switch" -> SWITCH
+            "radio" -> RADIO_BUTTON
+            "image" -> IMAGE_VIEW
+            "text", "heading" -> TEXT_VIEW
             else -> BUTTON
         }
-        val clickable get() = (activatable || (editable && focusable)) && !disabled
+        val clickable get() = (activatable || (textField && focusable)) && !disabled
+        val canEdit get() = textField && editable && !disabled
         val canIncrease get() = range != null && increment && !disabled && range.current < range.max
         val canDecrease get() = range != null && decrement && !disabled && range.current > range.min
+        val caret get() = selection ?: (value.length to value.length)
         fun contains(px: Float, py: Float) = px >= x && py >= y && px < x + width && py < y + height
     }
 
-    // Blinc's 64-bit stable IDs map to Android's int virtual IDs for the life of the view.
+    private data class Traversal(val from: Int, val to: Int, val action: Int, val granularity: Int)
+
+    private data class PendingSelection(
+        val id: Int, val text: String, val range: Pair<Int, Int>, val traversal: Traversal?,
+    )
+
+    private val selections = LinkedHashMap<Long, PendingSelection>()
+
+    // Blinc's 64-bit stable IDs map to Android's int virtual IDs; numbers are never reused.
     private val ids = HashMap<String, Int>()
+    private var nextId = 1
     private var nodes = LinkedHashMap<Int, Node>()
     private var scale = 1f
     private var focused = INVALID
@@ -88,31 +108,35 @@ internal class BlincNodeProvider(val host: View) : AccessibilityNodeProvider() {
         scale = value.getDouble("scale").toFloat()
         val list = value.getJSONArray("nodes")
         val next = LinkedHashMap<Int, Node>()
+        val present = HashSet<String>()
         for (i in 0 until list.length()) {
             val item = list.getJSONObject(i)
             val blincId = item.getString("id")
-            val id = ids.getOrPut(blincId) { ids.size + 1 }
+            val role = item.getString("role")
+            present.add(blincId)
+            val id = ids.getOrPut(blincId) { nextId++ }
             next[id] = Node(
-                blincId, item.getString("label"),
+                blincId, role, item.getString("label"),
                 item.getDouble("x").toFloat(), item.getDouble("y").toFloat(),
                 item.getDouble("width").toFloat(), item.getDouble("height").toFloat(),
                 item.getBoolean("disabled"), item.getBoolean("activatable"),
-                if (item.getString("role") == "checkbox") item.optBoolean("checked") else null,
+                if (role in CHECKABLE_ROLES) item.optBoolean("checked") else null, item.optBoolean("selected"),
                 item.optString("value"),
                 item.optJSONObject("range")?.let {
                     Range(it.getDouble("min").toFloat(), it.getDouble("max").toFloat(), it.getDouble("value").toFloat())
                 },
                 item.optBoolean("increment"), item.optBoolean("decrement"),
-                item.getString("role") == "textfield", item.optBoolean("focusable"), item.optBoolean("focused"),
+                item.optBoolean("editable"), item.optBoolean("focusable"), item.optBoolean("focused"),
                 item.optString("placeholder"), item.optBoolean("secure"),
                 item.optJSONArray("selection")?.let { it.getInt(0) to it.getInt(1) },
-                item.getString("role") == "text", item.optInt("live"),
+                item.optInt("live"),
             )
         }
+        ids.keys.retainAll(present)
         val previous = nodes
         nodes = next
         if (focused !in nodes) focused = INVALID
-        if (hovered !in nodes) hovered = INVALID
+        if (hovered != AccessibilityNodeProvider.HOST_VIEW_ID && hovered !in nodes) hovered = INVALID
         val subtreeChanged = previousScale != scale || previous.keys.toList() != next.keys.toList()
         if (subtreeChanged) {
             send(AccessibilityNodeProvider.HOST_VIEW_ID, AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
@@ -135,7 +159,7 @@ internal class BlincNodeProvider(val host: View) : AccessibilityNodeProvider() {
             }
             // The keyboard edits BlincIme's hidden editor, which is excluded from accessibility,
             // so the field's own virtual view reports focus, text and cursor changes.
-            if (node.editable && before != null) {
+            if (node.textField && before != null) {
                 if (node.inputFocused && !before.inputFocused) send(id, AccessibilityEvent.TYPE_VIEW_FOCUSED)
                 if (node.value != before.value) {
                     textChanged(id, before.value, node.value)
@@ -154,6 +178,21 @@ internal class BlincNodeProvider(val host: View) : AccessibilityNodeProvider() {
                 if (nodes[id] != null) send(id, AccessibilityEvent.TYPE_VIEW_CLICKED)
             }
         }
+        value.optJSONArray("selections")?.let { results ->
+            for (i in 0 until results.length()) {
+                val result = results.getJSONArray(i)
+                val selection = selections.remove(result.getLong(0)) ?: continue
+                val traversal = selection.traversal ?: continue
+                if (!result.getBoolean(1) || nodes[selection.id]?.value != selection.text) continue
+                send(selection.id, AccessibilityEvent.TYPE_VIEW_TEXT_TRAVERSED_AT_MOVEMENT_GRANULARITY) { event ->
+                    event.fromIndex = traversal.from
+                    event.toIndex = traversal.to
+                    event.action = traversal.action
+                    event.movementGranularity = traversal.granularity
+                }
+            }
+        }
+        selections.values.removeAll { it.id !in nodes }
     }
 
     private fun textChanged(id: Int, before: String, after: String) {
@@ -171,13 +210,14 @@ internal class BlincNodeProvider(val host: View) : AccessibilityNodeProvider() {
     }
 
     fun inputFocus(): AccessibilityNodeInfo? =
-        nodes.entries.firstOrNull { it.value.editable && it.value.inputFocused }?.let { createAccessibilityNodeInfo(it.key) }
+        nodes.entries.firstOrNull { it.value.textField && it.value.inputFocused }?.let { createAccessibilityNodeInfo(it.key) }
 
     fun hover(point: JSONObject?) {
+        // Exploring empty canvas lands on the host, as it would for a view without virtual children.
         val target = point?.let { p ->
             val x = p.getDouble("x").toFloat()
             val y = p.getDouble("y").toFloat()
-            nodes.entries.lastOrNull { it.value.contains(x, y) }?.key
+            nodes.entries.lastOrNull { it.value.contains(x, y) }?.key ?: AccessibilityNodeProvider.HOST_VIEW_ID
         } ?: INVALID
         if (target == hovered) return
         val previous = hovered
@@ -198,28 +238,9 @@ internal class BlincNodeProvider(val host: View) : AccessibilityNodeProvider() {
         info.packageName = host.context.packageName
         info.className = node.className
         info.text = node.label
-        if (node.editable) {
-            info.isEditable = true
-            info.isFocusable = node.focusable
-            info.isFocused = node.inputFocused
-            info.isPassword = node.secure
-            info.inputType = InputType.TYPE_CLASS_TEXT or
-                (if (node.secure) InputType.TYPE_TEXT_VARIATION_PASSWORD else 0)
-            // The label is the hint, as Material's labelled text fields report it, so TalkBack
-            // reads "Name, Edit box" while empty and "Ada, Edit box, Name" once filled.
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                info.text = node.value.ifEmpty { node.label }
-                info.hintText = node.label
-                info.isShowingHintText = node.value.isEmpty()
-            } else if (node.value.isNotEmpty()) {
-                info.text = node.value
-                info.contentDescription = node.label
-            }
-            node.selection?.let { info.setTextSelection(it.first, it.second) }
-            if (node.focusable && !node.disabled && !node.inputFocused) {
-                info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_FOCUS)
-            }
-        }
+        if (node.role == "image") info.contentDescription = node.label
+        if (node.role == "heading" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.isHeading = true
+        if (node.textField) describeTextField(info, virtualViewId, node)
         info.setParent(host)
         val local = Rect(
             (node.x * scale).roundToInt(), (node.y * scale).roundToInt(),
@@ -228,11 +249,13 @@ internal class BlincNodeProvider(val host: View) : AccessibilityNodeProvider() {
         val origin = IntArray(2)
         host.getLocationOnScreen(origin)
         info.setBoundsInScreen(Rect(local).apply { offset(origin[0], origin[1]) })
+        // Blinc leaves fully clipped elements out of the snapshot, so every node is on screen.
         info.isVisibleToUser = true
         info.liveRegion = node.live
         info.isEnabled = !node.disabled
         info.isCheckable = node.checked != null
         info.isChecked = node.checked == true
+        info.isSelected = node.selected
         info.isAccessibilityFocused = focused == virtualViewId
         info.isClickable = node.clickable
         if (node.clickable) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK)
@@ -250,6 +273,42 @@ internal class BlincNodeProvider(val host: View) : AccessibilityNodeProvider() {
         return info
     }
 
+    private fun describeTextField(info: AccessibilityNodeInfo, id: Int, node: Node) {
+        info.isEditable = node.canEdit
+        info.isFocusable = node.focusable
+        info.isFocused = node.inputFocused
+        info.isPassword = node.secure
+        info.inputType = InputType.TYPE_CLASS_TEXT or
+            (if (node.secure) InputType.TYPE_TEXT_VARIATION_PASSWORD else 0)
+        // The label is the hint, as Material's labelled text fields report it, so TalkBack
+        // reads "Name, Edit box" while empty and "Ada, Edit box, Name" once filled.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            info.text = node.value.ifEmpty { node.label }
+            info.hintText = node.label
+            info.isShowingHintText = node.value.isEmpty()
+        } else if (node.value.isNotEmpty()) {
+            info.text = node.value
+            info.contentDescription = node.label
+        }
+        node.selection?.let { info.setTextSelection(it.first, it.second) }
+        if (node.focusable && !node.disabled && !node.inputFocused) {
+            info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_FOCUS)
+        }
+        if (!node.canEdit) return
+        info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_TEXT)
+        info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_PASTE)
+        if (node.value.isEmpty()) return
+        info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_SELECTION)
+        info.movementGranularities = TEXT_GRANULARITIES
+        info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_NEXT_AT_MOVEMENT_GRANULARITY)
+        info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_PREVIOUS_AT_MOVEMENT_GRANULARITY)
+        val (anchor, caret) = currentSelection(id, node)
+        if (!node.secure && anchor != caret) {
+            info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_COPY)
+            info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CUT)
+        }
+    }
+
     override fun findFocus(focus: Int): AccessibilityNodeInfo? = when (focus) {
         AccessibilityNodeInfo.FOCUS_ACCESSIBILITY -> createAccessibilityNodeInfo(focused)
         AccessibilityNodeInfo.FOCUS_INPUT -> inputFocus()
@@ -262,20 +321,40 @@ internal class BlincNodeProvider(val host: View) : AccessibilityNodeProvider() {
         return when (action) {
             // Returning true stops TalkBack injecting a tap as well, so the form submits once.
             AccessibilityNodeInfo.ACTION_CLICK -> {
-                val code = if (node.editable) FOCUS else ACTIVATE
-                if (!node.clickable || !BlincNativeBridge.nativeAccessibilityAction(node.blincId, code)) return false
-                if (node.editable) send(virtualViewId, AccessibilityEvent.TYPE_VIEW_CLICKED)
+                val code = if (node.textField) FOCUS else ACTIVATE
+                if (!node.clickable || !dispatch(node, code)) return false
+                if (node.textField) send(virtualViewId, AccessibilityEvent.TYPE_VIEW_CLICKED)
                 true
             }
             // Focusing a field taps it, which opens the keyboard through the existing IME sync.
             AccessibilityNodeInfo.ACTION_FOCUS ->
-                node.editable && node.focusable && !node.disabled &&
-                    BlincNativeBridge.nativeAccessibilityAction(node.blincId, FOCUS)
+                node.textField && node.focusable && !node.disabled && dispatch(node, FOCUS)
             // Focus is left alone; the value announcement comes from the next snapshot.
-            AccessibilityNodeInfo.ACTION_SCROLL_FORWARD ->
-                node.canIncrease && BlincNativeBridge.nativeAccessibilityAction(node.blincId, INCREMENT)
-            AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD ->
-                node.canDecrease && BlincNativeBridge.nativeAccessibilityAction(node.blincId, DECREMENT)
+            AccessibilityNodeInfo.ACTION_SCROLL_FORWARD -> node.canIncrease && dispatch(node, INCREMENT)
+            AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD -> node.canDecrease && dispatch(node, DECREMENT)
+            AccessibilityNodeInfo.ACTION_SET_TEXT -> node.canEdit && dispatch(
+                node, SET_VALUE,
+                arguments?.getCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE)?.toString().orEmpty(),
+            )
+            AccessibilityNodeInfo.ACTION_SET_SELECTION -> {
+                val length = node.value.length
+                val start = arguments?.getInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, -1) ?: -1
+                val end = arguments?.getInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, -1) ?: -1
+                // Android clears the selection with -1; Blinc then keeps a caret at the end.
+                val (from, to) = if (start < 0 || end < 0) length to length else start to end
+                node.canEdit && from <= length && to <= length && select(virtualViewId, node, Pair(from, to))
+            }
+            AccessibilityNodeInfo.ACTION_NEXT_AT_MOVEMENT_GRANULARITY ->
+                node.canEdit && traverse(virtualViewId, node, forward = true, arguments)
+            AccessibilityNodeInfo.ACTION_PREVIOUS_AT_MOVEMENT_GRANULARITY ->
+                node.canEdit && traverse(virtualViewId, node, forward = false, arguments)
+            AccessibilityNodeInfo.ACTION_COPY -> node.canEdit && !node.secure && copySelection(virtualViewId, node)
+            AccessibilityNodeInfo.ACTION_CUT -> node.canEdit && !node.secure && copySelection(virtualViewId, node) && replaceSelection(virtualViewId, node, "")
+            AccessibilityNodeInfo.ACTION_PASTE -> {
+                val clip = clipboard()?.primaryClip?.takeIf { it.itemCount > 0 } ?: return false
+                val text = clip.getItemAt(0).coerceToText(host.context)?.toString() ?: return false
+                node.canEdit && replaceSelection(virtualViewId, node, text)
+            }
             AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS -> {
                 if (focused == virtualViewId) return false
                 val previous = focused
@@ -296,15 +375,104 @@ internal class BlincNodeProvider(val host: View) : AccessibilityNodeProvider() {
         }
     }
 
+    private fun dispatch(node: Node, code: Int, argument: String? = null) =
+        BlincNativeBridge.nativeAccessibilityAction(node.blincId, code, argument)
+
+    private fun currentSelection(id: Int, node: Node): Pair<Int, Int> =
+        selections.values.lastOrNull { it.id == id && it.text == node.value }?.range ?: node.caret
+
+    private fun select(id: Int, node: Node, range: Pair<Int, Int>, traversal: Traversal? = null): Boolean {
+        val token = nextSelectionRequest++
+        val argument = JSONObject()
+            .put("start", range.first)
+            .put("end", range.second)
+            .put("selectionRequest", token)
+        if (!dispatch(node, SET_SELECTION, argument.toString())) return false
+        selections[token] = PendingSelection(id, node.value, range, traversal)
+        return true
+    }
+
+    private fun replaceSelection(id: Int, node: Node, text: String): Boolean {
+        val (anchor, caret) = currentSelection(id, node)
+        val argument = JSONObject().put("start", minOf(anchor, caret)).put("end", maxOf(anchor, caret))
+            .put("text", text)
+        return dispatch(node, REPLACE_TEXT, argument.toString())
+    }
+
+    private fun clipboard() = host.context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+
+    private fun copySelection(id: Int, node: Node): Boolean {
+        val (anchor, caret) = currentSelection(id, node)
+        if (anchor == caret) return false
+        val manager = clipboard() ?: return false
+        val text = node.value.substring(minOf(anchor, caret), maxOf(anchor, caret))
+        manager.setPrimaryClip(ClipData.newPlainText(node.label, text))
+        return true
+    }
+
+    // Find a word segment in the movement direction. ICU classifies spaces and punctuation as WORD_NONE.
+    private fun wordRange(text: String, caret: Int, forward: Boolean): Pair<Int, Int>? {
+        val words = BreakIterator.getWordInstance(host.resources.configuration.locales[0])
+        words.setText(text)
+        var boundary = if (forward) words.following(caret) else words.preceding(caret)
+        while (boundary != BreakIterator.DONE) {
+            if (forward) {
+                val isWord = words.ruleStatus >= BreakIterator.WORD_NONE_LIMIT
+                val start = words.previous()
+                if (isWord) return maxOf(caret, start) to boundary
+                words.next()
+                boundary = words.next()
+            } else {
+                val end = words.next()
+                val isWord = words.ruleStatus >= BreakIterator.WORD_NONE_LIMIT
+                words.previous()
+                if (isWord) return boundary to minOf(caret, end)
+                boundary = words.previous()
+            }
+        }
+        return null
+    }
+
+    private fun traverse(id: Int, node: Node, forward: Boolean, arguments: Bundle?): Boolean {
+        val granularity = arguments?.getInt(AccessibilityNodeInfo.ACTION_ARGUMENT_MOVEMENT_GRANULARITY_INT) ?: return false
+        val extend = arguments.getBoolean(AccessibilityNodeInfo.ACTION_ARGUMENT_EXTEND_SELECTION_BOOLEAN)
+        val text = node.value
+        val (anchor, caret) = currentSelection(id, node)
+        val segment = when (granularity) {
+            AccessibilityNodeInfo.MOVEMENT_GRANULARITY_CHARACTER -> {
+                val characters = BreakIterator.getCharacterInstance(host.resources.configuration.locales[0])
+                characters.setText(text)
+                val boundary = if (forward) characters.following(caret) else characters.preceding(caret)
+                if (boundary == BreakIterator.DONE) return false
+                minOf(caret, boundary) to maxOf(caret, boundary)
+            }
+            AccessibilityNodeInfo.MOVEMENT_GRANULARITY_WORD -> wordRange(text, caret, forward) ?: return false
+            AccessibilityNodeInfo.MOVEMENT_GRANULARITY_LINE,
+            AccessibilityNodeInfo.MOVEMENT_GRANULARITY_PARAGRAPH,
+            AccessibilityNodeInfo.MOVEMENT_GRANULARITY_PAGE -> if (forward) caret to text.length else 0 to caret
+            else -> return false
+        }
+        val nextCaret = if (forward) segment.second else segment.first
+        if (nextCaret == caret) return false
+        val action = if (forward) AccessibilityNodeInfo.ACTION_NEXT_AT_MOVEMENT_GRANULARITY
+            else AccessibilityNodeInfo.ACTION_PREVIOUS_AT_MOVEMENT_GRANULARITY
+        val range = (if (extend) anchor else nextCaret) to nextCaret
+        return select(id, node, range, Traversal(segment.first, segment.second, action, granularity))
+    }
+
     private fun send(virtualViewId: Int, type: Int, changeTypes: Int = 0, configure: (AccessibilityEvent) -> Unit = {}) {
+        val manager = host.context.getSystemService(AccessibilityManager::class.java) ?: return
+        if (!manager.isEnabled) return
         val parent = host.parent ?: return
         val event = newEvent(type)
         if (virtualViewId == AccessibilityNodeProvider.HOST_VIEW_ID) {
             host.onInitializeAccessibilityEvent(event)
-            event.contentChangeTypes = AccessibilityEvent.CONTENT_CHANGE_TYPE_SUBTREE
+            if (type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
+                event.contentChangeTypes = AccessibilityEvent.CONTENT_CHANGE_TYPE_SUBTREE
+            }
         } else {
             val node = nodes[virtualViewId] ?: return
-            event.text.add(if (node.editable) node.value else node.label)
+            event.text.add(if (node.textField) node.value else node.label)
             event.className = node.className
             event.isPassword = node.secure
             event.isChecked = node.checked == true
@@ -350,15 +518,28 @@ internal class BlincNodeProvider(val host: View) : AccessibilityNodeProvider() {
     }
 
     private companion object {
+        var nextSelectionRequest = 1L
         const val INVALID = Int.MIN_VALUE
         const val CHECKBOX = "android.widget.CheckBox"
+        const val SWITCH = "android.widget.Switch"
+        const val RADIO_BUTTON = "android.widget.RadioButton"
         const val BUTTON = "android.widget.Button"
         const val SEEKBAR = "android.widget.SeekBar"
         const val EDIT_TEXT = "android.widget.EditText"
         const val TEXT_VIEW = "android.widget.TextView"
+        const val IMAGE_VIEW = "android.widget.ImageView"
+        val CHECKABLE_ROLES = setOf("checkbox", "switch", "radio")
+        const val TEXT_GRANULARITIES = AccessibilityNodeInfo.MOVEMENT_GRANULARITY_CHARACTER or
+            AccessibilityNodeInfo.MOVEMENT_GRANULARITY_WORD or AccessibilityNodeInfo.MOVEMENT_GRANULARITY_LINE or
+            AccessibilityNodeInfo.MOVEMENT_GRANULARITY_PARAGRAPH or AccessibilityNodeInfo.MOVEMENT_GRANULARITY_PAGE
+
+        // Codes decoded by `mobile_accessibility::decode_action` in Rust.
         const val ACTIVATE = 0
         const val FOCUS = 1
+        const val SET_VALUE = 2
         const val INCREMENT = 3
         const val DECREMENT = 4
+        const val REPLACE_TEXT = 5
+        const val SET_SELECTION = 6
     }
 }

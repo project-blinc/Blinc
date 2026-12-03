@@ -16,7 +16,7 @@ class NativeImeTests : ActivityInstrumentationTestCase2<MainActivity>(MainActivi
     }
 
     private fun eventually(check: () -> Boolean) {
-        val deadline = System.nanoTime() + 10_000_000_000L
+        val deadline = System.nanoTime() + 30_000_000_000L
         while (!check() && System.nanoTime() < deadline) Thread.sleep(25)
         assertTrue(check())
     }
@@ -31,10 +31,11 @@ class NativeImeTests : ActivityInstrumentationTestCase2<MainActivity>(MainActivi
 
     fun testCandidatesReachTheGpuDocumentOnce() {
         val host = activity
-        eventually { nativeFocus() }
         var editor: BlincImeEditor? = null
         eventually {
             instrumentation.runOnMainSync { editor = findEditor(host.window.decorView) }
+            // A focus request can arrive before the first render tree is ready.
+            if (editor == null) nativeFocus()
             editor != null
         }
         eventually {

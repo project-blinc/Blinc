@@ -4,6 +4,9 @@ All notable changes to `blinc_layout` will be documented in this file.
 
 ## [Unreleased]
 
+### Accessibility
+- Accessibility text selection preserves the anchor and caret, including backward selections. Text fields advertise editing actions when backed by an accessibility binding.
+
 ### Removed
 - The rich text editor moved to `blinc_cn` as `blinc_cn::components::rich_text_editor`, so that its toolbar can use the cn components. Its CSS rules moved to `CN_STYLES`.
 

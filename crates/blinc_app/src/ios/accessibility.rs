@@ -1,7 +1,8 @@
 use std::ffi::{CStr, CString, c_char};
 
 use super::IOSRenderContext;
-use blinc_layout::accessibility::{AccessibilityAction, AccessibilityRole};
+use crate::mobile_accessibility::{SnapshotStamp, decode_action, node_json};
+use blinc_layout::accessibility::AccessibilityRole;
 use blinc_layout::tree::StableNodeId;
 
 /// Copy the current semantic snapshot. Release it with `blinc_accessibility_free`.
@@ -13,19 +14,14 @@ pub unsafe extern "C" fn blinc_accessibility_snapshot(ctx: *const IOSRenderConte
     let Some(ctx) = (unsafe { ctx.as_ref() }) else {
         return std::ptr::null_mut();
     };
-    // Walking and serialising the whole semantic tree is the costliest step of an idle frame.
-    // The snapshot is reused until something raises a paint request, and at most this long.
-    const MAX_AGE_MS: u64 = 500;
-    static CACHE: std::sync::Mutex<Option<(usize, u64, u64, CString)>> =
+    static CACHE: std::sync::Mutex<Option<(usize, SnapshotStamp, CString)>> =
         std::sync::Mutex::new(None);
     let key = ctx as *const IOSRenderContext as usize;
-    let generation = crate::mobile_paint::paint_generation();
-    let now = blinc_layout::prelude::elapsed_ms();
+    let now = SnapshotStamp::now();
     if let Ok(cache) = CACHE.lock()
-        && let Some((k, g, at, json)) = cache.as_ref()
+        && let Some((k, stamp, json)) = cache.as_ref()
         && *k == key
-        && *g == generation
-        && now.saturating_sub(*at) < MAX_AGE_MS
+        && stamp.is_fresh_at(now)
     {
         return json.clone().into_raw();
     }
@@ -34,34 +30,41 @@ pub unsafe extern "C" fn blinc_accessibility_snapshot(ctx: *const IOSRenderConte
         .as_ref()
         .map(|tree| tree.accessibility_nodes())
         .unwrap_or_default();
-    let nodes: Vec<_> = nodes.into_iter().map(|n| {
-        let role = n.role.as_str();
-        let paint = if n.role == AccessibilityRole::TextField {
-            let tree = ctx.render_tree.as_ref().unwrap();
-            let mut pending: Vec<_> = tree.layout_id(n.id).into_iter().collect();
-            let mut color = None;
-            while let Some(node) = pending.pop() {
-                if let Some(render) = tree.get_render_node(node)
-                    && let blinc_layout::renderer::ElementType::Text(text) = &render.element_type
-                    && !text.content.is_empty() {
-                    color = Some((text.color, text.font_size)); break;
+    let nodes: Vec<_> = nodes
+        .into_iter()
+        .map(|n| {
+            let paint = if n.role == AccessibilityRole::TextField {
+                let tree = ctx.render_tree.as_ref().unwrap();
+                let mut pending: Vec<_> = tree.layout_id(n.id).into_iter().collect();
+                let mut color = None;
+                while let Some(node) = pending.pop() {
+                    if let Some(render) = tree.get_render_node(node)
+                        && let blinc_layout::renderer::ElementType::Text(text) =
+                            &render.element_type
+                        && !text.content.is_empty()
+                    {
+                        color = Some((text.color, text.font_size));
+                        break;
+                    }
+                    pending.extend(tree.layout().children(node).into_iter().rev());
                 }
-                pending.extend(tree.layout().children(node).into_iter().rev());
+                color
+            } else {
+                None
+            };
+            let mut node = node_json(&n);
+            if let Some(mut selection) = n.selection {
+                selection.sort_unstable();
+                node.insert("selection".into(), serde_json::json!(selection));
             }
-            color
-        } else { None };
-        serde_json::json!({
-            "id": n.id.to_raw().to_string(), "identifier": n.identifier, "role": role,
-            "label": n.label, "value": n.value, "hint": n.hint, "placeholder": n.placeholder,
-            "x": n.bounds.x, "y": n.bounds.y, "width": n.bounds.width, "height": n.bounds.height,
-            "disabled": n.disabled, "selected": n.selected, "checked": n.checked,
-            "expanded": n.expanded, "secure": n.secure, "focused": n.focused,
-            "selection": n.selection, "foreground": paint.map(|p| p.0), "fontSize": paint.map(|p| p.1),
+            node.insert("foreground".into(), serde_json::json!(paint.map(|p| p.0)));
+            node.insert("fontSize".into(), serde_json::json!(paint.map(|p| p.1)));
+            node
         })
-    }).collect();
+        .collect();
     let json = CString::new(serde_json::to_string(&nodes).unwrap()).unwrap();
     if let Ok(mut cache) = CACHE.lock() {
-        *cache = Some((key, generation, now, json.clone()));
+        *cache = Some((key, now, json.clone()));
     }
     json.into_raw()
 }
@@ -95,37 +98,16 @@ pub unsafe extern "C" fn blinc_accessibility_action(
     let Some(tree) = ctx.render_tree.as_mut() else {
         return false;
     };
-    let action = match action {
-        2 if !value.is_null() => {
-            let Ok(value) = (unsafe { CStr::from_ptr(value) }).to_str() else {
-                return false;
-            };
-            AccessibilityAction::SetValue(value.to_owned())
+    let argument = if value.is_null() {
+        None
+    } else {
+        match (unsafe { CStr::from_ptr(value) }).to_str() {
+            Ok(value) => Some(value),
+            Err(_) => return false,
         }
-        5 if !value.is_null() => {
-            let Ok(value) = (unsafe { CStr::from_ptr(value) }).to_str() else {
-                return false;
-            };
-            let Ok(edit) = serde_json::from_str::<serde_json::Value>(value) else {
-                return false;
-            };
-            let (Some(start), Some(end), Some(text)) = (
-                edit["start"].as_u64(),
-                edit["end"].as_u64(),
-                edit["text"].as_str(),
-            ) else {
-                return false;
-            };
-            AccessibilityAction::ReplaceText {
-                start: start as usize,
-                end: end as usize,
-                text: text.to_owned(),
-            }
-        }
-        code => match crate::mobile_accessibility::decode_action(i64::from(code)) {
-            Some(action) => action,
-            None => return false,
-        },
+    };
+    let Some(action) = decode_action(i64::from(action), argument) else {
+        return false;
     };
     let handled = tree.perform_accessibility_action(StableNodeId::from_raw(id), action);
     if handled {

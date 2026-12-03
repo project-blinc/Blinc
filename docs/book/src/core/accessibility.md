@@ -153,9 +153,22 @@ composite-widget semantics and screen-reader focus restoration across overlays
 still need platform validation and integration; this adapter is not a claim of
 complete library coverage.
 
-The browser canvas and Android runners still require platform adapters
-for the semantic snapshot. A role stored in a Blinc tree is not automatically
-an HTML ARIA element or an operating-system accessibility node.
+### Android
+
+Blinc's Android host exposes virtual views through an accessibility node
+provider. TalkBack can discover buttons, links, checkboxes, switches, radio
+buttons, tabs, sliders, text fields, headings and labeled images. The host
+publishes names, values, checked and selected states, and bounds from the
+semantic tree. Activation and slider adjustment use the same widget actions as
+touch input.
+
+Single-line text fields support native IME editing, text replacement, caret
+navigation, selection and clipboard actions through the provider. Movement by
+character follows Unicode grapheme boundaries. Word movement skips spaces and
+punctuation. Widgets need an accessibility binding to advertise text edits.
+
+The browser canvas still needs a platform adapter that maps the semantic tree
+to accessible HTML elements.
 
 ## Validation
 
@@ -170,3 +183,9 @@ Keep explicit assertions for names, roles, values and actions alongside general
 audits: a general audit can pass when no custom controls are exposed. Physical
 iOS VoiceOver validation remains necessary; Simulator results do not establish
 real-device screen-reader behavior.
+
+Use `python3 scripts/test_android_ime.py --native` to run the Android fixture on
+a dedicated emulator. The accessibility instrumentation test submits the form
+through the virtual nodes and checks selection direction, rapid caret movement
+and word and character boundaries. Run the form with TalkBack to verify swipe
+order, spoken labels and values, and focus during keyboard editing.

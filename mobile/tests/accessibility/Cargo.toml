@@ -23,6 +23,9 @@ blinc_platform_android = { path = "../../../extensions/blinc_platform_android" }
 android-activity = { version = "0.6.1", features = ["native-activity"] }
 jni = "0.21"
 
+[patch.crates-io]
+wgpu-hal = { path = "../../../third_party/wgpu-hal" }
+
 [profile.dev]
 opt-level = 0
 debug = false

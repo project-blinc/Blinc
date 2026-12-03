@@ -17,6 +17,7 @@ mod checkbox_states;
 mod collapsible_in_place;
 mod combobox_in_place;
 mod dropdown_trigger_in_place;
+mod input_accessibility;
 mod input_otp_in_place;
 mod label_click_toggles;
 mod navigation_menu_in_place;

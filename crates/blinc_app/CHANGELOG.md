@@ -4,6 +4,8 @@ All notable changes to `blinc_app` will be documented in this file.
 
 ## [Unreleased]
 
+- Android and iOS share accessibility snapshot fields and action decoding. Android sends caret traversal feedback after the text widget applies the selection.
+
 - The `fuchsia` feature, `FuchsiaApp` and the `fuchsia_hello` example are removed. Fuchsia has no public SDK, and the module did not build.
 
 - On Linux without a Vulkan GPU, a window draws with OpenGL.

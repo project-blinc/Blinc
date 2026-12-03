@@ -797,10 +797,10 @@ object BlincNativeBridge {
     external fun nativeDispatchImeEdit(json: String): Boolean
 
     @JvmStatic
-    external fun nativeAccessibilityEnabled(enabled: Boolean)
+    external fun nativeAccessibilityEnabled(enabled: Boolean, touchExploration: Boolean)
 
     @JvmStatic
-    external fun nativeAccessibilityAction(id: String, action: Int): Boolean
+    external fun nativeAccessibilityAction(id: String, action: Int, argument: String?): Boolean
 
     // JNI bridge for system-bar safe-area inset updates.
     //

@@ -555,7 +555,7 @@ impl ElementBuilder for TextInput {
                             }
                         };
                         let anchor = d.selection_start.unwrap_or(d.cursor);
-                        Some([offset(anchor.min(d.cursor)), offset(anchor.max(d.cursor))])
+                        Some([offset(anchor), offset(d.cursor)])
                     },
                     range: None,
                 }
@@ -577,23 +577,12 @@ impl ElementBuilder for TextInput {
                                 d.insert(value);
                             }
                             AccessibilityAction::ReplaceText { start, end, text } => {
-                                let exposed = d.display_text();
-                                let index = |offset| {
-                                    let mut units = 0;
-                                    for (i, c) in exposed.chars().enumerate() {
-                                        if units == offset {
-                                            return Some(i);
-                                        }
-                                        units += c.len_utf16();
-                                    }
-                                    (units == offset).then_some(exposed.chars().count())
-                                };
-                                let (Some(start), Some(end)) = (index(*start), index(*end)) else {
+                                let Some((start, end)) =
+                                    char_range(&d.display_text(), *start, *end)
+                                        .filter(|(start, end)| start <= end)
+                                else {
                                     return false;
                                 };
-                                if start > end {
-                                    return false;
-                                }
                                 d.cursor = end;
                                 d.selection_start = Some(start);
                                 d.insert(text);
@@ -604,6 +593,19 @@ impl ElementBuilder for TextInput {
                     };
                     if let Some(callback) = callback {
                         callback(&value);
+                    }
+                    super::focus::notify_text_input(&edit_data);
+                    true
+                }
+                AccessibilityAction::SetSelection { start, end } => {
+                    {
+                        let mut d = edit_data.lock().unwrap();
+                        let Some((start, end)) = char_range(&d.display_text(), *start, *end) else {
+                            return false;
+                        };
+                        d.cursor = end;
+                        d.selection_start = (start != end).then_some(start);
+                        d.reset_cursor_blink();
                     }
                     super::focus::notify_text_input(&edit_data);
                     true
@@ -648,6 +650,21 @@ impl ElementBuilder for TextInput {
         let data = Arc::clone(&self.data);
         Some(Arc::new(move |_bounds| notify_text_input(&data)))
     }
+}
+
+/// Convert an assistive range in UTF-16 code units of `exposed` to character indices.
+fn char_range(exposed: &str, start: usize, end: usize) -> Option<(usize, usize)> {
+    let index = |offset| {
+        let mut units = 0;
+        for (i, c) in exposed.chars().enumerate() {
+            if units == offset {
+                return Some(i);
+            }
+            units += c.len_utf16();
+        }
+        (units == offset).then_some(exposed.chars().count())
+    };
+    Some((index(start)?, index(end)?))
 }
 
 /// Disable or enable a field and have what it shows follow.

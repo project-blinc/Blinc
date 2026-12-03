@@ -108,9 +108,9 @@ impl AccessibilityActions {
         self.contains(match action {
             AccessibilityAction::Activate => Self::ACTIVATE,
             AccessibilityAction::Focus => Self::FOCUS,
-            AccessibilityAction::SetValue(_) | AccessibilityAction::ReplaceText { .. } => {
-                Self::SET_VALUE
-            }
+            AccessibilityAction::SetValue(_)
+            | AccessibilityAction::ReplaceText { .. }
+            | AccessibilityAction::SetSelection { .. } => Self::SET_VALUE,
             AccessibilityAction::Increment => Self::INCREMENT,
             AccessibilityAction::Decrement => Self::DECREMENT,
         })
@@ -196,6 +196,11 @@ pub enum AccessibilityAction {
         end: usize,
         text: String,
     },
+    /// Set the anchor (`start`) and caret (`end`) in UTF-16 code units.
+    SetSelection {
+        start: usize,
+        end: usize,
+    },
     Increment,
     Decrement,
 }
@@ -208,6 +213,7 @@ pub struct AccessibilityValue {
     pub placeholder: String,
     pub secure: bool,
     pub focused: bool,
+    /// Selection anchor and caret, in UTF-16 code units.
     pub selection: Option<[usize; 2]>,
     pub range: Option<AccessibilityRange>,
 }
@@ -247,6 +253,7 @@ pub struct AccessibilityNode {
     pub focused: bool,
     pub focusable: bool,
     pub modal: bool,
+    /// Selection anchor and caret, in UTF-16 code units.
     pub selection: Option<[usize; 2]>,
     pub range: Option<AccessibilityRange>,
     pub live: AccessibilityLiveRegion,
