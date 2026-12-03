@@ -15,6 +15,31 @@ pub(super) fn shown_text(d: &TextInputData, cfg: &TextInputConfig) -> String {
     }
 }
 
+/// The part of the suggestion after the value, when the field shows it: focused, a value that the
+/// suggestion starts with, the caret at its end, and nothing selected or composing. A masked or
+/// disabled field shows none.
+pub(super) fn suggestion_rest(d: &TextInputData) -> String {
+    let shown = d.visual.is_focused()
+        && !d.disabled
+        && !d.masked
+        && !d.value.is_empty()
+        && d.selection_start.is_none()
+        && d.ime.composing.is_none()
+        && d.cursor == d.value.chars().count();
+    if !shown {
+        return String::new();
+    }
+    d.suggestion
+        .strip_prefix(d.value.as_str())
+        .unwrap_or_default()
+        .to_string()
+}
+
+/// Whether `key_code` accepts the suggestion the field shows now.
+pub(super) fn accepts_suggestion(d: &TextInputData, key_code: u32) -> bool {
+    d.suggestion_keys.iter().any(|k| k.key_code() == key_code) && !suggestion_rest(d).is_empty()
+}
+
 /// A run of the shown text: before the selection, in it, or after it. With
 /// no selection the whole text is the run before it.
 #[derive(Clone, Copy)]
@@ -158,13 +183,30 @@ pub(super) fn content(
         }
     };
 
+    // The suggestion starts where the text ends, which is where the caret is while it shows.
+    let suggestion = {
+        let data = Arc::clone(data);
+        let rest = computed(move |g: &ReactiveGraph| {
+            g.get(revision);
+            suggestion_rest(&data.lock().unwrap())
+        });
+        crate::text::Text::bound(rest.into_reactive())
+            .size(cfg.font_size)
+            .class("blinc-input-suggestion")
+            .text_left()
+            .no_wrap()
+            .no_cursor()
+            .v_center()
+    };
+
     let runs = div()
         .flex_row()
         .items_center()
         .child(run(Run::Before))
         .child(div().bg(cfg.selection_color).child(run(Run::Selected)))
         .child(run(Run::Composing))
-        .child(run(Run::After));
+        .child(run(Run::After))
+        .child(suggestion);
 
     // Centred text (number, OTP and code cells) fills the clip area and is
     // centred by the layout; otherwise it sits at the start and is moved

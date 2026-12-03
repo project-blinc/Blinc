@@ -145,6 +145,33 @@ impl TextInput {
         self
     }
 
+    /// A value to suggest as the user types: a string, Signal or Computed. While the caret is at
+    /// the end of a value that the suggestion starts with, the field shows the rest of it, greyed,
+    /// after the caret. The right arrow, End and Enter make it part of the value. It is never part
+    /// of the value, the selection or the clipboard until then.
+    pub fn suggestion(self, text: impl crate::binding::IntoReactive<String>) -> Self {
+        match text.into_reactive() {
+            crate::binding::Reactive::Const(s) => set_suggestion(&self.data, s),
+            bound => {
+                let data = Arc::clone(&self.data);
+                blinc_core::reactive::effect(move |g| {
+                    set_suggestion(&data, bound.read(g).unwrap_or_default());
+                });
+            }
+        }
+        self
+    }
+
+    /// The keys that accept the suggestion while it shows. The default is Tab, the right arrow and
+    /// End. Enter is left out unless set here, because an Enter that accepts does not submit. While
+    /// the suggestion shows, Tab does not move focus if it is one of the keys.
+    pub fn suggestion_keys(self, keys: impl IntoIterator<Item = SuggestionKey>) -> Self {
+        if let Ok(mut d) = self.data.lock() {
+            d.suggestion_keys = keys.into_iter().collect();
+        }
+        self
+    }
+
     /// Whether the field shows as invalid whatever its value, as a field
     /// with an error does: a bool, Signal or Computed. The box carries
     /// `data-invalid` while it is.
@@ -628,6 +655,19 @@ fn set_placeholder(data: &SharedTextInputData, text: String) {
     let changed = match data.lock() {
         Ok(mut d) if d.placeholder != text => {
             d.placeholder = text;
+            true
+        }
+        _ => false,
+    };
+    if changed {
+        super::focus::notify_text_input(data);
+    }
+}
+
+fn set_suggestion(data: &SharedTextInputData, text: String) {
+    let changed = match data.lock() {
+        Ok(mut d) if d.suggestion != text => {
+            d.suggestion = text;
             true
         }
         _ => false,

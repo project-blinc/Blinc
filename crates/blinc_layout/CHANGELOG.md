@@ -11,6 +11,7 @@ All notable changes to `blinc_layout` will be documented in this file.
 - A CSS keyframe animation inside an overlay is carried by a motion binding, as one in the page is, so that rows can move it. So is one that moves an element with a `transform-origin`: the binding scales and turns about that point.
 
 ### Added
+- `TextInput::suggestion(..)` shows the rest of a suggested value, greyed, after the caret while the caret is at the end of a value that the suggestion starts with. Tab, the right arrow and End make it part of the value, and `suggestion_keys(..)` sets which keys do, from `SuggestionKey::{Tab, Right, End, Enter}`. While the field shows a suggestion that Tab accepts, Tab does not move focus. The rest is a text with the class `blinc-input-suggestion`. `TextInputData` gains `suggestion` and `suggestion_keys`.
 - CSS transitions and `@keyframes` animate `glass-aberration` and `glass-bevel`. `StyleProp` gains `GlassRim`.
 - `overlay_state::overlay_timer_in` says how long until the next auto-dismiss or close delay is due, for a runner that draws on demand. `OverlayStack`, `ToastTray` and `OverlayManagerInner` give it as `next_timer_ms`.
 - `OverlayStack::needs_walk` and `ToastTray::needs_walk` say whether an entry the motion FSM animates needs a full paint, and `RenderTree::css_bindings_need_paint` whether a CSS binding has begun or turned since the last full paint.

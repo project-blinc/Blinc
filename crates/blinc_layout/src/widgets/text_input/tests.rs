@@ -373,3 +373,276 @@ fn caret_and_hit_test_follow_css_letter_spacing() {
     );
     assert_ne!(data.cursor_position_from_x(x, cfg.font_size), 3);
 }
+
+// A suggestion shows after the value, greyed, and is never part of the value until accepted.
+
+/// A field holding `value`, focused with the caret at its end, built into a laid-out tree.
+fn suggesting(
+    value: &str,
+    build: impl FnOnce(TextInput) -> TextInput,
+) -> (TextInput, crate::renderer::RenderTree, SharedTextInputData) {
+    ensure_theme_initialized();
+    let data = text_input_data();
+    {
+        let mut d = data.lock().unwrap();
+        d.value = value.to_string();
+        d.cursor = value.chars().count();
+        d.visual = TextFieldState::Focused;
+    }
+    let input = build(text_input(&data));
+    let mut tree = crate::renderer::RenderTree::from_element(&input);
+    tree.compute_layout(300.0, 60.0);
+    (input, tree, data)
+}
+
+fn dispatch(input: &TextInput, tree: &mut crate::renderer::RenderTree, ctx: EventContext) {
+    ElementBuilder::event_handlers(input)
+        .unwrap()
+        .dispatch(&ctx);
+    let updates = crate::stateful::take_pending_partial_prop_updates();
+    tree.apply_partial_property_updates(updates);
+}
+
+fn press(input: &TextInput, tree: &mut crate::renderer::RenderTree, key_code: u32) {
+    let root = tree.root().unwrap();
+    dispatch(
+        input,
+        tree,
+        EventContext::new(event_types::KEY_DOWN, root).with_key_code(key_code),
+    );
+}
+
+fn type_char(input: &TextInput, tree: &mut crate::renderer::RenderTree, c: char) {
+    let root = tree.root().unwrap();
+    dispatch(
+        input,
+        tree,
+        EventContext::new(event_types::TEXT_INPUT, root).with_key_char(c),
+    );
+}
+
+/// The text of every run the field draws, in tree order.
+fn drawn(tree: &crate::renderer::RenderTree) -> Vec<String> {
+    let mut shown = Vec::new();
+    let mut stack = vec![tree.root().unwrap()];
+    while let Some(node) = stack.pop() {
+        if let Some(crate::renderer::ElementType::Text(t)) =
+            tree.get_render_node(node).map(|r| &r.element_type)
+        {
+            shown.push(t.content.clone());
+        }
+        stack.extend(tree.layout_tree.children(node));
+    }
+    shown
+}
+
+fn shows(tree: &crate::renderer::RenderTree, text: &str) -> bool {
+    drawn(tree).iter().any(|t| t == text)
+}
+
+const RIA: &str = "ria@example.org";
+const MARIA: &str = "maria@example.org";
+
+#[test]
+fn a_suggestion_shows_after_the_value_and_is_not_part_of_it() {
+    let (_input, tree, data) = suggesting("ma", |i| i.suggestion(MARIA));
+    assert!(shows(&tree, RIA), "the field draws {:?}", drawn(&tree));
+    let d = data.lock().unwrap();
+    assert_eq!(d.value, "ma");
+    assert_eq!(d.selected_text(), None);
+}
+
+#[test]
+fn a_suggestion_that_does_not_start_with_the_value_is_not_shown() {
+    let (_input, tree, _data) = suggesting("mx", |i| i.suggestion(MARIA));
+    assert!(!shows(&tree, "ria@example.org"));
+    assert!(!drawn(&tree).iter().any(|t| t.contains("example")));
+    // The same for a different case: the match is exact.
+    let (_input, tree, _data) = suggesting("MA", |i| i.suggestion(MARIA));
+    assert!(!drawn(&tree).iter().any(|t| t.contains("example")));
+}
+
+#[test]
+fn a_suggestion_waits_for_a_value_and_a_caret_at_the_end() {
+    let (_input, tree, _data) = suggesting("", |i| i.suggestion(MARIA));
+    assert!(!drawn(&tree).iter().any(|t| t.contains("example")));
+
+    let (_input, mut tree, data) = suggesting("ma", |i| i.suggestion(MARIA));
+    data.lock().unwrap().cursor = 1;
+    super::focus::notify_text_input(&data);
+    tree.apply_partial_property_updates(crate::stateful::take_pending_partial_prop_updates());
+    assert!(
+        !drawn(&tree).iter().any(|t| t.contains("example")),
+        "shown with the caret inside the value: {:?}",
+        drawn(&tree)
+    );
+}
+
+#[test]
+fn a_suggestion_is_not_shown_for_a_selection_a_disabled_or_a_masked_or_an_unfocused_field() {
+    let hidden = |tweak: fn(&mut TextInputData)| {
+        let (_input, mut tree, data) = suggesting("ma", |i| i.suggestion(MARIA));
+        assert!(shows(&tree, RIA));
+        tweak(&mut data.lock().unwrap());
+        super::focus::notify_text_input(&data);
+        tree.apply_partial_property_updates(crate::stateful::take_pending_partial_prop_updates());
+        !drawn(&tree).iter().any(|t| t.contains("example"))
+    };
+    assert!(hidden(|d| d.selection_start = Some(0)), "selection");
+    assert!(hidden(|d| d.disabled = true), "disabled");
+    assert!(hidden(|d| d.masked = true), "masked");
+    assert!(hidden(|d| d.visual = TextFieldState::Idle), "unfocused");
+}
+
+#[test]
+fn tab_the_right_arrow_and_end_accept_the_suggestion_as_one_edit() {
+    for (key, name) in [(9, "tab"), (39, "right"), (35, "end")] {
+        let changes = Arc::new(Mutex::new(Vec::<String>::new()));
+        let seen = Arc::clone(&changes);
+        let (input, mut tree, data) = suggesting("ma", |i| {
+            i.suggestion(MARIA)
+                .on_change(move |v| seen.lock().unwrap().push(v.to_string()))
+        });
+        press(&input, &mut tree, key);
+        {
+            let d = data.lock().unwrap();
+            assert_eq!(d.value, MARIA, "{name}");
+            assert_eq!(d.cursor, MARIA.len(), "{name}");
+        }
+        assert_eq!(*changes.lock().unwrap(), vec![MARIA.to_string()], "{name}");
+        assert!(
+            !drawn(&tree).iter().any(|t| t == RIA),
+            "{name} left the suggestion drawn: {:?}",
+            drawn(&tree)
+        );
+        // One undo gives back what was typed.
+        assert!(data.lock().unwrap().undo());
+        assert_eq!(data.lock().unwrap().value, "ma", "{name}");
+    }
+}
+
+#[test]
+fn the_keys_that_accept_are_set_by_suggestion_keys() {
+    // Enter is not one of the default keys, so it submits as before.
+    let submits = Arc::new(Mutex::new(0));
+    let counted = Arc::clone(&submits);
+    let (input, mut tree, data) = suggesting("ma", |i| {
+        i.suggestion(MARIA)
+            .on_submit(move |_| *counted.lock().unwrap() += 1)
+    });
+    press(&input, &mut tree, 13);
+    assert_eq!(*submits.lock().unwrap(), 1);
+    assert_eq!(data.lock().unwrap().value, "ma");
+
+    // Set to Enter alone: Enter accepts, and the next Enter submits.
+    let submits = Arc::new(Mutex::new(0));
+    let counted = Arc::clone(&submits);
+    let (input, mut tree, data) = suggesting("ma", |i| {
+        i.suggestion(MARIA)
+            .suggestion_keys([SuggestionKey::Enter])
+            .on_submit(move |_| *counted.lock().unwrap() += 1)
+    });
+    press(&input, &mut tree, 39);
+    assert_eq!(
+        data.lock().unwrap().value,
+        "ma",
+        "the right arrow was not set"
+    );
+    press(&input, &mut tree, 13);
+    assert_eq!(*submits.lock().unwrap(), 0, "the first Enter submitted");
+    assert_eq!(data.lock().unwrap().value, MARIA);
+    press(&input, &mut tree, 13);
+    assert_eq!(*submits.lock().unwrap(), 1);
+}
+
+#[test]
+fn shift_tab_does_not_accept() {
+    let (input, mut tree, data) = suggesting("ma", |i| i.suggestion(MARIA));
+    let root = tree.root().unwrap();
+    let mut ctx = EventContext::new(event_types::KEY_DOWN, root).with_key_code(9);
+    ctx.shift = true;
+    dispatch(&input, &mut tree, ctx);
+    assert_eq!(data.lock().unwrap().value, "ma");
+}
+
+#[test]
+fn the_field_keeps_tab_only_while_it_shows_a_suggestion_that_tab_accepts() {
+    let _focus = focus_lock();
+    ensure_theme_initialized();
+    blur_all_text_inputs();
+    let data = text_input_data();
+    {
+        let mut d = data.lock().unwrap();
+        d.value = "ma".to_string();
+        d.cursor = 2;
+    }
+    let input = text_input(&data).suggestion(MARIA);
+    let mut tree = crate::renderer::RenderTree::from_element(&input);
+    tree.compute_layout(300.0, 60.0);
+    focus_text_input(&data);
+    assert!(focused_text_input_takes_tab());
+
+    // Not once the suggestion no longer matches, or Tab is not one of the keys.
+    data.lock().unwrap().suggestion = "other".to_string();
+    assert!(!focused_text_input_takes_tab());
+    data.lock().unwrap().suggestion = MARIA.to_string();
+    assert!(focused_text_input_takes_tab());
+    data.lock().unwrap().suggestion_keys = vec![SuggestionKey::Right];
+    assert!(!focused_text_input_takes_tab());
+    blur_all_text_inputs();
+}
+
+#[test]
+fn the_keys_do_as_before_when_no_suggestion_is_shown() {
+    let (input, mut tree, data) = suggesting("mx", |i| i.suggestion(MARIA));
+    press(&input, &mut tree, 39);
+    press(&input, &mut tree, 35);
+    let d = data.lock().unwrap();
+    assert_eq!(d.value, "mx");
+    assert_eq!(d.cursor, 2);
+}
+
+#[test]
+fn typing_on_keeps_the_suggestion_while_it_matches_and_drops_it_when_it_does_not() {
+    let (input, mut tree, _data) = suggesting("m", |i| i.suggestion(MARIA));
+    assert!(shows(&tree, "aria@example.org"));
+    type_char(&input, &mut tree, 'a');
+    assert!(shows(&tree, RIA), "{:?}", drawn(&tree));
+    type_char(&input, &mut tree, 'x');
+    assert!(!drawn(&tree).iter().any(|t| t.contains("example")));
+}
+
+#[test]
+fn an_accepted_suggestion_respects_max_length() {
+    let (input, mut tree, data) = suggesting("ma", |i| i.suggestion(MARIA).max_length(5));
+    press(&input, &mut tree, 39);
+    assert_eq!(data.lock().unwrap().value, "ma");
+}
+
+/// The field's value lives in its data, so an app mirrors it into a signal from `on_change` and
+/// derives the suggestion from that.
+#[test]
+fn a_suggestion_computed_from_the_typed_value_follows_each_key() {
+    use blinc_core::reactive::{computed, signal};
+    let typed = signal(String::new());
+    let hint = computed(move |g| {
+        let typed = g.get(typed).unwrap_or_default();
+        ["maria@example.org", "mo@example.org"]
+            .iter()
+            .find(|c| !typed.is_empty() && c.starts_with(typed.as_str()))
+            .map(|c| c.to_string())
+            .unwrap_or_default()
+    });
+    let (input, mut tree, data) = suggesting("", |i| {
+        i.suggestion(hint)
+            .on_change(move |v| typed.set(v.to_string()))
+    });
+    type_char(&input, &mut tree, 'm');
+    assert!(shows(&tree, "aria@example.org"), "{:?}", drawn(&tree));
+    type_char(&input, &mut tree, 'o');
+    assert!(shows(&tree, "@example.org"), "{:?}", drawn(&tree));
+    assert!(!shows(&tree, "aria@example.org"));
+    type_char(&input, &mut tree, 'z');
+    assert!(!drawn(&tree).iter().any(|t| t.contains("example")));
+    assert_eq!(data.lock().unwrap().value, "moz");
+}

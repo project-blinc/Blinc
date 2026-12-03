@@ -359,6 +359,7 @@ fn settings(ctx: &mut WindowedContext) -> impl ElementBuilder {
 }
 ```
 
+- Suggestion: `text_input(&data)` and `cn::input(&data)` take `.suggestion(..)`, a whole suggested value (string, Signal or Computed). The field greys the rest after the caret while the caret is at the end of a value that it starts with; Tab, the right arrow and End accept it (`.suggestion_keys([SuggestionKey::..])` sets the keys; Enter is opt-in). The field keeps its value in its data, so copy it into a signal in `on_change` to compute a suggestion from it.
 - State: `checkbox`, `switch`, `toggle` take `Signal<bool>`; `radio_group`, `toggle_group`, `select`, `combobox`, `input_otp` take `Signal<String>`, and `combobox_multi` a `Signal<Vec<String>>`; `number_input` a `Signal<f64>`; `slider` a `Signal<f32>` or `Signal<f64>`.
 - Overlays are shown from a handler and return an `OverlayHandle`: `dialog().title(..).description(..).confirm_text(..).on_confirm(|| ..).show()`, `alert_dialog()`, `sheet()`, `drawer()`. There is no open signal.
 - `popover(trigger_fn).content(|| ..)`, `collapsible(Signal<bool>)`, `sidebar(Signal<bool>)`, `tabs`, `accordion`, `tree_view`, `calendar`, `date_picker`, `time_picker`, `color_picker`, `table`, charts. Read the component's source in `crates/blinc_cn/src/components/` for its builder.

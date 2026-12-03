@@ -2,6 +2,29 @@
 
 use super::*;
 
+/// A key that accepts the suggestion of a field.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SuggestionKey {
+    Tab,
+    Right,
+    End,
+    Enter,
+}
+
+impl SuggestionKey {
+    /// The keys that accept a suggestion unless the field sets its own.
+    pub const DEFAULT: [SuggestionKey; 3] = [Self::Tab, Self::Right, Self::End];
+
+    pub(super) fn key_code(self) -> u32 {
+        match self {
+            Self::Tab => 9,
+            Self::Enter => 13,
+            Self::End => 35,
+            Self::Right => 39,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum InputType {
     #[default]
@@ -66,6 +89,11 @@ pub struct TextInputData {
     pub cursor: usize,
     pub selection_start: Option<usize>,
     pub placeholder: String,
+    /// The value the app suggests. The field shows the part after the value, greyed, while the
+    /// caret is at the end. It is never part of `value`.
+    pub suggestion: String,
+    /// The keys that accept the suggestion while it shows.
+    pub suggestion_keys: Vec<SuggestionKey>,
     pub input_type: InputType,
     pub constraints: InputConstraints,
     pub disabled: bool,

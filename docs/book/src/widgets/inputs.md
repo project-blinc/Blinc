@@ -232,6 +232,19 @@ so its look in each state, and how it eases between them, is the
 `idle_border_color` set the idle values as inline style, which the default
 rules do not replace.
 
+### Suggestion
+
+`suggestion(..)` shows the rest of a suggested value, the part after what the
+user typed, after the caret in a muted color. It takes a string, a signal, or a
+computed. Tab, the right arrow, and End add the rest to the value, and
+`suggestion_keys(..)` changes the keys. The field shows the rest only under a
+few conditions, which the [form components](../cn/form.md#suggestion) page
+lists. `cn::input` is built on `text_input` and has the same two methods.
+
+```rust
+text_input(&state).suggestion("maria@example.org")
+```
+
 ### Reading Input Value
 
 ```rust

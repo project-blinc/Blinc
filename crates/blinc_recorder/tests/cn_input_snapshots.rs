@@ -173,3 +173,138 @@ fn only_a_focused_caret_asks_for_frames() {
         "a blurred field kept its caret asking for frames"
     );
 }
+
+/// The colour the field draws its suggestion in.
+fn suggestion_colour(ui: &Headless) -> Option<[f32; 4]> {
+    let node = ui.find(".blinc-input-suggestion")?;
+    ui.tree().resolved_text_color(node)
+}
+
+#[test]
+fn a_suggestion_shows_greyed_after_the_value_and_a_key_makes_it_real() {
+    let Some(mut ui) = session() else { return };
+    let theme = ThemeState::get();
+    blinc_layout::widgets::text_input::blur_all_text_inputs();
+    let data = text_input_data();
+    let bound = data.clone();
+    ui.mount(move |_| {
+        div()
+            .w(W as f32)
+            .h(H as f32)
+            .items_center()
+            .justify_center()
+            .child(
+                input(&bound)
+                    .placeholder("Email")
+                    .suggestion("maria@example.org")
+                    .w(200.0),
+            )
+    });
+    ui.leave().settle();
+    ui.click(".cn-input").settle();
+    ui.type_text("ma").settle();
+
+    assert_eq!(data.lock().unwrap().value, "ma");
+    let grey = theme.color(ColorToken::TextTertiary);
+    let drawn = suggestion_colour(&ui).expect("the suggestion run");
+    assert!(
+        close(
+            Some(Color::rgba(drawn[0], drawn[1], drawn[2], drawn[3])),
+            grey
+        ),
+        "the suggestion is drawn in {drawn:?}, not the tertiary text colour"
+    );
+    // The caret blinks on the wall clock, so a focused frame differs a little from run to run.
+    let frame = ui.snapshot().expect("snapshot");
+    Golden::in_crate()
+        .tolerance(24)
+        .check("cn_input_suggestion", &frame);
+
+    ui.key(39).settle();
+    assert_eq!(data.lock().unwrap().value, "maria@example.org");
+}
+
+#[test]
+fn tab_accepts_a_suggestion_and_the_next_tab_moves_focus_on() {
+    if !Headless::available() {
+        eprintln!("no GPU adapter: skipped");
+        return;
+    }
+    let Ok(mut ui) = Headless::new(W, 160) else {
+        return;
+    };
+    ui.theme(
+        HybridTheme::bundle().with_css(blinc_cn::cn_styles::CN_STYLES),
+        ColorScheme::Dark,
+    );
+    blinc_layout::widgets::text_input::blur_all_text_inputs();
+    let first = text_input_data();
+    let second = text_input_data();
+    let (a, b) = (first.clone(), second.clone());
+    ui.mount(move |_| {
+        div()
+            .w(W as f32)
+            .h(160.0)
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .gap_px(12.0)
+            .child(input(&a).suggestion("maria@example.org").w(200.0))
+            .child(input(&b).w(200.0))
+    });
+    ui.leave().settle();
+    ui.click(".cn-input").settle();
+    ui.type_text("ma").settle();
+
+    ui.key(9).settle();
+    assert_eq!(first.lock().unwrap().value, "maria@example.org");
+    assert!(
+        first.lock().unwrap().visual.is_focused(),
+        "Tab moved focus instead of accepting"
+    );
+
+    // The suggestion is whole now, so the next Tab moves on.
+    ui.key(9).settle();
+    assert!(
+        !first.lock().unwrap().visual.is_focused(),
+        "the second Tab did not move focus"
+    );
+}
+
+#[test]
+fn a_rule_for_the_suggestion_class_sets_its_color() {
+    if !Headless::available() {
+        eprintln!("no GPU adapter: skipped");
+        return;
+    }
+    let Ok(mut ui) = Headless::new(W, H) else {
+        return;
+    };
+    let css = format!(
+        "{}\n.blinc-input-suggestion {{ color: #ff0000; }}",
+        blinc_cn::cn_styles::CN_STYLES
+    );
+    ui.theme(HybridTheme::bundle().with_css(css), ColorScheme::Dark);
+    blinc_layout::widgets::text_input::blur_all_text_inputs();
+    let data = text_input_data();
+    let bound = data.clone();
+    ui.mount(move |_| {
+        div()
+            .w(W as f32)
+            .h(H as f32)
+            .items_center()
+            .justify_center()
+            .child(input(&bound).suggestion("maria@example.org").w(200.0))
+    });
+    ui.leave().settle();
+    ui.click(".cn-input").settle();
+    ui.type_text("ma").settle();
+    let drawn = suggestion_colour(&ui).expect("the suggestion run");
+    assert!(
+        close(
+            Some(Color::rgba(drawn[0], drawn[1], drawn[2], drawn[3])),
+            Color::rgba(1.0, 0.0, 0.0, 1.0)
+        ),
+        "a rule for the class did not set the color: {drawn:?}"
+    );
+}

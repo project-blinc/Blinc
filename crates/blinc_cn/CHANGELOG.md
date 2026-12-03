@@ -4,6 +4,8 @@ All notable changes to `blinc_cn` will be documented in this file.
 
 ## [Unreleased]
 
+- `cn::input(..).suggestion(..)` shows the rest of a suggested value, greyed, after the caret while the caret is at the end of a value that the suggestion starts with. It takes a string, a Signal or a Computed. Tab, the right arrow and End make it part of the value, and `on_change` then gets the whole value. `.suggestion_keys(..)` sets the keys. The rest has the class `blinc-input-suggestion`.
+
 - `cn::combobox_multi(Signal<Vec<String>>)` is a combobox that holds several values. A click on an option adds its value or removes it, the list stays open and the search clears, and the trigger shows a chip for each value with a button that removes it. It is a `ComboboxBuilder`, made by `ComboboxBuilder::new_multi`, so the options, label, size and `disabled` are those of `cn::combobox`, and `on_change` receives the value added or removed. The chips are `.cn-combobox-chip` and `.cn-combobox-chip-remove`, and a chosen row has `data-selected`. The trigger of a combobox grows with its chips, and the list hangs from a line under it, so it follows the trigger.
 
 - In an avatar group, each avatar covers the one before it, a picture included, and a see-through `fallback_bg` is laid over the theme's surface colour, so nothing shows through. `AvatarGroupBuilder::size` now sizes the avatars as well as the `+N` chip.
