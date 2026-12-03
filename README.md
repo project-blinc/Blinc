@@ -118,7 +118,7 @@ If a full-workspace build still thrashes or OOMs on a constrained box
 
 **[API Reference](https://docs.rs/blinc_app)**: rustdoc for all crates.
 
-**[Skills.md](Skills.md)**: concise, example-driven reference for AI code agents.
+**[Skills.md](Skills.md)**: concise, example-driven reference for AI code agents. The site also publishes it as an agent skill: `https://blinc.rs/.well-known/agent-skills/index.json`.
 
 ## Crates
 

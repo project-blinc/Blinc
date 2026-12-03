@@ -1,6 +1,10 @@
 /*
   X-Content-Type-Options: nosniff
 
+/.well-known/agent-skills/*
+  Access-Control-Allow-Origin: *
+  Cache-Control: public, max-age=60, s-maxage=300
+
 /components/releases/*
   Cache-Control: public, max-age=31536000, immutable
 

@@ -19,6 +19,9 @@ on:
       - 'Cargo.lock'
       - 'scripts/book_versions.py'
       - 'scripts/book_cdn.py'
+      - 'scripts/agent_skills.py'
+      - 'scripts/tests/test_agent_skills.py'
+      - 'Skills.md'
       - 'scripts/tests/test_book_cdn.py'
       - 'scripts/tests/test_book_versions.py'
       - 'scripts/tests/test_book_release_restore.py'
@@ -40,6 +43,9 @@ on:
       - 'Cargo.lock'
       - 'scripts/book_versions.py'
       - 'scripts/book_cdn.py'
+      - 'scripts/agent_skills.py'
+      - 'scripts/tests/test_agent_skills.py'
+      - 'Skills.md'
       - 'scripts/tests/test_book_cdn.py'
       - 'scripts/tests/test_book_versions.py'
       - 'scripts/tests/test_book_release_restore.py'
@@ -189,7 +195,7 @@ jobs:
           python-version: '3.12'
 
       - name: Test book edition assembly
-        run: python3 -m unittest scripts.tests.test_book_versions scripts.tests.test_book_release_restore scripts.tests.test_book_cdn
+        run: python3 -m unittest scripts.tests.test_book_versions scripts.tests.test_book_release_restore scripts.tests.test_book_cdn scripts.tests.test_agent_skills
 
       # The codegen tool + wasm-pack invocations need a working
       # Rust toolchain with the wasm32 target. Cached between runs
@@ -349,6 +355,13 @@ jobs:
           node --experimental-vm-modules --test web/components/tests/*.test.mjs
           node web/components/tests/artifacts.mjs target/site
 
+      # Skills.md as an agent skill, found through /.well-known/agent-skills/index.json. The index
+      # is written from the file, so its digest is the hash of the bytes the site serves.
+      - name: Publish Skills.md as an agent skill
+        run: |
+          python3 scripts/agent_skills.py build --site target/site
+          python3 scripts/agent_skills.py verify --site target/site
+
       - name: Assemble stable and versioned books
         run: python3 scripts/book_versions.py assemble --dev target/book-dev --archives target/book-releases --output target/site/docs
 
@@ -411,6 +424,10 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
         run: npx --yes wrangler@4.158.0 deploy
+
+      # Reads the index and the skill from the live site, as an agent does.
+      - name: Check that the live site publishes the agent skill
+        run: python3 scripts/agent_skills.py verify --origin "https://$(tr -d '[:space:]' < web/CNAME)"
 
   wiki:
     name: Sync to GitHub Wiki
