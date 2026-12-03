@@ -18,8 +18,11 @@ mod ime;
 mod lines;
 mod selection;
 mod state;
+mod suggestion;
 mod widget;
 
+#[cfg(test)]
+mod suggestion_tests;
 #[cfg(test)]
 mod tests;
 
@@ -36,6 +39,7 @@ use content::*;
 use css::*;
 use focus::*;
 use lines::*;
+use suggestion::*;
 
 // Shared by the submodules, which take them with `use super::*`.
 use std::sync::{

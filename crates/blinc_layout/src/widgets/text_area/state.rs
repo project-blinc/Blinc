@@ -57,6 +57,10 @@ pub struct TextAreaState {
     pub disabled: bool,
     /// Marked invalid by its owner, such as a field showing an error
     pub invalid: bool,
+    /// The text offered from the caret, shown greyed until it is accepted or typed over
+    pub(crate) suggestion: crate::widgets::suggestion::LineSuggestion,
+    /// The keys that accept the suggestion
+    pub(crate) suggestion_keys: Vec<crate::widgets::suggestion::SuggestionKey>,
     /// Time when focus was gained (for cursor blinking)
     /// Stored as milliseconds since some epoch (e.g., app start)
     pub focus_time_ms: u64,
@@ -139,6 +143,8 @@ impl Default for TextAreaState {
             placeholder: String::new(),
             disabled: false,
             invalid: false,
+            suggestion: Default::default(),
+            suggestion_keys: crate::widgets::suggestion::SuggestionKey::DEFAULT.to_vec(),
             focus_time_ms: 0,
             cursor_blink_interval_ms: 530, // Standard cursor blink rate (~530ms)
             cursor_state: cursor_state(),

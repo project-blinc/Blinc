@@ -132,6 +132,25 @@ impl CodeEditorBuilder {
         self.editor(|e| e.placeholder(text))
     }
 
+    /// The text to offer at the caret: a string, Signal or Computed. The text starts where the
+    /// caret was when it was set. While the caret is at the end of that line, the first line of it
+    /// shows greyed after the caret, with an ellipsis when it has more lines. Typing the start of
+    /// it shortens it, and any other edit or move hides it. Tab, the right arrow and End put all of
+    /// it in at the caret exactly as written, and `on_change` then gets the whole text.
+    pub fn suggestion(self, text: impl blinc_layout::binding::IntoReactive<String>) -> Self {
+        self.editor(|e| e.suggestion(text))
+    }
+
+    /// The keys that accept the suggestion while it shows. The default is Tab, the right arrow and
+    /// End. Enter is left out unless set here, and then it accepts instead of starting a new line.
+    /// Tab indents as before while no suggestion shows.
+    pub fn suggestion_keys(
+        self,
+        keys: impl IntoIterator<Item = blinc_layout::widgets::suggestion::SuggestionKey>,
+    ) -> Self {
+        self.editor(|e| e.suggestion_keys(keys))
+    }
+
     /// Call `callback` with the text after each change the editor or the find bar makes.
     pub fn on_change(self, callback: impl Fn(&str) + Send + Sync + 'static) -> Self {
         self.editor(|e| e.on_change(callback))

@@ -119,6 +119,37 @@ impl TextArea {
         self
     }
 
+    /// The text to offer at the caret: a string, Signal or Computed. The text starts where the caret
+    /// was when it was set. While the caret is at the end of that line, the field shows the text
+    /// greyed after the caret, and its later lines on rows under it. Typing the start of it shortens
+    /// it. Any other edit or move hides it. Tab, the right arrow and End put it in at the caret. It
+    /// is never part of the text, the selection or the clipboard until then.
+    pub fn suggestion(self, text: impl crate::binding::IntoReactive<String>) -> Self {
+        match text.into_reactive() {
+            crate::binding::Reactive::Const(s) => set_suggestion(&self.state, s),
+            bound => {
+                let state = Arc::clone(&self.state);
+                blinc_core::reactive::effect(move |g| {
+                    set_suggestion(&state, bound.read(g).unwrap_or_default());
+                });
+            }
+        }
+        self
+    }
+
+    /// The keys that accept the suggestion while it shows. The default is Tab, the right arrow and
+    /// End. Enter is left out unless set here. While the suggestion shows, Tab does not move focus
+    /// if it is one of the keys.
+    pub fn suggestion_keys(
+        self,
+        keys: impl IntoIterator<Item = crate::widgets::suggestion::SuggestionKey>,
+    ) -> Self {
+        if let Ok(mut s) = self.state.lock() {
+            s.suggestion_keys = keys.into_iter().collect();
+        }
+        self
+    }
+
     /// Set number of visible rows (like HTML textarea rows attribute)
     pub fn rows(mut self, rows: usize) -> Self {
         let height = {
@@ -684,6 +715,10 @@ fn set_flag(state: &SharedTextAreaState, change: impl FnOnce(&mut TextAreaState)
     if changed {
         super::focus::notify_text_area(state);
     }
+}
+
+fn set_suggestion(state: &SharedTextAreaState, text: String) {
+    set_flag(state, |s| s.suggestion.set(&text, &s.lines, s.cursor));
 }
 
 fn set_disabled(state: &SharedTextAreaState, config: &Mutex<TextAreaConfig>, on: bool) {

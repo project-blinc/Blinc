@@ -203,7 +203,7 @@ impl RenderTree {
         // A field that shows a suggestion Tab accepts keeps Tab. Shift+Tab still leaves.
         let leavable = typed.is_some()
             && (editable.is_none() || editable == typed)
-            && (shift || !crate::widgets::text_input::focused_text_input_takes_tab());
+            && (shift || !crate::widgets::text_input::focused_text_field_takes_tab());
         if in_text && !(key_code == KEY_TAB && leavable) {
             return false;
         }

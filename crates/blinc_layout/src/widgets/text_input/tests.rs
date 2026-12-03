@@ -580,15 +580,15 @@ fn the_field_keeps_tab_only_while_it_shows_a_suggestion_that_tab_accepts() {
     let mut tree = crate::renderer::RenderTree::from_element(&input);
     tree.compute_layout(300.0, 60.0);
     focus_text_input(&data);
-    assert!(focused_text_input_takes_tab());
+    assert!(focused_text_field_takes_tab());
 
     // Not once the suggestion no longer matches, or Tab is not one of the keys.
     data.lock().unwrap().suggestion = "other".to_string();
-    assert!(!focused_text_input_takes_tab());
+    assert!(!focused_text_field_takes_tab());
     data.lock().unwrap().suggestion = MARIA.to_string();
-    assert!(focused_text_input_takes_tab());
+    assert!(focused_text_field_takes_tab());
     data.lock().unwrap().suggestion_keys = vec![SuggestionKey::Right];
-    assert!(!focused_text_input_takes_tab());
+    assert!(!focused_text_field_takes_tab());
     blur_all_text_inputs();
 }
 

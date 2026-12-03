@@ -37,6 +37,7 @@ mod line;
 pub mod markdown;
 pub mod render;
 pub mod state;
+mod suggestion;
 pub mod table;
 mod tasks;
 pub mod toolbar;

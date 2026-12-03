@@ -60,6 +60,7 @@ pub(crate) mod overlay_focus;
 pub mod overlay_stack;
 pub mod radio;
 pub mod scroll;
+pub mod suggestion;
 pub mod table;
 pub mod text_area;
 pub mod text_edit;

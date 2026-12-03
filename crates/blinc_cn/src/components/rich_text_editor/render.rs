@@ -572,7 +572,12 @@ fn text_block(
 
 /// The baseline of a line of the document's text, from the top of its line box: half the leading,
 /// then the face's ascender.
-fn run_baseline(font_size: f32, line_height: f32, weight: FontWeight, italic: bool) -> f32 {
+pub(super) fn run_baseline(
+    font_size: f32,
+    line_height: f32,
+    weight: FontWeight,
+    italic: bool,
+) -> f32 {
     let family = blinc_layout::div::FontFamily::default();
     let mut options = blinc_layout::text_measure::TextLayoutOptions::new();
     options.font_weight = weight.weight();

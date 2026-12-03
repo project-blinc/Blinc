@@ -2,28 +2,7 @@
 
 use super::*;
 
-/// A key that accepts the suggestion of a field.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SuggestionKey {
-    Tab,
-    Right,
-    End,
-    Enter,
-}
-
-impl SuggestionKey {
-    /// The keys that accept a suggestion unless the field sets its own.
-    pub const DEFAULT: [SuggestionKey; 3] = [Self::Tab, Self::Right, Self::End];
-
-    pub(super) fn key_code(self) -> u32 {
-        match self {
-            Self::Tab => 9,
-            Self::Enter => 13,
-            Self::End => 35,
-            Self::Right => 39,
-        }
-    }
-}
+pub use crate::widgets::suggestion::SuggestionKey;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum InputType {

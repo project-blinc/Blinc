@@ -150,7 +150,7 @@ pub fn build_ui(ctx: &mut WindowedContext) -> impl ElementBuilder + use<> {
                         .child(tree_view_section())
                         .child(table_section())
                         .child(rich_text_section(ctx))
-                        .child(code_editor_section())
+                        .child(code_editor_section(ctx))
                         .child(charts_section(ctx)),
                 ),
         )
@@ -925,6 +925,17 @@ fn form_inputs_section(ctx: &WindowedContext) -> impl ElementBuilder + use<> {
             .unwrap_or_default()
     });
 
+    // The text area suggests the end of a sentence once its start is typed. Its suggestion is text
+    // to add at the caret, so the computed only has to say what comes next.
+    let bio_typed = ctx.use_signal(String::new());
+    let bio_hint = computed(move |g| {
+        if g.get(bio_typed).unwrap_or_default().ends_with("I like") {
+            " building things with Rust.".to_string()
+        } else {
+            String::new()
+        }
+    });
+
     // Number input states for the new cn::number_input row.
     let qty = ctx.use_signal(1.0);
     let temperature = ctx.use_signal(22.5);
@@ -993,8 +1004,10 @@ fn form_inputs_section(ctx: &WindowedContext) -> impl ElementBuilder + use<> {
                             div().w_full().max_w(300.0).child(
                                 cn::textarea(&bio_state)
                                     .label("Bio")
-                                    .placeholder("Tell us about yourself...")
+                                    .placeholder("Tell us about yourself, try \"I like\"...")
                                     .rows(4)
+                                    .on_change(move |text| bio_typed.set(text.to_string()))
+                                    .suggestion(bio_hint)
                                     .w_full(),
                             ),
                         )
@@ -4026,8 +4039,18 @@ thread_local! {
     );
 }
 
-fn code_editor_section() -> impl ElementBuilder + use<> {
+fn code_editor_section(ctx: &WindowedContext) -> impl ElementBuilder + use<> {
     let code = CODE_DOC.with(|code| code.clone());
+    // The editor gives its text, not its cursor, so the completion is computed from the text and
+    // starts where the cursor is when it arrives.
+    let typed = ctx.use_signal(String::new());
+    let completion = computed(move |g| {
+        if g.get(typed).unwrap_or_default().ends_with("let total = ") {
+            "count(&words).values().sum::<usize>();".to_string()
+        } else {
+            String::new()
+        }
+    });
     section_container()
         .id("code-editor-examples")
         .child(section_title("Code Editor"))
@@ -4038,11 +4061,13 @@ fn code_editor_section() -> impl ElementBuilder + use<> {
                 .code_folding(true)
                 .indent_guides(true)
                 .minimap(true)
+                .on_change(move |text| typed.set(text.to_string()))
+                .suggestion(completion)
                 .w_full()
                 .h(320.0),
         )
         .child(cn::label(
-            "Cmd or Ctrl+F finds, Cmd+Option+F or Ctrl+H replaces",
+            "Cmd or Ctrl+F finds, Cmd+Option+F or Ctrl+H replaces. Type `let total = ` at the end of a line, then press Tab",
         ))
 }
 
@@ -4063,7 +4088,20 @@ fn rich_text_section(ctx: &WindowedContext) -> impl ElementBuilder + use<> {
             .map_or(0, |d| d.document.plain_text().chars().count())
     };
     let characters = ctx.use_signal(length(&fixed));
-    fixed.on_change(move |doc| characters.set(doc.plain_text().chars().count()));
+    // The editor gives its document, not its cursor, so the suggestion is computed from the text.
+    let typed = ctx.use_signal(String::new());
+    let continuation = computed(move |g| {
+        if g.get(typed).unwrap_or_default().ends_with("the quick") {
+            " brown fox jumps over the lazy dog".to_string()
+        } else {
+            String::new()
+        }
+    });
+    fixed.on_change(move |doc| {
+        characters.set(doc.plain_text().chars().count());
+        typed.set(doc.plain_text());
+    });
+    fixed.suggestion(continuation);
     // Each editor in its own frame, sharing the row; the editor fills its frame, so a press on the
     // empty space below the text still lands in the editor.
     let example = |name: &str, editor: Div| {
@@ -4101,7 +4139,7 @@ fn rich_text_section(ctx: &WindowedContext) -> impl ElementBuilder + use<> {
                     rich_text_editor(&floating, RichTextTheme::default().padding(PAD), TEXT_W),
                 ))
                 .child(example(
-                    "Fixed toolbar",
+                    "Fixed toolbar (end a line with \"the quick\", then press Tab)",
                     rich_text_editor(
                         &fixed,
                         RichTextTheme::default()

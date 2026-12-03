@@ -88,6 +88,8 @@ struct TextareaConfig {
     disabled: blinc_layout::binding::Reactive<bool>,
     required: bool,
     placeholder: Option<blinc_layout::binding::Reactive<String>>,
+    suggestion: Option<blinc_layout::binding::Reactive<String>>,
+    suggestion_keys: Option<Vec<blinc_layout::widgets::suggestion::SuggestionKey>>,
     max_length: Option<usize>,
     wrap: bool,
     width: Option<f32>,
@@ -111,6 +113,8 @@ impl TextareaConfig {
             disabled: blinc_layout::binding::Reactive::Const(false),
             required: false,
             placeholder: None,
+            suggestion: None,
+            suggestion_keys: None,
             max_length: None,
             wrap: true,
             width: None,
@@ -184,6 +188,13 @@ impl Textarea {
         // Apply placeholder
         if let Some(ref placeholder) = config.placeholder {
             ta = ta.placeholder(placeholder.clone());
+        }
+
+        if let Some(ref suggestion) = config.suggestion {
+            ta = ta.suggestion(suggestion.clone());
+        }
+        if let Some(ref keys) = config.suggestion_keys {
+            ta = ta.suggestion_keys(keys.iter().copied());
         }
 
         // Apply max length
@@ -386,6 +397,28 @@ impl TextareaBuilder {
         placeholder: impl blinc_layout::binding::IntoReactive<String>,
     ) -> Self {
         self.config.placeholder = Some(placeholder.into_reactive());
+        self
+    }
+
+    /// The text to offer at the caret: a string, Signal or Computed. The text starts where the caret
+    /// was when it was set. While the caret is at the end of that line, it shows greyed after the
+    /// caret. Typing the start of it shortens it, and any other edit or move hides it. Tab, the right
+    /// arrow and End put it in at the caret, and `on_change` then gets the whole text.
+    pub fn suggestion(
+        mut self,
+        suggestion: impl blinc_layout::binding::IntoReactive<String>,
+    ) -> Self {
+        self.config.suggestion = Some(suggestion.into_reactive());
+        self
+    }
+
+    /// The keys that accept the suggestion while it shows. The default is Tab, the right arrow and
+    /// End. Enter is left out unless set here, and then it accepts instead of starting a new line.
+    pub fn suggestion_keys(
+        mut self,
+        keys: impl IntoIterator<Item = blinc_layout::widgets::suggestion::SuggestionKey>,
+    ) -> Self {
+        self.config.suggestion_keys = Some(keys.into_iter().collect());
         self
     }
 

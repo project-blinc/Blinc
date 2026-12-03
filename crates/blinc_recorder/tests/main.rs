@@ -17,6 +17,7 @@ mod cn_cursor;
 mod cn_date_picker;
 mod cn_disclosure;
 mod cn_display_rules;
+mod cn_editor_suggestions;
 mod cn_field_text;
 mod cn_input_caret;
 mod cn_input_snapshots;

@@ -142,8 +142,7 @@ pub(super) fn content(
         let state = Arc::clone(state);
         computed(move |g: &ReactiveGraph| {
             g.get(revision);
-            let count = state.lock().unwrap().visual_lines.len().max(1);
-            (0..count).collect::<Vec<usize>>()
+            row_order(&state.lock().unwrap())
         })
     };
     // Wrapped rows are as wide as the text area; unwrapped ones as their text.
@@ -302,6 +301,20 @@ pub(super) fn text_row(
             text
         }
     };
+    // The suggestion's text on this row, after the row's own.
+    let suggestion = {
+        let state = Arc::clone(state);
+        let text = computed(move |g: &ReactiveGraph| {
+            g.get(revision);
+            suggestion_on_row(&state.lock().unwrap(), index)
+        });
+        crate::text::Text::bound(text.into_reactive())
+            .size(font_size)
+            .class("blinc-input-suggestion")
+            .text_left()
+            .no_wrap()
+            .no_cursor()
+    };
     let highlight_at = {
         let state = Arc::clone(state);
         computed(move |g: &ReactiveGraph| {
@@ -325,7 +338,9 @@ pub(super) fn text_row(
         .items_center()
         .relative()
         .on_mouse_down(move |_| {
-            if let Ok(mut d) = state_for_press.lock() {
+            if let Ok(mut d) = state_for_press.lock()
+                && index < d.visual_lines.len()
+            {
                 d.clicked_visual_line = Some(index);
             }
         })
@@ -341,7 +356,8 @@ pub(super) fn text_row(
         )
         .child(run(0))
         .child(run(1))
-        .child(run(2));
+        .child(run(2))
+        .child(suggestion);
     match width {
         Some(width) => row.w(width),
         None => row,

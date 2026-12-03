@@ -382,17 +382,23 @@ pub fn focused_text_input_node_id() -> Option<LayoutNodeId> {
     guard.node_id
 }
 
-/// Whether the focused text input shows a suggestion that Tab accepts. It keeps Tab then, and the
-/// key does not move focus.
-pub fn focused_text_input_takes_tab() -> bool {
-    let Ok(focused) = FOCUSED_TEXT_INPUT.lock() else {
+/// Whether the focused text input or text area shows a suggestion that Tab accepts. It keeps Tab
+/// then, and the key does not move focus.
+pub fn focused_text_field_takes_tab() -> bool {
+    if let Ok(focused) = FOCUSED_TEXT_INPUT.lock()
+        && let Some(data) = focused.as_ref().and_then(Weak::upgrade)
+    {
+        return data
+            .lock()
+            .is_ok_and(|d| super::content::accepts_suggestion(&d, 9));
+    }
+    let Ok(focused) = FOCUSED_TEXT_AREA.lock() else {
         return false;
     };
-    let Some(data) = focused.as_ref().and_then(Weak::upgrade) else {
+    let Some(state) = focused.as_ref().and_then(Weak::upgrade) else {
         return false;
     };
-    data.lock()
-        .is_ok_and(|d| super::content::accepts_suggestion(&d, 9))
+    state.lock().is_ok_and(|d| d.accepts_suggestion(9))
 }
 
 /// Get the layout node ID of the currently focused TextArea, if any.

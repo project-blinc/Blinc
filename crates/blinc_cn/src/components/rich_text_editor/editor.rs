@@ -47,11 +47,15 @@ use super::state::{RichTextState, report_change};
 /// selection, cursor and toolbar follow in place. Use a parent with
 /// explicit width (e.g. inside a centered column) to control the
 /// editor's footprint.
+/// The key of the editor's version signal, which bumps on every change to what it shows.
+pub(super) fn version_key(state: &RichTextState) -> String {
+    format!("rich_text_editor:{:p}", Arc::as_ptr(state))
+}
+
 pub fn rich_text_editor(state: &RichTextState, theme: RichTextTheme, content_width: f32) -> Div {
     // Per-editor signal that bumps on every state mutation.
     let blinc = BlincContextState::get();
-    let version_key = format!("rich_text_editor:{:p}", Arc::as_ptr(state));
-    let version: Signal<u32> = blinc.use_signal_keyed(&version_key, || 0);
+    let version: Signal<u32> = blinc.use_signal_keyed(&version_key(state), || 0);
 
     // Pre-populate the line index so the very first frame can already
     // hit-test clicks before any state mutation has happened.
@@ -509,6 +513,19 @@ pub fn rich_text_editor(state: &RichTextState, theme: RichTextTheme, content_wid
             }
 
             match ctx.key_code {
+                // The suggestion goes in at the cursor. The key does nothing else.
+                9 | 13 | 35 | 39
+                    if !extend && !mod_key && data.accepts_suggestion(ctx.key_code) =>
+                {
+                    let rest = data.suggestion_rest();
+                    let pos = data.cursor;
+                    let fmt = data.active_format.clone();
+                    data.push_undo();
+                    let new_pos = insert_text(&mut data.document, pos, &rest, &fmt);
+                    data.set_cursor(new_pos);
+                    ctx.prevent_default();
+                    changed = true;
+                }
                 // Left
                 37 => {
                     if mod_key {

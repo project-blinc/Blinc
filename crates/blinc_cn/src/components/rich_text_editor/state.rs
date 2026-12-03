@@ -203,6 +203,10 @@ pub struct RichTextData {
     /// Redo stack — populated when undo is invoked, cleared on any new
     /// edit.
     pub redo_stack: Vec<UndoEntry>,
+    /// The text offered from the cursor, shown greyed until it is accepted or typed over.
+    pub(super) suggestion: blinc_layout::widgets::suggestion::LineSuggestion,
+    /// The keys that accept the suggestion.
+    pub(super) suggestion_keys: Vec<blinc_layout::widgets::suggestion::SuggestionKey>,
 }
 
 impl Default for RichTextData {
@@ -258,6 +262,8 @@ impl RichTextData {
             suppress_next_outer_click: false,
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
+            suggestion: Default::default(),
+            suggestion_keys: blinc_layout::widgets::suggestion::SuggestionKey::DEFAULT.to_vec(),
         }
     }
 
@@ -759,6 +765,22 @@ pub trait RichTextStateExt {
     /// paste, undo and redo. Moving the cursor, selecting and focus do not. Replaces an earlier
     /// callback. The state is unlocked while `f` runs, so it may read or change the document.
     fn on_change(&self, f: impl Fn(&RichDocument) + Send + Sync + 'static);
+
+    /// The text to offer at the cursor: a string, Signal or Computed. The text starts where the
+    /// cursor was when it was set. While the cursor is at the end of that line, the first line of
+    /// it shows greyed after the cursor, with an ellipsis when it has more lines. Typing the start
+    /// of it shortens it, and any other edit or move hides it. Tab, the right arrow and End put
+    /// all of it in at the cursor, with the lines after the first as soft breaks, as one undo step.
+    /// It is never part of the document, the selection or the clipboard until then.
+    fn suggestion(&self, text: impl blinc_layout::binding::IntoReactive<String>);
+
+    /// The keys that accept the suggestion while it shows. The default is Tab, the right arrow and
+    /// End. Enter is left out unless set here, and then it accepts instead of splitting the block.
+    /// Tab indents as before while no suggestion shows.
+    fn suggestion_keys(
+        &self,
+        keys: impl IntoIterator<Item = blinc_layout::widgets::suggestion::SuggestionKey>,
+    );
 }
 
 impl RichTextStateExt for RichTextState {
@@ -766,6 +788,19 @@ impl RichTextStateExt for RichTextState {
         if let Ok(mut data) = self.lock() {
             data.reported = Some(data.document.clone());
             data.on_change = Some(ChangeCallback(Arc::new(f)));
+        }
+    }
+
+    fn suggestion(&self, text: impl blinc_layout::binding::IntoReactive<String>) {
+        super::suggestion::follow(self, text);
+    }
+
+    fn suggestion_keys(
+        &self,
+        keys: impl IntoIterator<Item = blinc_layout::widgets::suggestion::SuggestionKey>,
+    ) {
+        if let Ok(mut data) = self.lock() {
+            data.suggestion_keys = keys.into_iter().collect();
         }
     }
 }

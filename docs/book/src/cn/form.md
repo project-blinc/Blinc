@@ -216,6 +216,71 @@ set its border and fill for each state, and a `transition` makes the changes
 smooth. Its placeholder, description and error follow signals, as they do on an
 input.
 
+### Textarea suggestion
+
+`cn::textarea(..).suggestion(..)` offers text for the user to add at the caret.
+It takes a string, a signal, or a computed. The text starts where the caret is
+when the suggestion is set. For a computed, that is each time its value
+changes. This differs from [the input](#suggestion), where the suggestion is a
+whole value that the typed text must start with.
+
+With the suggestion `compute(1)` set while the caret is at the end of
+`let x = `, the textarea shows `compute(1)` after the caret in a muted color. If
+the user types `co`, it shows `mpute(1)`. The muted text is not part of the
+text, the selection, or the clipboard.
+
+It shows only while all of these are true:
+
+- The textarea has focus and is not empty.
+- The caret is at the end of the line where the suggestion started.
+- The text typed since the suggestion started is the start of the suggestion.
+- Nothing is selected.
+
+Any other edit, and any move of the caret, hides it. If the user deletes the
+text that did not match, it shows again.
+
+A suggestion can have several lines. The first line shows after the caret, and
+the other lines show on rows under it. The text below moves down while they
+show.
+
+Tab, the right arrow, and End add all of the suggestion at the caret, and
+`on_change` runs once with the whole new text. `suggestion_keys(..)` takes a
+list of `SuggestionKey` values, as on [the input](#suggestion). The type is
+`blinc::layout::widgets::suggestion::SuggestionKey`, and its variants are `Tab`,
+`Right`, `End` and `Enter`. Enter is not a default key. If you list Enter, it
+accepts the suggestion instead of starting a new line, but only while a
+suggestion shows. While the textarea shows a suggestion that Tab accepts, Tab
+does not move focus. With no suggestion, Tab moves focus to the next field.
+
+`on_change` gives your code the text but not the caret, so compute the
+suggestion from the text. This example offers a sign-off after `Best,`:
+
+```rust
+use blinc::layout::widgets::text_area::text_area_state;
+use blinc::prelude::{computed, signal};
+
+let message = text_area_state();
+let typed = signal(String::new());
+let sign_off = computed(move |g| {
+    if g.get(typed).unwrap_or_default().ends_with("Best,") {
+        "\nAna".to_string()
+    } else {
+        String::new()
+    }
+});
+
+cn::textarea(&message)
+    .rows(5)
+    .on_change(move |text| typed.set(text.to_string()))
+    .suggestion(sign_off)
+```
+
+After the user types `Best,`, the textarea shows `Ana` on a row under the caret.
+Tab adds a new line and `Ana` to the text.
+
+The muted text has the class `blinc-input-suggestion`, the same class as in the
+input. Its color is `var(--text-tertiary)`, and a rule for the class changes it.
+
 ## Number Input
 
 The number input shows a number between a − button and a + button. It is bound

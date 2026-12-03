@@ -181,7 +181,52 @@ use blinc::cn::components::rich_text_editor::RichTextStateExt;
 document.on_change(move |doc| characters.set(doc.plain_text().chars().count()));
 ```
 
+## Suggestion
+
+`suggestion(..)` offers text for the user to add at the cursor. It is a method of `RichTextStateExt`,
+like `on_change`, because the editor has no builder. It takes a string, a signal, or a computed. The
+text starts where the cursor is when the suggestion is set. For a computed, that is each time its value
+changes. While the cursor is at the end of the line where the suggestion started, the editor shows the
+first line of the text after the cursor in a muted color, in the font of the text before the cursor.
+If the text has more lines, an ellipsis follows. The muted text is not part of the document, the
+selection, or the clipboard.
+
+Typing the start of the text makes it shorter. Any other edit, and any move of the cursor, hides it.
+It does not show while the editor is empty, has a selection, or does not have focus.
+
+Tab, the right arrow, and End add all of the text at the cursor, in one undo step. A new line in the
+text becomes a soft break, which is a new line inside the same paragraph or list item. The added text gets the format
+that the next typed character gets. `suggestion_keys(..)`, also a method of `RichTextStateExt`, takes a list of
+`blinc::layout::widgets::suggestion::SuggestionKey` values: `Tab`, `Right`, `End` and `Enter`. Enter is
+not a default key. If you list Enter, it accepts the text instead of starting a new paragraph, but only
+while a suggestion shows. While a suggestion shows and Tab is one of the keys, Tab does not indent or
+move between table cells. With no suggestion, Tab indents or moves between table cells.
+
+`on_change` gives your code the document but not the cursor, so compute the suggestion from the
+document. `document` is the state of the editor, as in the example under Changes. This example
+continues a sentence that ends with `the quick`:
+
+```rust
+use blinc::cn::components::rich_text_editor::RichTextStateExt;
+use blinc::prelude::{computed, signal};
+
+let typed = signal(String::new());
+let continuation = computed(move |g| {
+    if g.get(typed).unwrap_or_default().ends_with("the quick") {
+        " brown fox".to_string()
+    } else {
+        String::new()
+    }
+});
+
+document.on_change(move |doc| typed.set(doc.plain_text()));
+document.suggestion(continuation);
+```
+
 ## Styling
+
+The muted text has the class `blinc-input-suggestion`. Its color is `var(--text-tertiary)`, and a rule
+for the class changes it.
 
 To change the style of the text area, write CSS rules for `.cn-rich-text-editor-document` in your
 app:

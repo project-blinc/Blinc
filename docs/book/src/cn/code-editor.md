@@ -34,9 +34,39 @@ change.
 | `read_only(true)` | Lets the user read, select and copy the text, but not change it |
 | `tab_size(n)` | Sets the number of spaces for Tab. The default is 4 |
 | `placeholder(text)` | Shows this text while the editor is empty |
+| `suggestion(text)` | Offers text to add at the cursor. A string, a signal, or a computed. See [Suggestion](#suggestion) |
+| `suggestion_keys(keys)` | Sets the keys that add the text. The default is Tab, the right arrow and End |
 | `on_change(callback)` | Gives you the text after each change, also after a replacement from the bar |
 | `w`, `w_full`, `h` | Set the size. The editor scrolls inside its height |
 | `find(false)` | Removes the find and replace bar |
+
+## Suggestion
+
+`suggestion(..)` and `suggestion_keys(..)` work as on the [layout editor](../widgets/code-editor.md#suggestion).
+The text starts where the cursor is when the suggestion is set. While the cursor is at the end of the
+line where the suggestion started, the editor shows the first line of the text after the cursor in a
+muted color, with an ellipsis if the text has more lines. It does not show while the editor is
+read-only, has a selection, or has the find bar open. Tab, the right arrow and End add all of the text
+exactly as written, with no indent from the line before, and one undo removes it. While a suggestion
+shows and Tab is one of the keys, Tab does not indent. The muted text has the class
+`blinc-input-suggestion`.
+
+```rust
+use blinc::prelude::{computed, signal};
+
+let typed = signal(String::new());
+let completion = computed(move |g| {
+    if g.get(typed).unwrap_or_default().ends_with("let x = ") {
+        "compute(1);".to_string()
+    } else {
+        String::new()
+    }
+});
+
+let editor = cn::code_editor(&code)
+    .on_change(move |text| typed.set(text.to_string()))
+    .suggestion(completion);
+```
 
 ## Find and replace
 

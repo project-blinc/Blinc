@@ -81,6 +81,7 @@ pub use control::{
 pub use minimap::code_minimap;
 mod control;
 mod search;
+mod suggestion;
 
 pub use diagnostics::{CodeDiagnostic, DiagnosticSeverity, set_code_diagnostics};
 
@@ -310,6 +311,10 @@ pub struct CodeEditorData {
     /// The code area's sideways scroll. The code area is its own horizontal scroll container
     /// inside the editor's vertical one, so the gutter does not move with it.
     pub h_scroll: SharedScrollPhysics,
+    /// The text offered from the caret, shown greyed until it is accepted or typed over.
+    pub(crate) suggestion: crate::widgets::suggestion::LineSuggestion,
+    /// The keys that accept the suggestion.
+    pub(crate) suggestion_keys: Vec<crate::widgets::suggestion::SuggestionKey>,
 }
 
 /// A foldable region detected from bracket matching
@@ -388,6 +393,8 @@ pub fn code_editor_state(content: impl Into<String>) -> SharedCodeEditorState {
         viewport_height: 0.0,
         folded_regions: Vec::new(),
         fold_basis: Vec::new(),
+        suggestion: Default::default(),
+        suggestion_keys: crate::widgets::suggestion::SuggestionKey::DEFAULT.to_vec(),
     }))
 }
 
@@ -540,17 +547,24 @@ impl CodeEditorData {
 
     fn insert_newline(&mut self) {
         if self.cursor.line < self.lines.len() {
-            let current_line = &self.lines[self.cursor.line];
-            // Capture leading whitespace for auto-indent
-            let indent: String = current_line
+            // Auto-indent: the new line keeps the leading whitespace of the one it starts from.
+            let indent: String = self.lines[self.cursor.line]
                 .chars()
                 .take_while(|c| c.is_whitespace())
                 .collect();
+            self.split_line(&indent);
+        }
+    }
+
+    /// Break the line at the cursor. The new line starts with `indent`, then the text that
+    /// followed the cursor, and the cursor sits after the indent.
+    fn split_line(&mut self, indent: &str) {
+        if self.cursor.line < self.lines.len() {
+            let current_line = &self.lines[self.cursor.line];
             let byte_pos = char_to_byte_pos(current_line, self.cursor.column);
             let rest = current_line[byte_pos..].to_string();
             self.lines[self.cursor.line] = current_line[..byte_pos].to_string();
             self.cursor.line += 1;
-            // Auto-indent: preserve leading whitespace from previous line
             let new_line = format!("{}{}", indent, rest);
             self.cursor.column = indent.chars().count();
             self.lines.insert(self.cursor.line, new_line);
@@ -1803,6 +1817,15 @@ impl CodeEditor {
                     let mod_key = ctx.command_modifier();
 
                     match ctx.key_code {
+                        9 | 13 | 35 | 39
+                            if !ctx.shift && !mod_key && d.accepts_suggestion(ctx.key_code) =>
+                        {
+                            // The suggestion goes in at the cursor. The key does nothing else.
+                            let rest = d.suggestion_rest();
+                            d.insert_suggestion(&rest);
+                            text_changed = true;
+                            ctx.prevent_default();
+                        }
                         // Nothing changes a read-only editor.
                         8 | 9 | 13 | 127 if d.config.read_only => cursor_changed = false,
                         8 => {
@@ -2147,6 +2170,36 @@ impl CodeEditor {
     /// Text shown, dimmed, while there is none.
     pub fn placeholder(self, text: impl Into<String>) -> Self {
         self.state.lock().unwrap().config.placeholder = Some(text.into());
+        self
+    }
+
+    /// The text to offer at the caret: a string, Signal or Computed. The text starts where the
+    /// caret was when it was set. While the caret is at the end of that line, the editor shows
+    /// the first line of it greyed after the caret, with an ellipsis when it has more lines. Typing
+    /// the start of it shortens it. Any other edit or move hides it. Tab, the right arrow and End
+    /// put all of it in at the caret exactly as written, as one undo step. It is never part of the
+    /// text, the selection or the clipboard until then.
+    pub fn suggestion(self, text: impl crate::binding::IntoReactive<String>) -> Self {
+        match text.into_reactive() {
+            crate::binding::Reactive::Const(s) => suggestion::set_suggestion(&self.state, s),
+            bound => {
+                let state = Arc::clone(&self.state);
+                blinc_core::reactive::effect(move |g| {
+                    suggestion::set_suggestion(&state, bound.read(g).unwrap_or_default());
+                });
+            }
+        }
+        self
+    }
+
+    /// The keys that accept the suggestion while it shows. The default is Tab, the right arrow and
+    /// End. Enter is left out unless set here, and then it accepts instead of starting a new line.
+    /// Tab indents as before while no suggestion shows.
+    pub fn suggestion_keys(
+        self,
+        keys: impl IntoIterator<Item = crate::widgets::suggestion::SuggestionKey>,
+    ) -> Self {
+        self.state.lock().unwrap().suggestion_keys = keys.into_iter().collect();
         self
     }
 
@@ -2630,6 +2683,7 @@ fn build_editor_content(
         diagnostics::overlays(data, &visible, lh, (data.top_pad(), pad))
     };
     let top = data.top_pad();
+    let suggested = suggestion::shown_text(&data.suggestion_rest());
     let config = &data.config;
     let line_height_px = config.line_height_px();
     let visible_lines = data.visible_lines();
@@ -2827,6 +2881,9 @@ fn build_editor_content(
     for &line_idx in &visible_lines {
         let line_div = if line_idx < styled.lines.len() {
             let mut ld = build_styled_line(&styled.lines[line_idx], config, line_height_px);
+            if line_idx == data.cursor.line && !suggested.is_empty() {
+                ld = ld.child(suggestion::run(&suggested, config));
+            }
             // Show fold indicator on fold start lines
             if config.code_folding && data.is_fold_start(line_idx) {
                 let hint = code_face(

@@ -14,6 +14,7 @@ use super::cursor::Selection;
 use super::document::BlockKind;
 use super::render::{Marker, RichTextTheme, compute_line_geometry, render_block};
 use super::state::{RichTextData, RichTextState};
+use super::suggestion;
 use super::tasks::task_box;
 use super::toolbar::{
     ToolbarPlacement, fixed_height, fixed_overflows, fixed_toolbar, selection_toolbar, signature,
@@ -184,6 +185,24 @@ pub(super) fn content(state: &RichTextState, version: &Signal<u32>, theme: &Rich
     let cursor_state = state.lock().unwrap().cursor_state.clone();
     let cursor = cursor_overlay_canvas(Arc::clone(state), cursor_state, theme.text);
 
+    // The suggestion, greyed, after the cursor.
+    let ghosts = {
+        let (state, theme) = (Arc::clone(state), theme.clone());
+        computed(move |g: &ReactiveGraph| {
+            ensure_geometry(&state, &theme, g.get(signal).unwrap_or(0));
+            let data = state.lock().unwrap();
+            suggestion::ghost(&data).into_iter().collect::<Vec<_>>()
+        })
+    };
+    let suggestion = {
+        let theme = theme.clone();
+        anchor().for_each(
+            &ghosts,
+            |ghost| ghost.key(),
+            move |ghost| suggestion::element(&ghost, &theme),
+        )
+    };
+
     let toolbars = {
         let (state, theme) = (Arc::clone(state), theme.clone());
         computed(move |g: &ReactiveGraph| {
@@ -234,6 +253,7 @@ pub(super) fn content(state: &RichTextState, version: &Signal<u32>, theme: &Rich
         .child(document)
         .child(selection)
         .child(cursor)
+        .child(suggestion)
         .child(toolbar);
     let body = div()
         .w_full()

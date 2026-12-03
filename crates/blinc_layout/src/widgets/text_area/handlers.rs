@@ -246,6 +246,15 @@ impl TextArea {
                     let mod_key = ctx.command_modifier();
 
                     match ctx.key_code {
+                        9 | 13 | 35 | 39
+                            if !ctx.shift && !mod_key && d.accepts_suggestion(ctx.key_code) =>
+                        {
+                            // The suggestion goes in at the caret. The key does nothing else.
+                            let rest = d.suggestion_rest();
+                            d.insert(&rest);
+                            text_changed = true;
+                            ctx.prevent_default();
+                        }
                         8 if mod_key => {
                             // Cmd+Backspace: delete word backward
                             d.delete_word_backward();

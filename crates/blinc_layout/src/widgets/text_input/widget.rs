@@ -147,7 +147,7 @@ impl TextInput {
 
     /// A value to suggest as the user types: a string, Signal or Computed. While the caret is at
     /// the end of a value that the suggestion starts with, the field shows the rest of it, greyed,
-    /// after the caret. The right arrow, End and Enter make it part of the value. It is never part
+    /// after the caret. Tab, the right arrow and End make it part of the value. It is never part
     /// of the value, the selection or the clipboard until then.
     pub fn suggestion(self, text: impl crate::binding::IntoReactive<String>) -> Self {
         match text.into_reactive() {

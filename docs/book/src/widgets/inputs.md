@@ -393,6 +393,21 @@ on a class or an id; `caret-color` sets the caret.
 .notes:focus { border-color: #6699ff; }
 ```
 
+### Text Area Suggestion
+
+`suggestion(..)` offers text for the user to add at the caret. It takes a
+string, a signal, or a computed. The text starts where the caret is when the
+suggestion is set. It shows after the caret in a muted color, with its later
+lines on rows under the caret. It shows while the text area has text and the
+caret is at the end of the line where the suggestion started. Tab, the right
+arrow, and End add it, and `suggestion_keys(..)` changes the keys. The
+[form components](../cn/form.md#textarea-suggestion) page describes when it
+shows and hides. `cn::textarea` has the same two methods.
+
+```rust
+text_area(&state).suggestion("compute(1)")
+```
+
 ### Setting the Text from Code
 
 Like the text input, the text area is built once and patches what it shows

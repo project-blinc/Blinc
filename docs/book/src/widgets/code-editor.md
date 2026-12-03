@@ -159,6 +159,65 @@ Each part has one class for each severity, and the theme gives its color:
 | `blinc-code-line-{error,warning,info}` | The color of the line | The same color at 6 to 9% |
 | `blinc-code-lens-{severity}` | The message after the line | The color of the underline |
 
+## Suggestion
+
+`.suggestion(..)` offers text for the user to add at the cursor, as a code
+completion tool does. It takes a string, a signal, or a computed. [State](../core/state.md)
+describes signals and computeds. The text starts where the cursor is when the
+suggestion is set. For a computed, that is each time its value changes. While
+the cursor is at the end of the line where the suggestion started, the editor
+shows the first line of the text after the cursor in a muted color. If the text
+has more lines, an ellipsis follows. The muted text is not part of the code, the
+selection, or the clipboard.
+
+Typing the start of the text makes it shorter. Any other edit, and any move of
+the cursor, hides it. It does not show while the editor is read-only, has a
+selection, or has the [search bar](#search) open.
+
+Tab, the right arrow, and End add all of the text at the cursor, exactly as
+written. The new lines get no indent from the line before, so the text must
+carry its own indent. One undo removes the text, and `on_change` runs once.
+`.suggestion_keys(..)` takes a list of
+`blinc::layout::widgets::suggestion::SuggestionKey` values: `Tab`, `Right`,
+`End` and `Enter`. Enter is not a default key. If you list Enter, it accepts the
+text instead of starting a new line, but only while a suggestion shows. While a
+suggestion shows and Tab is one of the keys, Tab does not indent. With no
+suggestion, Tab indents.
+
+`on_change` gives your code the text but not the cursor, so compute the
+suggestion from the text. This example completes `let x = ` with a call. The
+suggestion shows after the first edit, because `on_change` runs only after an
+edit:
+
+```rust
+use blinc::layout::widgets::code::{code_editor, code_editor_state};
+use blinc::prelude::{computed, signal};
+
+let state = code_editor_state("fn main() {\n    let x = ");
+let typed = signal(String::new());
+let completion = computed(move |g| {
+    if g.get(typed).unwrap_or_default().ends_with("let x = ") {
+        "compute(1);".to_string()
+    } else {
+        String::new()
+    }
+});
+
+code_editor(&state)
+    .on_change(move |text| typed.set(text.to_string()))
+    .suggestion(completion)
+```
+
+`state.lock().unwrap().suggestion_rest()` returns the text that shows now, or an
+empty string. Use it to show a hint such as "Tab to accept".
+
+The muted text has the class `blinc-input-suggestion`. Its color is
+`var(--text-tertiary)`, and a rule for the class changes it:
+
+```css
+.blinc-input-suggestion { color: #6b7280; }
+```
+
 ## Search
 
 `.search_enabled(true)` adds the search bar of this editor. The cn code editor has its own bar, so it
@@ -365,6 +424,8 @@ code_editor(&state)
     .read_only(false)          // Let the user change the text
     .tab_size(4)               // Spaces per Tab
     .placeholder("Write…")     // Text for an empty editor
+    .suggestion(completion)    // Text to offer at the cursor
+    .suggestion_keys([SuggestionKey::Tab, SuggestionKey::End]) // Keys that accept it
     .indent_guides(true)       // Lines beside indented blocks
     .code_folding(true)        // Fold blocks
     .minimap(true)             // Small picture of the text at the right edge
