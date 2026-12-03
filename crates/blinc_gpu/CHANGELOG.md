@@ -6,6 +6,7 @@ All notable changes to `blinc_gpu` will be documented in this file.
 
 - `node_table::move_mesh_triangle` and `settle_mesh_triangle` put a mesh triangle where a node's rows draw it, for a renderer that applies the rows on the CPU. They move its corners and the geometry of its gradient, and fade the colours of its vertices.
 - A node's row no longer scales the silhouette flags of a mesh triangle, which are kept in its corner radius. A scaled node drew the edge of a path fill too dark.
+- The node table moves the triangles of a path fill. The vertex stage of the core shader takes each corner through the rows of the triangle's node, and the row also moves the geometry of a gradient fill and takes the turn out of the triangle's rotation and affine. The passes that apply the rows on the CPU, the overlay and layer passes, move the corners too.
 
 - `surface_present::set_present_in_transaction` makes the Metal surface of a window present each frame in the Core Animation transaction of the presenting thread. It needs the feature `patched-wgpu-hal`, because it calls a method of the `wgpu-hal` in `third_party/wgpu-hal`, which only workspace builds use. Without the feature, and on other platforms, it does nothing.
 ### OpenGL on Linux

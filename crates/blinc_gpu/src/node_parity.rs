@@ -133,6 +133,19 @@ fn draw(
     prims: &[GpuPrimitive],
     rows: &[NodeRow],
 ) -> Vec<u8> {
+    draw_with_aux(device, queue, source, prims, &[], rows)
+}
+
+/// [`draw`] with the rows of auxiliary data the primitives name, as mesh triangles name their
+/// corners.
+fn draw_with_aux(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    source: &str,
+    prims: &[GpuPrimitive],
+    aux_rows: &[[f32; 4]],
+    rows: &[NodeRow],
+) -> Vec<u8> {
     use wgpu::{BindingType as B, ShaderStages as S};
     let both = S::VERTEX | S::FRAGMENT;
     let buffer_entry = |binding, ty| wgpu::BindGroupLayoutEntry {
@@ -218,9 +231,14 @@ fn draw(
         bytemuck::cast_slice(prims),
         wgpu::BufferUsages::STORAGE,
     );
+    // A shader that reads none has the binding all the same, so it holds at least one row.
     let aux = harness::buffer(
         device,
-        bytemuck::cast_slice(&[[0.0f32; 4]]),
+        bytemuck::cast_slice(if aux_rows.is_empty() {
+            &[[0.0f32; 4]][..]
+        } else {
+            aux_rows
+        }),
         wgpu::BufferUsages::STORAGE,
     );
     // A shader that never reads the table still has the binding, so it holds at least one row.
@@ -589,5 +607,189 @@ fn a_clip_follows_the_node_only_when_the_primitive_says_it_does() {
         compare(&a, &b),
         (0, 0),
         "a following clip drew as a fixed one"
+    );
+}
+
+/// The fills of paths as a painter emits them, one primitive for each triangle with its two aux
+/// rows of corners: a solid triangle, a quad with a two-stop linear gradient and a diamond with a
+/// radial one, the quad and the diamond as two triangles each with the edge between them interior.
+fn mesh_scene() -> (Vec<GpuPrimitive>, Vec<[f32; 4]>) {
+    let mut prims = Vec::new();
+    let mut aux = Vec::new();
+    let mut triangle = |corners: [[f32; 2]; 3],
+                        silhouette: [f32; 3],
+                        fill: u32,
+                        color: [f32; 4],
+                        color2: [f32; 4],
+                        gradient: [f32; 4]| {
+        let offset = aux.len() as f32;
+        let [a, b, c] = corners;
+        aux.push([a[0], a[1], b[0], b[1]]);
+        aux.push([c[0], c[1], 0.0, 0.0]);
+        let (left, right) = (a[0].min(b[0]).min(c[0]), a[0].max(b[0]).max(c[0]));
+        let (top, bottom) = (a[1].min(b[1]).min(c[1]), a[1].max(b[1]).max(c[1]));
+        let mut p = GpuPrimitive::rect(left, top, right - left, bottom - top);
+        p.type_info = [9, fill, 0, 0];
+        p.border = [0.0, 0.0, offset, 0.0];
+        p.corner_radius = [silhouette[0], silhouette[1], silhouette[2], 0.0];
+        p.color = color;
+        p.color2 = color2;
+        p.gradient_params = gradient;
+        prims.push(p);
+    };
+    let none = [0.0; 4];
+    triangle(
+        [[20.0, 104.0], [50.0, 22.0], [80.0, 104.0]],
+        [1.0; 3],
+        0,
+        [0.9, 0.3, 0.5, 1.0],
+        none,
+        none,
+    );
+    let (yellow, blue) = ([1.0, 0.9, 0.2, 1.0], [0.1, 0.3, 0.9, 1.0]);
+    let linear = [84.0, 0.0, 120.0, 0.0];
+    triangle(
+        [[84.0, 20.0], [120.0, 20.0], [120.0, 60.0]],
+        [1.0, 1.0, 0.0],
+        1,
+        yellow,
+        blue,
+        linear,
+    );
+    triangle(
+        [[84.0, 20.0], [120.0, 60.0], [84.0, 60.0]],
+        [0.0, 1.0, 1.0],
+        1,
+        yellow,
+        blue,
+        linear,
+    );
+    let (white, green) = ([1.0, 1.0, 1.0, 1.0], [0.1, 0.6, 0.3, 1.0]);
+    let radial = [102.0, 100.0, 22.0, 0.0];
+    triangle(
+        [[102.0, 78.0], [124.0, 100.0], [102.0, 122.0]],
+        [1.0, 1.0, 0.0],
+        2,
+        white,
+        green,
+        radial,
+    );
+    triangle(
+        [[102.0, 78.0], [102.0, 122.0], [80.0, 100.0]],
+        [0.0, 1.0, 1.0],
+        2,
+        white,
+        green,
+        radial,
+    );
+    (prims, aux)
+}
+
+/// Draw the mesh scene as the table draws it, with the primitives and their rows as they were
+/// painted, and as the CPU rows draw it, and require the same pixels.
+fn same_meshes(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    name: &str,
+    slot: u32,
+    rows: &[NodeRow],
+) {
+    use crate::node_table::{move_mesh_triangle, resolve_primitive, settle_mesh_triangle};
+    let (rest, aux) = mesh_scene();
+    let mut cpu_aux = aux.clone();
+    let mut cpu = Vec::new();
+    for p in &rest {
+        let mut p = *p;
+        p.set_node_slot(Some(slot));
+        move_mesh_triangle(rows, &mut p, &mut cpu_aux);
+        let mut placed = resolve_primitive(rows, &p);
+        settle_mesh_triangle(&mut placed, &cpu_aux);
+        cpu.push(placed);
+    }
+    let expected = draw_with_aux(
+        device,
+        queue,
+        crate::sdf_russl::sdf_core::WGSL,
+        &cpu,
+        &cpu_aux,
+        &[],
+    );
+    let mut followers = rest.clone();
+    for p in &mut followers {
+        p.set_node_slot(Some(slot));
+    }
+    let table = draw_with_aux(
+        device,
+        queue,
+        crate::sdf_russl::sdf_core_nodes::WGSL,
+        &followers,
+        &aux,
+        rows,
+    );
+    dump(name, &expected, &table);
+    assert!(
+        expected.iter().any(|&b| b != 0),
+        "{name}: the CPU frame is empty"
+    );
+    // The rows change the picture, so a table that left the triangles where they were is caught.
+    let unmoved = draw_with_aux(
+        device,
+        queue,
+        crate::sdf_russl::sdf_core::WGSL,
+        &rest,
+        &aux,
+        &[],
+    );
+    assert_ne!(compare(&unmoved, &table), (0, 0), "{name}: nothing moved");
+    let (worst, over) = compare(&expected, &table);
+    eprintln!("{name}: worst channel difference {worst}, {over} pixels over two levels");
+    assert!(
+        worst <= 8 && over <= 24,
+        "{name}: worst difference {worst}, {over} pixels over two levels"
+    );
+}
+
+#[test]
+fn a_node_moves_the_triangles_of_a_path_fill_as_the_cpu_rows_do() {
+    let Some((device, queue)) = harness::device() else {
+        return;
+    };
+    let translate = Delta {
+        translate: [9.0, -6.0],
+        ..Delta::REST
+    };
+    same_meshes(&device, &queue, "mesh_translate", 0, &[translate.row(0)]);
+    let combined = Delta {
+        translate: [6.0, -4.0],
+        scale: [1.1, 0.9],
+        pivot: [60.0, 70.0],
+        rotation: 0.3,
+        opacity: 0.7,
+    };
+    same_meshes(&device, &queue, "mesh_combined", 0, &[combined.row(0)]);
+}
+
+#[test]
+fn a_parent_node_moves_the_triangles_of_its_child_node() {
+    let Some((device, queue)) = harness::device() else {
+        return;
+    };
+    let child = Delta {
+        scale: [0.9, 0.9],
+        rotation: 0.2,
+        ..Delta::REST
+    };
+    let parent = Delta {
+        translate: [8.0, 5.0],
+        opacity: 0.6,
+        ..Delta::REST
+    };
+    // Slot 0 is the parent, slot 1 its child.
+    same_meshes(
+        &device,
+        &queue,
+        "mesh_chain",
+        1,
+        &[parent.row(0), child.row(1)],
     );
 }

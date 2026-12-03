@@ -458,23 +458,24 @@ pub fn follow_path_clip(rows: &[NodeRow], p: &mut GpuPrimitive, aux: &mut Vec<[f
 /// [`resolve_primitive`]. Run before the slot is cleared; `p` is left alone when it is not a mesh
 /// triangle, names no row or has no rows to copy.
 pub fn move_mesh_triangle(rows: &[NodeRow], p: &mut GpuPrimitive, aux: &mut Vec<[f32; 4]>) {
-    // Each triangle has five aux rows: the corners in two, a colour for each corner in three.
-    const MESH_ROWS: usize = 5;
     if p.type_info[0] != 9 {
         return;
     }
     let Some(slot) = p.node_slot() else {
         return;
     };
+    // A triangle has two aux rows for its corners, and three more, a colour for each corner, when
+    // it carries vertex colours (`type_info[3]`).
+    let mesh_rows = if p.type_info[3] == 1 { 5 } else { 2 };
     let base = p.border[2] as usize;
-    if base + MESH_ROWS > aux.len() {
+    if base + mesh_rows > aux.len() {
         return;
     }
     let moved = chain(rows, slot);
     let [a, b, c, d, tx, ty] = moved.affine;
     let mv = |x: f32, y: f32| (a * x + c * y + tx, b * x + d * y + ty);
     let at = aux.len();
-    aux.extend_from_within(base..base + MESH_ROWS);
+    aux.extend_from_within(base..base + mesh_rows);
     let [x0, y0, x1, y1] = aux[at];
     let (x0, y0) = mv(x0, y0);
     let (x1, y1) = mv(x1, y1);
@@ -482,7 +483,7 @@ pub fn move_mesh_triangle(rows: &[NodeRow], p: &mut GpuPrimitive, aux: &mut Vec<
     let [x2, y2, zw0, zw1] = aux[at + 1];
     let (x2, y2) = mv(x2, y2);
     aux[at + 1] = [x2, y2, zw0, zw1];
-    for colour in &mut aux[at + 2..at + MESH_ROWS] {
+    for colour in &mut aux[at + 2..at + mesh_rows] {
         colour[3] *= moved.opacity;
     }
     // A gradient is in screen space like the corners: a linear one by its two ends, a radial one
@@ -639,6 +640,7 @@ mod tests {
     fn triangle() -> (GpuPrimitive, Vec<[f32; 4]>) {
         let mut p = GpuPrimitive::rect(10.0, 20.0, 30.0, 40.0);
         p.type_info[0] = 9;
+        p.type_info[3] = 1;
         p.border[2] = 2.0;
         p.set_node_slot(Some(0));
         let aux = vec![
@@ -715,6 +717,27 @@ mod tests {
         radial.gradient_params = [10.0, 20.0, 15.0, 0.0];
         move_mesh_triangle(&rows, &mut radial, &mut aux);
         assert_eq!(radial.gradient_params, [24.0, 46.0, 30.0, 0.0]);
+    }
+
+    #[test]
+    fn a_triangle_without_vertex_colours_has_two_aux_rows_and_may_be_the_last() {
+        let (mut p, aux) = triangle();
+        p.type_info[3] = 0;
+        // Only the corners are kept, as a painter pushes them, at the very end of the aux rows.
+        let mut aux = aux[..4].to_vec();
+        let rows = [NodeRow::new(
+            [5.0, -3.0],
+            [2.0; 2],
+            [10.0, 20.0],
+            0.0,
+            0.5,
+            None,
+        )];
+        move_mesh_triangle(&rows, &mut p, &mut aux);
+        assert_eq!(p.border[2], 4.0);
+        assert_eq!(aux.len(), 6);
+        assert_eq!(aux[4], [15.0, 17.0, 75.0, 17.0]);
+        assert_eq!(aux[5][..2], [45.0, 97.0]);
     }
 
     #[test]

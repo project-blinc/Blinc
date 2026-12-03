@@ -70,8 +70,13 @@ impl GpuRenderer {
         let mut aux = std::mem::take(&mut resolved.aux_data);
         for p in &mut resolved.primitives {
             crate::node_table::follow_path_clip(&rows, p, &mut aux);
+            crate::node_table::move_mesh_triangle(&rows, p, &mut aux);
             if p.node_slot().is_some() {
+                let mesh = p.type_info[0] == crate::primitives::PrimitiveType::Mesh as u32;
                 *p = crate::node_table::resolve_primitive(&rows, p);
+                if mesh {
+                    crate::node_table::settle_mesh_triangle(p, &aux);
+                }
             }
         }
         resolved.aux_data = aux;

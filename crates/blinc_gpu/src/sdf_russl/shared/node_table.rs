@@ -82,6 +82,18 @@ russl::russl! {
         return p;
     }
 
+    // `point` as it is drawn under the delta of `node`: scaled about the pivot, turned, moved.
+    pub fn node_point(point: Vec2, node: NodeRow) -> Vec2 {
+        let rx = (point.x - node.pivot.x) * node.motion.z;
+        let ry = (point.y - node.pivot.y) * node.motion.w;
+        let sin_d = sin(node.pivot.z);
+        let cos_d = cos(node.pivot.z);
+        return Vec2::new(
+            node.pivot.x + rx * cos_d - ry * sin_d + node.motion.x,
+            node.pivot.y + rx * sin_d + ry * cos_d + node.motion.y
+        );
+    }
+
     // `p_in` as it is drawn under the delta of `node`.
     // `depth` is the row's place in the primitive's chain, zero for the node's own.
     pub fn apply_node(p_in: Primitive, node: NodeRow, depth: u32) -> Primitive {
@@ -150,6 +162,23 @@ russl::russl! {
             -a * sin_d + c * cos_d,
             -b * sin_d + d * cos_d
         );
+
+        // A mesh triangle's corners are moved by the vertex stage, with the whole chain, so its
+        // turn is not left in the rotation and the affine, which would take a fragment's position
+        // back through it. The geometry of its gradient moves the same way, a row at a time.
+        if p.type_info.x == 9u32 {
+            if p.type_info.y == 1u32 {
+                let g0 = node_point(Vec2::new(p.gradient_params.x, p.gradient_params.y), node);
+                let g1 = node_point(Vec2::new(p.gradient_params.z, p.gradient_params.w), node);
+                p.gradient_params = Vec4::new(g0.x, g0.y, g1.x, g1.y);
+            } else if p.type_info.y == 2u32 {
+                let g = node_point(Vec2::new(p.gradient_params.x, p.gradient_params.y), node);
+                p.gradient_params = Vec4::new(g.x, g.y, p.gradient_params.z * k, p.gradient_params.w);
+            }
+            p.rotation.x = 0.0;
+            p.rotation.y = 1.0;
+            p.local_affine = Vec4::new(1.0, 0.0, 0.0, 1.0);
+        }
 
         p.color.w = p.color.w * opacity;
         p.color2.w = p.color2.w * opacity;

@@ -199,3 +199,27 @@ fn a_row_moves_and_fades_what_names_it() {
     let at_rest = draw(&mut off, scene());
     assert_ne!(compare(&at_rest, &actual), (0, 0), "the row moved nothing");
 }
+
+/// A mesh triangle's corners are aux rows, so the passes that apply the rows on the CPU give it a
+/// moved copy of them, and leave the rows the batch had as they were.
+#[test]
+fn a_mesh_triangle_under_a_row_is_resolved_with_its_corners_moved() {
+    let Some(r) = renderer(true) else {
+        return;
+    };
+    let row = NodeRow::new([5.0, -3.0], [1.0; 2], [0.0; 2], 0.0, 1.0, None);
+    assert!(r.set_node_rows(&[row]));
+    let mut triangle = GpuPrimitive::rect(10.0, 20.0, 30.0, 40.0);
+    triangle.type_info[0] = PrimitiveType::Mesh as u32;
+    triangle.set_node_slot(Some(0));
+    let mut batch = PrimitiveBatch::new();
+    batch.primitives = vec![triangle];
+    batch.aux_data = vec![[10.0, 20.0, 40.0, 20.0], [25.0, 60.0, 0.0, 0.0]];
+    let resolved = r.with_node_rows_applied(&batch);
+    let drawn = resolved.primitives[0];
+    assert_eq!(drawn.node_slot(), None);
+    let at = drawn.border[2] as usize;
+    assert_eq!(resolved.aux_data[at], [15.0, 17.0, 45.0, 17.0]);
+    assert_eq!(resolved.aux_data[at + 1][..2], [30.0, 57.0]);
+    assert_eq!(resolved.aux_data[0], [10.0, 20.0, 40.0, 20.0]);
+}

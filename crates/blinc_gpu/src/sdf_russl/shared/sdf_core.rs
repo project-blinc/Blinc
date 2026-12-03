@@ -5,7 +5,7 @@
 
 russl::russl! {
     use super::common::{sd_circle, sd_ellipse, sd_shaped_rect, quarter_ellipse_sdf, erf, apply_css_filter, border_side_color};
-    use super::access::{UNIFORMS, GLYPH_ATLAS, GLYPH_SAMPLER, COLOR_GLYPH_ATLAS, prim, path_clip_alpha};
+    use super::access::{UNIFORMS, GLYPH_ATLAS, GLYPH_SAMPLER, COLOR_GLYPH_ATLAS, prim, path_clip_alpha, node_chain_point};
     use super::aux_data::aux;
     use super::clip::{calculate_clip_alpha, calculate_polygon_clip_alpha, gradient_table_color, abi_shape_clip_alpha, linear_rect_coverage};
 
@@ -239,6 +239,8 @@ russl::russl! {
                 2u32 => { pos = pack1.xy; mesh_bary = Vec3::new(0.0, 0.0, 1.0); }
                 _ => { pos = pack0.xy; mesh_bary = Vec3::new(1.0, 0.0, 0.0); }
             }
+            // The corners are as they were painted; the node's rows, if it has them, move them.
+            pos = node_chain_point(p.node_slot.x as u32, pos);
         }
         out.mesh_bary = mesh_bary;
         #endif

@@ -4,7 +4,7 @@ All notable changes to `blinc_app` will be documented in this file.
 
 ## [Unreleased]
 
-- A scrolled page with a filled path, such as the pie of a chart, stays on rows when the rows are applied on the CPU. The triangles of the fill move with the page, and each scroll frame no longer paints the whole page. With the node table on, such a frame is still painted in full.
+- A scrolled page with a filled path, such as the pie of a chart, stays on rows. The triangles of the fill move with the page, and each scroll frame no longer paints the whole page. This holds with the rows applied on the CPU and with the node table. A fill with per-vertex colours, which `BLINC_MULTISTOP_VERTEX` turns on, still makes the node table paint the frame in full.
 
 - A bound node that moves inside a scroll container draws its text where a full paint puts it, also after it stops. The same holds in content with a clip of its own. Before, the text kept its rest positions while the node moved, up to half a pixel off.
 

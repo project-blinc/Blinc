@@ -2415,14 +2415,12 @@ const ON_ROWS: &[&str] = &[
     "scroll grouped icons",
     "scroll turned icons",
     "scroll a page with clips of its own",
+    "scroll canvases that fill paths",
+    "motion, a path fill",
     "scroll a list",
     "scroll a list, scrollbar always",
     "scroll a list, no scrollbar",
 ];
-
-/// Scenes the CPU rows move alone but the node table's shaders cannot yet: mesh triangles, the
-/// fills of a path, are moved by the CPU rows and make the table decline the frame.
-const ON_CPU_ROWS: &[&str] = &["scroll canvases that fill paths", "motion, a path fill"];
 
 /// Paint every scene with the node table and hold the ones it moves alone to the vector paint.
 /// Every scene on `path` is held to the vector paint, and those in `ON_ROWS` must be moved by
@@ -2452,9 +2450,7 @@ fn rows_against_the_reference(path: Path) {
             .iter()
             .filter(|p| p.starts_with("full") || !p.ends_with("rows:applied"))
             .count();
-        let held_to_rows = ON_ROWS.contains(&report.name)
-            || (matches!(path, Path::Rows) && ON_CPU_ROWS.contains(&report.name));
-        if on_patcher > 0 && held_to_rows {
+        if on_patcher > 0 && ON_ROWS.contains(&report.name) {
             off.push(format!(
                 "{}: {on_patcher} of {} frames were not moved by rows",
                 report.name, report.steps
