@@ -393,6 +393,13 @@ jobs:
         if: github.event_name != 'pull_request' && vars.ASSET_BASE_URL != ''
         run: python3 scripts/book_cdn.py verify --base "${{ vars.ASSET_BASE_URL }}" --objects target/asset-origin --origin "https://$(tr -d '[:space:]' < web/CNAME)"
 
+      # The artifact action leaves hidden files out unless told to keep them, and the site has always
+      # been published without them, apart from .well-known. So the other hidden paths, such as
+      # .nojekyll from GitHub Pages, are removed first, and then hidden files are kept.
+      - name: Leave out hidden files except .well-known
+        if: github.event_name != 'pull_request' && vars.ASSET_BASE_URL != ''
+        run: find target/site -mindepth 1 -name '.*' ! -path 'target/site/.well-known' ! -path 'target/site/.well-known/*' -prune -print -exec rm -rf {} +
+
       - name: Upload artifact
         if: github.event_name != 'pull_request' && vars.ASSET_BASE_URL != ''
         uses: actions/upload-artifact@v4
@@ -400,6 +407,7 @@ jobs:
           name: site
           path: target/site
           if-no-files-found: error
+          include-hidden-files: true
 
   deploy:
     name: Deploy to Cloudflare
