@@ -11,6 +11,9 @@ All notable changes to `blinc_gpu` will be documented in this file.
 - On a GPU without compute shaders, particles are not drawn and compiling a compute flow returns an error.
 - A machine whose EGL has no display no longer panics as the renderer looks for an OpenGL adapter. The renderer keeps the adapter it has.
 
+### Fixed
+- A notch shape draws its top and bottom modifiers (scoop, bulge, cut, peak) on drivers that run a switched-off corner flare anyway. The ellipse distance keeps its radii above zero, so the flare cannot spoil the distance with a division by zero.
+
 ### Breaking
 - The `fuchsia` feature is removed.
 - `GpuRenderer::apply_blur` takes a `BlurQuality` in place of a pass count. `apply_blur_with_alpha`, `apply_shadow_blur` and `BlurUniforms` are removed.
