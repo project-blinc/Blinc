@@ -6,7 +6,7 @@
 [![Crates.io](https://img.shields.io/crates/v/blinc_app.svg)](https://crates.io/crates/blinc_app)
 [![License](https://img.shields.io/badge/license-Apache--2.0-green.svg)](LICENSE)
 [![Blinc Book](https://img.shields.io/badge/Blinc_Book-blue.svg?logo=gitbook&logoColor=white)](https://project-blinc.github.io/Blinc)
-[![Live Demos](https://img.shields.io/badge/Live_Demos-WebGPU-orange.svg)](https://project-blinc.github.io/Blinc/web/example-gallery.html)
+[![Live Demos](https://img.shields.io/badge/Live_Demos-WebGPU-orange.svg)](https://blinc.rs/components/)
 [![Discord](https://img.shields.io/badge/Discord-Join-5865F2.svg?logo=discord&logoColor=white)](https://discord.gg/WXADUBBgzP)
 
 ![Blinc components, each one playing](https://raw.githubusercontent.com/project-blinc/Blinc/main/docs/images/blinc-components.gif)
