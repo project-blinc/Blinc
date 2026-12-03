@@ -642,12 +642,17 @@ impl NodeRows {
 
     /// Say, on each primitive that has a clip, which rows move it. `false` when one cannot, or
     /// when a path must move and `paths` says nothing here can take it back.
-    fn follow_clips(&mut self, prims: &mut [GpuPrimitive], paths: bool) -> bool {
+    fn follow_clips(&mut self, prims: &mut [GpuPrimitive], paths: bool, meshes: bool) -> bool {
         for p in prims {
             let Some(row) = p.node_slot() else { continue };
-            // A mesh triangle's corners are positions in the aux rows, which a row does not move
-            // (a chart's pie, drawn once, would stay where it was painted).
-            if p.type_info[0] == 9 {
+            // A mesh triangle's corners are positions in the aux rows. Rows applied on the CPU
+            // move them in `resolve_batch`; the node table's shader does not, so a chart's pie,
+            // drawn once, would stay where it was painted.
+            // One clipped by a polygon, or in a frame of its own, is tested against its bounds, which
+            // the CPU rows replace with the box of the moved corners.
+            if p.type_info[0] == 9
+                && (!meshes || p.type_info[2] == 4 || p.local_clip_bounds[2] > 0.0)
+            {
                 return false;
             }
             // A rect cut by a clip that stays cannot be moved whole; the painter makes the part
@@ -717,8 +722,14 @@ impl NodeRows {
         let mut prims = batch.primitives.clone();
         for p in &mut prims {
             blinc_gpu::node_table::follow_path_clip(&self.rows, p, &mut batch.aux_data);
+            blinc_gpu::node_table::move_mesh_triangle(&self.rows, p, &mut batch.aux_data);
         }
-        let resolved = self.resolve_primitives(&prims);
+        let mut resolved = self.resolve_primitives(&prims);
+        for (before, after) in prims.iter().zip(&mut resolved) {
+            if before.type_info[0] == 9 && before.node_slot().is_some() {
+                blinc_gpu::node_table::settle_mesh_triangle(after, &batch.aux_data);
+            }
+        }
         let placed: Vec<_> = batch
             .dynamic_images
             .iter()
@@ -1216,6 +1227,8 @@ impl NodeRows {
         dpi: f32,
         adopt: bool,
     ) -> Outcome {
+        // Without a table the rows are applied on the CPU, which can move what the shaders cannot.
+        let meshes = !renderer.node_table_enabled();
         let has_text = text
             .as_ref()
             .is_some_and(|t| !t.primitives.is_empty() || !t.glyphs.is_empty());
@@ -1257,7 +1270,7 @@ impl NodeRows {
             self.epoch = epoch;
             self.rows.clear();
             let mut primitives = std::mem::take(&mut batch.primitives);
-            let followed = self.follow_clips(&mut primitives, true);
+            let followed = self.follow_clips(&mut primitives, true, meshes);
             batch.primitives = primitives;
             if !followed || !self.give_dynamic_image_slots(batch, &by_ordinal) {
                 return self.decline(true, batch, text, bindings);
@@ -1268,7 +1281,7 @@ impl NodeRows {
                 }
                 text.node_slots_epoch = epoch;
                 let mut primitives = std::mem::take(&mut text.primitives);
-                let followed = self.follow_clips(&mut primitives, true);
+                let followed = self.follow_clips(&mut primitives, true, meshes);
                 text.primitives = primitives;
                 if !followed {
                     return self.decline(true, batch, Some(text), bindings);

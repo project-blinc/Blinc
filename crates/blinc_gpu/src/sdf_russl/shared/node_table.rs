@@ -112,7 +112,10 @@ russl::russl! {
         let nh = h * sy;
         p.bounds = Vec4::new(ncx - nw * 0.5, ncy - nh * 0.5, nw, nh);
         let k = sqrt(abs(sx * sy));
-        p.corner_radius = p.corner_radius * k;
+        // A mesh triangle's corner radius is the silhouette flags of its three edges.
+        if p.type_info.x != 9u32 {
+            p.corner_radius = p.corner_radius * k;
+        }
         // A clip of the node's own, or of an ancestor that moves, is moved by the rows from its
         // depth up: scaled and moved like the bounds, without the turn.
         if p.node_slot.y > 0.5 && depth + 1u32 >= (p.node_slot.y as u32) {
@@ -125,7 +128,7 @@ russl::russl! {
             p.clip_bounds = Vec4::new(ncx2 - cw * sx * 0.5, ncy2 - ch * sy * 0.5, cw * sx, ch * sy);
             p.clip_radius = p.clip_radius * k;
         }
-        // A mesh triangle keeps a triangle count and an offset in its border and has no shadow.
+        // A mesh triangle keeps an offset in its border and has no shadow.
         if p.type_info.x != 9u32 {
             p.border = p.border * k;
             p.shadow = p.shadow * k;

@@ -204,8 +204,11 @@ impl NodeRow {
         let (nw, nh) = (w * sx, h * sy);
         p.bounds = [ncx - nw * 0.5, ncy - nh * 0.5, nw, nh];
         let k = (sx * sy).abs().sqrt();
-        for length in &mut p.corner_radius {
-            *length *= k;
+        // A mesh triangle's corner radius is the silhouette flags of its three edges.
+        if p.type_info[0] != 9 {
+            for length in &mut p.corner_radius {
+                *length *= k;
+            }
         }
         if p.node_clip_from().is_some_and(|from| depth >= from) {
             let [cx, cy, cw, ch] = p.clip_bounds;
@@ -448,6 +451,91 @@ pub fn follow_path_clip(rows: &[NodeRow], p: &mut GpuPrimitive, aux: &mut Vec<[f
     p.set_node_path_from(None);
 }
 
+/// For a renderer that applies the rows itself: give the mesh triangle `p` a copy of its aux rows
+/// in `aux` as the shaders would draw it under its node's rows: its corners moved by the chain,
+/// the alpha of its vertex colours multiplied by the chain's opacity, and the geometry of a
+/// gradient fill moved with it. The solid colour, the bounds and the clip are left to
+/// [`resolve_primitive`]. Run before the slot is cleared; `p` is left alone when it is not a mesh
+/// triangle, names no row or has no rows to copy.
+pub fn move_mesh_triangle(rows: &[NodeRow], p: &mut GpuPrimitive, aux: &mut Vec<[f32; 4]>) {
+    // Each triangle has five aux rows: the corners in two, a colour for each corner in three.
+    const MESH_ROWS: usize = 5;
+    if p.type_info[0] != 9 {
+        return;
+    }
+    let Some(slot) = p.node_slot() else {
+        return;
+    };
+    let base = p.border[2] as usize;
+    if base + MESH_ROWS > aux.len() {
+        return;
+    }
+    let moved = chain(rows, slot);
+    let [a, b, c, d, tx, ty] = moved.affine;
+    let mv = |x: f32, y: f32| (a * x + c * y + tx, b * x + d * y + ty);
+    let at = aux.len();
+    aux.extend_from_within(base..base + MESH_ROWS);
+    let [x0, y0, x1, y1] = aux[at];
+    let (x0, y0) = mv(x0, y0);
+    let (x1, y1) = mv(x1, y1);
+    aux[at] = [x0, y0, x1, y1];
+    let [x2, y2, zw0, zw1] = aux[at + 1];
+    let (x2, y2) = mv(x2, y2);
+    aux[at + 1] = [x2, y2, zw0, zw1];
+    for colour in &mut aux[at + 2..at + MESH_ROWS] {
+        colour[3] *= moved.opacity;
+    }
+    // A gradient is in screen space like the corners: a linear one by its two ends, a radial one
+    // by its centre and its radius.
+    match p.type_info[1] {
+        1 => {
+            let [gx0, gy0, gx1, gy1] = p.gradient_params;
+            let (gx0, gy0) = mv(gx0, gy0);
+            let (gx1, gy1) = mv(gx1, gy1);
+            p.gradient_params = [gx0, gy0, gx1, gy1];
+        }
+        2 => {
+            let [gx, gy, radius, w] = p.gradient_params;
+            let (gx, gy) = mv(gx, gy);
+            p.gradient_params = [gx, gy, radius * moved.scale, w];
+        }
+        _ => {}
+    }
+    p.border[2] = at as f32;
+}
+
+/// The mesh triangle `p`, after [`resolve_primitive`] and [`move_mesh_triangle`], for a renderer
+/// that applies the rows itself. The turn is in its corners, so nothing is left to turn it back
+/// when a fragment's position is taken into the primitive's frame, and the quad a renderer with no
+/// vertex stage for triangles draws is the box of the moved corners.
+pub fn settle_mesh_triangle(p: &mut GpuPrimitive, aux: &[[f32; 4]]) {
+    if p.type_info[0] != 9 {
+        return;
+    }
+    let base = p.border[2] as usize;
+    let (Some(first), Some(second)) = (aux.get(base), aux.get(base + 1)) else {
+        return;
+    };
+    let xs = [first[0], first[2], second[0]];
+    let ys = [first[1], first[3], second[1]];
+    let (left, right) = xs
+        .iter()
+        .fold((f32::MAX, f32::MIN), |(lo, hi), &x| (lo.min(x), hi.max(x)));
+    let (top, bottom) = ys
+        .iter()
+        .fold((f32::MAX, f32::MIN), |(lo, hi), &y| (lo.min(y), hi.max(y)));
+    // A pixel of margin keeps an edge that falls on the box's own from being cut off.
+    p.bounds = [
+        left - 1.0,
+        top - 1.0,
+        right - left + 2.0,
+        bottom - top + 2.0,
+    ];
+    p.rotation[0] = 0.0;
+    p.rotation[1] = 1.0;
+    p.local_affine = [1.0, 0.0, 0.0, 1.0];
+}
+
 /// `image` as the rows draw it: its quad moved, scaled and turned by the chain from its row, its
 /// opacity multiplied, its shape clip taken back through the rows it follows, and its clip rect
 /// moved by those it follows, which neither turn nor shear. The image as it is when it names no
@@ -545,6 +633,105 @@ mod tests {
                 "{height} rounded {rounded}"
             );
         }
+    }
+
+    /// A mesh triangle at aux offset 2, with a colour for each corner.
+    fn triangle() -> (GpuPrimitive, Vec<[f32; 4]>) {
+        let mut p = GpuPrimitive::rect(10.0, 20.0, 30.0, 40.0);
+        p.type_info[0] = 9;
+        p.border[2] = 2.0;
+        p.set_node_slot(Some(0));
+        let aux = vec![
+            [7.0; 4],
+            [7.0; 4],
+            [10.0, 20.0, 40.0, 20.0],
+            [25.0, 60.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0, 1.0],
+            [0.0, 1.0, 0.0, 1.0],
+            [0.0, 0.0, 1.0, 1.0],
+        ];
+        (p, aux)
+    }
+
+    #[test]
+    fn a_mesh_triangle_gets_corners_where_its_rows_put_them() {
+        let (mut p, mut aux) = triangle();
+        let rows = [NodeRow::new(
+            [5.0, -3.0],
+            [2.0; 2],
+            [10.0, 20.0],
+            0.0,
+            0.5,
+            None,
+        )];
+        move_mesh_triangle(&rows, &mut p, &mut aux);
+        // The copy is at the end, and the original is as it was.
+        assert_eq!(p.border[2], 7.0);
+        assert_eq!(aux.len(), 12);
+        assert_eq!(aux[2], [10.0, 20.0, 40.0, 20.0]);
+        // Scaled by two about (10, 20), then moved by (5, -3).
+        assert_eq!(aux[7], [15.0, 17.0, 75.0, 17.0]);
+        assert_eq!(aux[8][..2], [45.0, 97.0]);
+        // The colours of the corners are fainter by the opacity, and their hues are as they were.
+        assert_eq!(aux[9], [1.0, 0.0, 0.0, 0.5]);
+        assert_eq!(aux[11], [0.0, 0.0, 1.0, 0.5]);
+    }
+
+    #[test]
+    fn a_mesh_triangle_matches_the_chain_of_its_rows_for_every_corner() {
+        let (mut p, mut aux) = triangle();
+        let rows = [
+            NodeRow::new([7.0, -3.0], [1.5, 1.5], [30.0, 20.0], 0.4, 0.5, Some(1)),
+            NodeRow::new([-5.0, 9.0], [0.8, 0.8], [80.0, 50.0], -0.2, 0.5, None),
+        ];
+        move_mesh_triangle(&rows, &mut p, &mut aux);
+        let [a, b, c, d, tx, ty] = chain(&rows, 0).affine;
+        let painted = [(10.0, 20.0), (40.0, 20.0), (25.0, 60.0)];
+        let drawn = [
+            (aux[7][0], aux[7][1]),
+            (aux[7][2], aux[7][3]),
+            (aux[8][0], aux[8][1]),
+        ];
+        for (corner, ((x, y), (dx, dy))) in painted.into_iter().zip(drawn).enumerate() {
+            let (ex, ey) = (a * x + c * y + tx, b * x + d * y + ty);
+            assert!(
+                (dx - ex).abs() < 1e-3 && (dy - ey).abs() < 1e-3,
+                "corner {corner}"
+            );
+        }
+        assert!((aux[9][3] - 0.25).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_gradient_on_a_mesh_triangle_moves_with_its_corners() {
+        let rows = [NodeRow::new([4.0, 6.0], [2.0; 2], [0.0; 2], 0.0, 1.0, None)];
+        let (mut linear, mut aux) = triangle();
+        linear.type_info[1] = 1;
+        linear.gradient_params = [10.0, 20.0, 40.0, 20.0];
+        move_mesh_triangle(&rows, &mut linear, &mut aux);
+        assert_eq!(linear.gradient_params, [24.0, 46.0, 84.0, 46.0]);
+        let (mut radial, mut aux) = triangle();
+        radial.type_info[1] = 2;
+        radial.gradient_params = [10.0, 20.0, 15.0, 0.0];
+        move_mesh_triangle(&rows, &mut radial, &mut aux);
+        assert_eq!(radial.gradient_params, [24.0, 46.0, 30.0, 0.0]);
+    }
+
+    #[test]
+    fn only_a_mesh_triangle_with_a_row_and_rows_to_copy_is_moved() {
+        let rows = [NodeRow::new([5.0, 0.0], [1.0; 2], [0.0; 2], 0.0, 1.0, None)];
+        let (mut plain, mut aux) = triangle();
+        plain.type_info[0] = 0;
+        move_mesh_triangle(&rows, &mut plain, &mut aux);
+        assert_eq!((plain.border[2], aux.len()), (2.0, 7));
+        let (mut free, mut aux) = triangle();
+        free.set_node_slot(None);
+        move_mesh_triangle(&rows, &mut free, &mut aux);
+        assert_eq!((free.border[2], aux.len()), (2.0, 7));
+        let (mut short, mut aux) = triangle();
+        short.border[2] = 4.0;
+        move_mesh_triangle(&rows, &mut short, &mut aux);
+        assert_eq!((short.border[2], aux.len()), (4.0, 7));
     }
 
     #[test]

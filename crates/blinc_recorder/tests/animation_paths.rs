@@ -1610,6 +1610,95 @@ fn motion_svg_scene(name: &'static str) -> Scene {
     }
 }
 
+/// A card holding a canvas that fills paths, a solid one and two with a two-stop gradient, drawn
+/// once, under a motion container that moves, scales, turns and fades in a scroll container: the
+/// triangles of the fills follow the card's rows. A canvas outside a scroll container is replayed
+/// on every fast frame, and one that fills a path is painted in full then.
+fn motion_path_scene() -> Scene {
+    let steps = 12;
+    Scene {
+        name: "motion, a path fill",
+        steps,
+        step_ms: 16,
+        build: Box::new(move |ui| {
+            let (x, s, r, o) = (
+                bound(ui, 0.0),
+                bound(ui, 1.0),
+                bound(ui, 0.0),
+                bound(ui, 1.0),
+            );
+            let handles = (x.clone(), s.clone(), r.clone(), o.clone());
+            ui.mount(move |_| {
+                let fills = blinc_layout::canvas::canvas(move |ctx, bounds| {
+                    use blinc_core::{Brush, DrawContext, Gradient, Path, Point};
+                    let h = bounds.height;
+                    let solid = Path::new()
+                        .move_to(4.0, h - 4.0)
+                        .line_to(18.0, 4.0)
+                        .line_to(32.0, h - 4.0)
+                        .close();
+                    ctx.fill_path(&solid, Color::rgb(0.9, 0.3, 0.5).into());
+                    let linear = Path::new()
+                        .move_to(38.0, 4.0)
+                        .line_to(68.0, 4.0)
+                        .line_to(68.0, h - 4.0)
+                        .line_to(38.0, h - 4.0)
+                        .close();
+                    ctx.fill_path(
+                        &linear,
+                        Brush::Gradient(Gradient::linear(
+                            Point::new(38.0, 0.0),
+                            Point::new(68.0, 0.0),
+                            Color::rgb(1.0, 0.9, 0.2),
+                            Color::rgb(0.1, 0.3, 0.9),
+                        )),
+                    );
+                    let radial = Path::new()
+                        .move_to(74.0, h * 0.5)
+                        .line_to(86.0, 4.0)
+                        .line_to(98.0, h * 0.5)
+                        .line_to(86.0, h - 4.0)
+                        .close();
+                    ctx.fill_path(
+                        &radial,
+                        Brush::Gradient(Gradient::radial(
+                            Point::new(86.0, h * 0.5),
+                            16.0,
+                            Color::rgb(1.0, 1.0, 1.0),
+                            Color::rgb(0.1, 0.6, 0.3),
+                        )),
+                    );
+                })
+                // Drawn once, as a chart that is not animating is.
+                .redraw_while(|| false)
+                .w(102.0)
+                .h(44.0);
+                stage().child(
+                    scroll().w(220.0).h(160.0).child(
+                        card(false)
+                            .child(fills)
+                            .motion()
+                            .translate_x(x.clone())
+                            .scale(s.clone())
+                            .rotate(r.clone())
+                            .opacity(o.clone()),
+                    ),
+                )
+            });
+            Box::new(move |_, step| {
+                let t = (step + 1) as f32 / steps as f32;
+                let set = |v: &Arc<Mutex<AnimatedValue>>, value: f32| {
+                    v.lock().unwrap().set_immediate(value)
+                };
+                set(&handles.0, 50.0 * t);
+                set(&handles.1, 1.0 + 0.3 * t);
+                set(&handles.2, 30.0 * t);
+                set(&handles.3, 1.0 - 0.5 * t);
+            })
+        }),
+    }
+}
+
 /// A scroll list beside a card that moves, as in a window where other things are animating: the
 /// rows that move the card move the list too.
 fn scroll_beside_movers_scene() -> Scene {
@@ -2048,6 +2137,7 @@ fn scenes() -> Vec<Scene> {
         scroll_grouped_icons_scene("scroll grouped icons"),
         scroll_turned_icons_scene("scroll turned icons"),
         scroll_canvas_paths_scene("scroll canvases that fill paths"),
+        motion_path_scene(),
         transition_scene("css transition", true),
         transition_scene("css transition, no text", false),
         transition_css_scene(
@@ -2330,6 +2420,10 @@ const ON_ROWS: &[&str] = &[
     "scroll a list, no scrollbar",
 ];
 
+/// Scenes the CPU rows move alone but the node table's shaders cannot yet: mesh triangles, the
+/// fills of a path, are moved by the CPU rows and make the table decline the frame.
+const ON_CPU_ROWS: &[&str] = &["scroll canvases that fill paths", "motion, a path fill"];
+
 /// Paint every scene with the node table and hold the ones it moves alone to the vector paint.
 /// Every scene on `path` is held to the vector paint, and those in `ON_ROWS` must be moved by
 /// rows.
@@ -2358,7 +2452,9 @@ fn rows_against_the_reference(path: Path) {
             .iter()
             .filter(|p| p.starts_with("full") || !p.ends_with("rows:applied"))
             .count();
-        if on_patcher > 0 && ON_ROWS.contains(&report.name) {
+        let held_to_rows = ON_ROWS.contains(&report.name)
+            || (matches!(path, Path::Rows) && ON_CPU_ROWS.contains(&report.name));
+        if on_patcher > 0 && held_to_rows {
             off.push(format!(
                 "{}: {on_patcher} of {} frames were not moved by rows",
                 report.name, report.steps

@@ -4,6 +4,8 @@ All notable changes to `blinc_app` will be documented in this file.
 
 ## [Unreleased]
 
+- A scrolled page with a filled path, such as the pie of a chart, stays on rows when the rows are applied on the CPU. The triangles of the fill move with the page, and each scroll frame no longer paints the whole page. With the node table on, such a frame is still painted in full.
+
 - A bound node that moves inside a scroll container draws its text where a full paint puts it, also after it stops. The same holds in content with a clip of its own. Before, the text kept its rest positions while the node moved, up to half a pixel off.
 
 - A window resize merges the app's build into the render tree that is there and lays it out for the new size, as any other rebuild does. It replaced the whole tree each time, so scroll positions, animations in flight and the tree's caches were dropped, and each event cost a full tree build, style pass and layout. On the cn demo a live resize now takes a median of 23 ms a frame where it took 64 ms, with 64% fewer instructions and 40% of the peak memory. The result is the one a window opened at the new size has, boxes and pixels, which a test checks over five scenes and six size paths. A scroll container left past the end of its content by a taller window is put back in range. A scale factor change or a theme change still replaces the tree.
