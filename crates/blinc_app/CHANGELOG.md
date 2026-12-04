@@ -4,6 +4,9 @@ All notable changes to `blinc_app` will be documented in this file.
 
 ## [Unreleased]
 
+- The page of the cn demo scrolls on rows. The minimap docked in its code editor is fixed against the editor's own scroll container, and kept the page's scroll container off rows, so every scroll frame was a full paint. In the headless scroll 87 of 90 frames are now a row, with a median render of 0.23 ms where it was 1.64 ms. In a window a frame that leaves the painted window, or meets an image still decoding, is still painted in full, and a rows frame still uploads the content it moves.
+- The `node_rows` trace says where a decline came from, by source location.
+
 - A canvas inside an element that a motion binding moves stays on rows. It is drawn again where it was painted and moves with the element, as a canvas in a scroll container does. Before, every frame that moved such an element painted the whole page. So does a canvas that a box painted after it covers, which is replayed where it was painted and so stays under what covers it.
 
 - A canvas that fills paths, or fills with a gradient of more than two stops, is drawn again in place on a frame that does not use the compositor. Before, it made that frame a full paint.

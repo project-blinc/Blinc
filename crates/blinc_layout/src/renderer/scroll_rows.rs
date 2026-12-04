@@ -4,8 +4,9 @@
 //! at that paint, and a frame in which only the offset changed writes a row for the change instead
 //! of walking and painting the content again. The scrollbar is not part of the content: the
 //! renderer draws it each frame from the physics. Content that cannot be moved this way
-//! (something fixed or sticky, an SVG, a canvas, a group, anything already moving) keeps the
-//! container painted as before, and so does a container inside another that is on rows.
+//! (something fixed or sticky against the container, an SVG, a canvas, a group, anything
+//! already moving) keeps the container painted as before, and so does a container inside
+//! another that is on rows.
 
 use super::RenderTree;
 use crate::tree::LayoutNodeId;
@@ -203,7 +204,7 @@ impl RenderTree {
     /// nothing under it moves on its own, draws apart from the batch, or is positioned against
     /// the scroll.
     pub(crate) fn scroll_content_qualifies(&self, node: LayoutNodeId) -> bool {
-        self.children_qualify(node)
+        !self.pins_container(node) && self.children_qualify(node)
     }
 
     fn children_qualify(&self, node: LayoutNodeId) -> bool {

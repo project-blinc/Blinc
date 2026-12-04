@@ -301,10 +301,12 @@ the container too, the binding's change on top of the scroll, and so are
 elements with a `clip-path`, stacks, nested scroll containers and images
 inside groups. A clip inside the container (a card's rounded corners, a nested
 scroll area's viewport) moves with the content while the container's own
-viewport stays. A container holding something fixed or sticky, or a CSS
-animation that is not moved by rows, is painted again on each frame it
-scrolls, and so is a frame where it holds a filled path (a chart's pie or
-donut). Half a second after a container stops scrolling, its content is painted
+viewport stays. A container holding something fixed or sticky against it, or a
+CSS animation that is not moved by rows, is painted again on each frame it
+scrolls. Something fixed or sticky inside a scroll container nested in it, such
+as the minimap docked in a code editor, is positioned against that container
+and moves with its content, so it does not count. Half a second after a
+container stops scrolling, its content is painted
 back into the cached static layer, so a frame at rest draws only what still
 moves, such as a spinner.
 

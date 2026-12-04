@@ -840,9 +840,14 @@ fn main() {
             let _ = ui.paint_timed(true);
         }
         // `COSTS_SNAP_SCROLL=<file.png>`: keep scrolling 36 px a frame and save a frame taken
-        // mid-scroll, with a full paint of the same offset beside it.
+        // mid-scroll, with a full paint of the same offset beside it. `COSTS_SNAP_SCROLL_FRAMES`
+        // is how many frames come before it, six by default: rows drift shows after many.
         if let Ok(file) = std::env::var("COSTS_SNAP_SCROLL") {
-            for _ in 0..6 {
+            let frames = std::env::var("COSTS_SNAP_SCROLL_FRAMES")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(6);
+            for _ in 0..frames {
                 ui.scroll(0.0, -36.0);
                 ui.advance(16);
                 let _ = ui.paint_timed(true);

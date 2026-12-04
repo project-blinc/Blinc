@@ -262,12 +262,37 @@ impl RenderTree {
         };
         let props = &render.props;
         // A transform that does not change is painted with the content, which the row moves
-        // whole; a bound node's row chains to the container's.
-        !props.is_fixed
-            && !props.is_sticky
-            && !self.is_layout_animating(node)
-            && !props.is_overlay_root
-            && !props.is_glass()
+        // whole; a bound node's row chains to the container's. What is fixed or sticky is asked
+        // of the container it is positioned against, in `pins_container`.
+        !self.is_layout_animating(node) && !props.is_overlay_root && !props.is_glass()
+    }
+
+    /// Whether something under the scroll container `container` is fixed or sticky against it:
+    /// the nearest scroll container above it is `container`, so it would have to stay where it is
+    /// as the content moves. A scroll container under `container` is its own scope: what it holds
+    /// is positioned against it and moves with it, so the search stops there, though its own box
+    /// counts.
+    pub(super) fn pins_container(&self, container: LayoutNodeId) -> bool {
+        self.memo(
+            |c| &mut c.pins,
+            container,
+            || {
+                let mut stack = self.layout_tree.children(container);
+                while let Some(node) = stack.pop() {
+                    if self
+                        .render_nodes
+                        .get(&node)
+                        .is_some_and(|n| n.props.is_fixed || n.props.is_sticky)
+                    {
+                        return true;
+                    }
+                    if !self.is_scroll_container(node) {
+                        stack.extend(self.layout_tree.children(node));
+                    }
+                }
+                false
+            },
+        )
     }
 
     /// What keeps the content of the scroll container `container` off rows: for each reason, how
@@ -277,17 +302,28 @@ impl RenderTree {
         container: LayoutNodeId,
     ) -> std::collections::BTreeMap<&'static str, usize> {
         let mut out = std::collections::BTreeMap::new();
-        let mut stack = self.layout_tree.children(container);
+        let mut stack: Vec<(LayoutNodeId, bool)> = self
+            .layout_tree
+            .children(container)
+            .into_iter()
+            .map(|child| (child, false))
+            .collect();
         let status = self.current_animation_status.borrow();
-        while let Some(node) = stack.pop() {
-            stack.extend(self.layout_tree.children(node));
+        while let Some((node, shielded)) = stack.pop() {
+            let shielded_below = shielded || self.is_scroll_container(node);
+            stack.extend(
+                self.layout_tree
+                    .children(node)
+                    .into_iter()
+                    .map(|child| (child, shielded_below)),
+            );
             let reason = match self.render_nodes.get(&node) {
                 None => None,
                 Some(render) => {
                     let p = &render.props;
-                    if p.is_fixed {
+                    if p.is_fixed && !shielded {
                         Some("fixed")
-                    } else if p.is_sticky {
+                    } else if p.is_sticky && !shielded {
                         Some("sticky")
                     } else if self.is_layout_animating(node) {
                         Some("layout animation")

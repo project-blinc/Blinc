@@ -1188,6 +1188,101 @@ fn scroll_covered_canvas_scene(name: &'static str) -> Scene {
     }
 }
 
+/// A scrolled page with an editor-like box in the middle of it: a scroll container of its own,
+/// scrolled a little, with a panel fixed at its right edge, which stays in the box's view while the
+/// box's text scrolls under it. Against the box the panel is fixed; against the page it moves with
+/// the box, so the page's row carries it. With `badge`, a badge is fixed in the page's own view
+/// instead, which the row cannot carry.
+fn scroll_pinned_scene(name: &'static str, badge: bool) -> Scene {
+    let steps = 20;
+    Scene {
+        name,
+        steps,
+        step_ms: 16,
+        build: Box::new(move |ui| {
+            let page = blinc_layout::selector::ScrollRef::new();
+            let page_bound = page.clone();
+            let inner = blinc_layout::selector::ScrollRef::new();
+            let inner_bound = inner.clone();
+            let inner_driven = inner.clone();
+            ui.mount(move |_| {
+                let row = |i: usize| {
+                    div()
+                        .w(W as f32 - 28.0)
+                        .h(22.0)
+                        .rounded(5.0)
+                        .bg(Color::rgb(0.2, 0.45, 0.7))
+                        .flex_row()
+                        .items_center()
+                        .child(text(format!("Row {i}")).size(12.0).color(Color::WHITE))
+                };
+                let mut lines = div().flex_col().w(180.0);
+                lines = lines.child(
+                    div()
+                        .fixed()
+                        .top(0.0)
+                        .right(0.0)
+                        .w(24.0)
+                        .h(36.0)
+                        .bg(Color::rgb(0.9, 0.7, 0.2)),
+                );
+                for i in 0..12 {
+                    lines = lines.child(
+                        div()
+                            .w(150.0)
+                            .h(18.0)
+                            .bg(if i % 2 == 0 {
+                                Color::rgb(0.25, 0.28, 0.35)
+                            } else {
+                                Color::rgb(0.3, 0.33, 0.4)
+                            })
+                            .child(text(format!("line {i}")).size(11.0).color(Color::WHITE)),
+                    );
+                }
+                let editor = scroll().bind(&inner_bound).w(180.0).h(80.0).child(lines);
+                let mut list = div().flex_col().gap(2.0).w(W as f32 - 20.0).p(2.0);
+                for i in 0..4 {
+                    list = list.child(row(i));
+                }
+                list = list.child(editor);
+                for i in 4..40 {
+                    list = list.child(row(i));
+                }
+                if badge {
+                    list = list.child(
+                        div()
+                            .fixed()
+                            .top(6.0)
+                            .right(6.0)
+                            .w(30.0)
+                            .h(16.0)
+                            .rounded(4.0)
+                            .bg(Color::rgb(0.8, 0.2, 0.3)),
+                    );
+                }
+                div()
+                    .w(W as f32)
+                    .h(H as f32)
+                    .bg(Color::rgb(0.09, 0.1, 0.13))
+                    .child(
+                        scroll()
+                            .bind(&page_bound)
+                            .w(W as f32)
+                            .h(H as f32)
+                            .child(list),
+                    )
+            });
+            Box::new(move |ui, step| {
+                if step == 0 {
+                    inner_driven.set_scroll_offset(0.0, 24.0);
+                }
+                page.set_scroll_offset(0.0, 12.0 * (step + 1) as f32);
+                ui.settle_scroll();
+            })
+        }),
+    }
+}
+
 /// A scrolled list whose rows have a transform of their own, and one row a card a binding moves,
 /// all of which the container's row carries.
 fn scroll_transformed_scene(name: &'static str) -> Scene {
@@ -2591,6 +2686,8 @@ fn scenes() -> Vec<Scene> {
         scroll_translucent_scene("scroll a translucent list"),
         scroll_canvas_scene("scroll a list of canvases"),
         scroll_covered_canvas_scene("scroll canvases under badges"),
+        scroll_pinned_scene("scroll a page with an editor panel", false),
+        scroll_pinned_scene("scroll a page with a fixed badge", true),
         scroll_transformed_scene("scroll a list with transforms and a mover"),
         motion_svg_scene("motion, an svg"),
         spinner_scene("css keyframes, spinners"),
@@ -2916,6 +3013,7 @@ const ON_ROWS: &[&str] = &[
     "scroll a translucent list",
     "scroll a list of canvases",
     "scroll canvases under badges",
+    "scroll a page with an editor panel",
     "scroll a list with transforms and a mover",
     "motion, an svg",
     "css keyframes, spinners",

@@ -1416,6 +1416,7 @@ impl NodeRows {
         Outcome::Applied { active }
     }
 
+    #[track_caller]
     fn decline(
         &mut self,
         slots_given: bool,
@@ -1423,6 +1424,11 @@ impl NodeRows {
         text: Option<&mut TextBatch>,
         bindings: &mut NodeMap<CompositeBindingMeta>,
     ) -> Outcome {
+        tracing::trace!(
+            target: "blinc_app::node_rows",
+            at = %std::panic::Location::caller(),
+            "declined"
+        );
         if slots_given {
             self.release(batch, text, bindings);
         } else {
