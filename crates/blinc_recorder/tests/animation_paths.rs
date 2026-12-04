@@ -323,6 +323,58 @@ fn motion_scene(name: &'static str, channels: Channels, label: bool, steps: usiz
     }
 }
 
+/// [`motion_scene`] with a gradient for the card's background, which the rows move with the card:
+/// linear across it, or radial from its centre.
+fn motion_gradient_scene(name: &'static str, channels: Channels, radial: bool) -> Scene {
+    let steps = 12;
+    Scene {
+        name,
+        steps,
+        step_ms: 16,
+        build: Box::new(move |ui| {
+            let (x, y) = (bound(ui, 0.0), bound(ui, 0.0));
+            let (scale, rotation) = (bound(ui, 1.0), bound(ui, 0.0));
+            let handles = (x.clone(), y.clone(), scale.clone(), rotation.clone());
+            ui.mount(move |_| {
+                use blinc_core::{Brush, Gradient, Point};
+                let brush = if radial {
+                    Brush::Gradient(Gradient::radial(
+                        Point::new(60.0, 32.0),
+                        60.0,
+                        Color::rgb(1.0, 0.9, 0.3),
+                        Color::rgb(0.2, 0.3, 0.9),
+                    ))
+                } else {
+                    Brush::Gradient(Gradient::linear(
+                        Point::new(0.0, 0.0),
+                        Point::new(120.0, 0.0),
+                        Color::rgb(0.4, 0.8, 1.0),
+                        Color::rgb(1.0, 0.5, 0.6),
+                    ))
+                };
+                let mut motion = card(false).background(brush).motion();
+                if channels.translate {
+                    motion = motion.translate_x(x.clone()).translate_y(y.clone());
+                }
+                if channels.scale {
+                    motion = motion.scale(scale.clone());
+                }
+                if channels.rotate {
+                    motion = motion.rotate(rotation.clone());
+                }
+                stage().child(div().w(120.0).h(64.0).child(motion))
+            });
+            Box::new(move |_, step| {
+                let t = (step + 1) as f32 / steps as f32;
+                handles.0.lock().unwrap().set_immediate(60.0 * t);
+                handles.1.lock().unwrap().set_immediate(-30.0 * t);
+                handles.2.lock().unwrap().set_immediate(1.0 + 0.4 * t);
+                handles.3.lock().unwrap().set_immediate(35.0 * t);
+            })
+        }),
+    }
+}
+
 /// A motion container inside another: the outer one moves, the inner one scales and turns about
 /// its own centre, which the outer one has moved.
 fn nested_motion_scene(label: bool, spring: bool) -> Scene {
@@ -1715,7 +1767,7 @@ fn animated_path_fill_scene(name: &'static str, in_scroll: bool) -> Scene {
             ui.mount(move |_| {
                 let shape = k.clone();
                 let fills = blinc_layout::canvas::canvas(move |ctx, bounds| {
-                    use blinc_core::{Brush, DrawContext, Gradient, GradientStop, Path, Point};
+                    use blinc_core::{Brush, Gradient, GradientStop, Path, Point};
                     let h = bounds.height;
                     let lift = 16.0 * shape.lock().unwrap().get();
                     let solid = Path::new()
@@ -1763,7 +1815,7 @@ fn animated_path_fill_scene(name: &'static str, in_scroll: bool) -> Scene {
                 // A fill drawn once ahead of it, so that the rows of the animated canvas are not
                 // the first in the batch.
                 let lead = blinc_layout::canvas::canvas(move |ctx, bounds| {
-                    use blinc_core::{DrawContext, Path};
+                    use blinc_core::Path;
                     let path = Path::new()
                         .move_to(0.0, bounds.height)
                         .line_to(bounds.width * 0.5, 0.0)
@@ -1798,8 +1850,7 @@ fn animated_path_fill_scene(name: &'static str, in_scroll: bool) -> Scene {
 
 /// A card that a binding moves, holding a canvas that fills a bar along a track with a gradient of
 /// three stops laid across the whole track. The canvas asks for every frame, and the bar's width
-/// follows another binding. Rows leave the geometry of a rect gradient where it was painted, so
-/// the replay declines this canvas and the frame is painted in full, as the vector paint is.
+/// follows another binding.
 fn motion_gradient_bar_scene() -> Scene {
     let steps = 16;
     Scene {
@@ -1812,7 +1863,7 @@ fn motion_gradient_bar_scene() -> Scene {
             ui.mount(move |_| {
                 let share = k.clone();
                 let bar = blinc_layout::canvas::canvas(move |ctx, bounds| {
-                    use blinc_core::{Brush, DrawContext, Gradient, GradientStop, Point, Rect};
+                    use blinc_core::{Brush, Gradient, GradientStop, Point, Rect};
                     let track = Rect::new(4.0, bounds.height / 2.0 - 6.0, bounds.width - 8.0, 12.0);
                     ctx.fill_rect(track, 6.0.into(), Color::rgb(0.3, 0.3, 0.35).into());
                     let filled = track.width() * (0.1 + 0.8 * share.lock().unwrap().get());
@@ -1855,7 +1906,6 @@ fn motion_canvas_scene() -> Scene {
             let handles = (x.clone(), s.clone());
             ui.mount(move |_| {
                 let rects = blinc_layout::canvas::canvas(move |ctx, bounds| {
-                    use blinc_core::DrawContext;
                     ctx.fill_rect(
                         blinc_core::Rect::new(4.0, 4.0, 40.0, bounds.height - 8.0),
                         3.0.into(),
@@ -2327,6 +2377,41 @@ fn scenes() -> Vec<Scene> {
         scroll_canvas_paths_scene("scroll canvases that fill paths"),
         motion_path_scene(),
         motion_canvas_scene(),
+        motion_gradient_scene(
+            "motion translate, a linear gradient",
+            Channels {
+                translate: true,
+                ..Default::default()
+            },
+            false,
+        ),
+        motion_gradient_scene(
+            "motion scale, a linear gradient",
+            Channels {
+                scale: true,
+                ..Default::default()
+            },
+            false,
+        ),
+        motion_gradient_scene(
+            "motion move and scale, a linear gradient",
+            Channels {
+                translate: true,
+                scale: true,
+                ..Default::default()
+            },
+            false,
+        ),
+        motion_gradient_scene(
+            "motion all, a radial gradient",
+            Channels {
+                translate: true,
+                scale: true,
+                rotate: true,
+                ..Default::default()
+            },
+            true,
+        ),
         motion_gradient_bar_scene(),
         animated_path_fill_scene("motion, an animated path fill", false),
         animated_path_fill_scene("motion, an animated path fill, scrolled", true),
@@ -2610,6 +2695,11 @@ const ON_ROWS: &[&str] = &[
     "scroll canvases that fill paths",
     "motion, a path fill",
     "motion, a canvas of rects",
+    "motion, a gradient bar",
+    "motion translate, a linear gradient",
+    "motion scale, a linear gradient",
+    "motion move and scale, a linear gradient",
+    "motion all, a radial gradient",
     "motion, an animated path fill",
     "motion, an animated path fill, scrolled",
     "scroll a list",

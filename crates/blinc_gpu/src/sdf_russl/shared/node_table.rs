@@ -12,9 +12,10 @@
 //! The delta is the CSS composition about a pivot: scale, then rotate, then translate. It changes
 //! the bounds, the corner radius, the border widths, the shadow's offset, blur and spread, the
 //! rotation and the local affine, and the alpha of the fill, the gradient end, the border, the
-//! shadow and the side colours. Lengths scale by the geometric mean of the two axes. The clip and
-//! the gradient geometry stay as they were, except that a clip a primitive says follows the rows
-//! (`node_slot.y`) is scaled and moved with them.
+//! shadow and the side colours. Lengths scale by the geometric mean of the two axes. The geometry
+//! of a rect or circle gradient keeps its place in the box, which is scaled and moved. The clip
+//! stays as it was, except that a clip a primitive says follows the rows (`node_slot.y`) is
+//! scaled and moved with them.
 
 russl::russl! {
     use super::primitive::Primitive;
@@ -105,6 +106,8 @@ russl::russl! {
         let sin_d = sin(node.pivot.z);
         let cos_d = cos(node.pivot.z);
         let opacity = node.pivot.w;
+        let left = p.bounds.x;
+        let top = p.bounds.y;
 
         // A node that changes height resizes the boxes of its own row.
         if depth == 0u32 {
@@ -124,6 +127,21 @@ russl::russl! {
         let nh = h * sy;
         p.bounds = Vec4::new(ncx - nw * 0.5, ncy - nh * 0.5, nw, nh);
         let k = sqrt(abs(sx * sy));
+        // The gradient of a rect or circle is in the frame of its own box, which the turn leaves
+        // alone: it keeps its place in the box, and the box is scaled and moved.
+        if p.type_info.x <= 2u32 && p.type_info.y != 0u32 {
+            let gx = p.bounds.x;
+            let gy = p.bounds.y;
+            let g0 = Vec2::new(gx + (p.gradient_params.x - left) * sx, gy + (p.gradient_params.y - top) * sy);
+            if p.type_info.y == 1u32 {
+                let g1 = Vec2::new(gx + (p.gradient_params.z - left) * sx, gy + (p.gradient_params.w - top) * sy);
+                p.gradient_params = Vec4::new(g0.x, g0.y, g1.x, g1.y);
+            } else if p.type_info.y == 2u32 {
+                p.gradient_params = Vec4::new(g0.x, g0.y, p.gradient_params.z * k, p.gradient_params.w);
+            } else {
+                p.gradient_params = Vec4::new(g0.x, g0.y, p.gradient_params.z, p.gradient_params.w);
+            }
+        }
         // A mesh triangle's corner radius is the silhouette flags of its three edges.
         if p.type_info.x != 9u32 {
             p.corner_radius = p.corner_radius * k;

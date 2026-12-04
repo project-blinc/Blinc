@@ -8,6 +8,8 @@ All notable changes to `blinc_gpu` will be documented in this file.
 - A node's row no longer scales the silhouette flags of a mesh triangle, which are kept in its corner radius. A scaled node drew the edge of a path fill too dark.
 - The node table moves the triangles of a path fill. The vertex stage of the core shader takes each corner through the rows of the triangle's node, and the row also moves the geometry of a gradient fill and takes the turn out of the triangle's rotation and affine. The passes that apply the rows on the CPU, the overlay and layer passes, move the corners too.
 
+- A node's row moves the gradient of a rect or circle with its box, on the CPU in `NodeRow::apply_to_primitive` and in the shaders built with the node table. A gradient fill used to stay where it was painted while its node moved. A turn leaves the gradient in the box's frame.
+
 - `surface_present::set_present_in_transaction` makes the Metal surface of a window present each frame in the Core Animation transaction of the presenting thread. It needs the feature `patched-wgpu-hal`, because it calls a method of the `wgpu-hal` in `third_party/wgpu-hal`, which only workspace builds use. Without the feature, and on other platforms, it does nothing.
 ### OpenGL on Linux
 - Where Vulkan has no GPU adapter, the renderer takes an OpenGL 3.3 or ES 3.0 adapter that meets the limits of WebGL2. It asks a device below wgpu's default limits for the limits it has, so such a device opens.

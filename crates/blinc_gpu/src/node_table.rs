@@ -5,7 +5,7 @@
 //! a row's `link` names its parent the same way. The table is a storage buffer and exists only on
 //! devices whose vertex stage can read one.
 
-use crate::primitives::{ClipType, GpuPrimitive, PrimitiveType};
+use crate::primitives::{ClipType, FillType, GpuPrimitive, PrimitiveType};
 
 /// Rows the table holds. A frame needing more leaves the table unused.
 pub const NODE_TABLE_CAPACITY: usize = 1024;
@@ -192,6 +192,7 @@ impl NodeRow {
         let [tx, ty, sx, sy] = self.motion;
         let [px, py, turn, opacity] = self.pivot;
         let (sin_d, cos_d) = turn.sin_cos();
+        let (left, top) = (p.bounds[0], p.bounds[1]);
         // A node that changes height resizes the boxes of its own row.
         if depth == 0 {
             p.bounds[3] += self.link[3];
@@ -204,6 +205,24 @@ impl NodeRow {
         let (nw, nh) = (w * sx, h * sy);
         p.bounds = [ncx - nw * 0.5, ncy - nh * 0.5, nw, nh];
         let k = (sx * sy).abs().sqrt();
+        // The gradient of a rect or circle is in the frame of its own box, which the turn leaves
+        // alone: it keeps its place in the box, and the box is scaled and moved.
+        if p.type_info[0] <= PrimitiveType::Ellipse as u32
+            && p.type_info[1] != FillType::Solid as u32
+        {
+            let (nx, ny) = (p.bounds[0], p.bounds[1]);
+            let at = |x: f32, y: f32| (nx + (x - left) * sx, ny + (y - top) * sy);
+            let [g0, g1, g2, g3] = p.gradient_params;
+            let (x0, y0) = at(g0, g1);
+            p.gradient_params = if p.type_info[1] == FillType::LinearGradient as u32 {
+                let (x1, y1) = at(g2, g3);
+                [x0, y0, x1, y1]
+            } else if p.type_info[1] == FillType::RadialGradient as u32 {
+                [x0, y0, g2 * k, g3]
+            } else {
+                [x0, y0, g2, g3]
+            };
+        }
         // A mesh triangle's corner radius is the silhouette flags of its three edges.
         if p.type_info[0] != 9 {
             for length in &mut p.corner_radius {
@@ -717,6 +736,58 @@ mod tests {
         radial.gradient_params = [10.0, 20.0, 15.0, 0.0];
         move_mesh_triangle(&rows, &mut radial, &mut aux);
         assert_eq!(radial.gradient_params, [24.0, 46.0, 30.0, 0.0]);
+    }
+
+    #[test]
+    fn a_gradient_on_a_rect_keeps_its_place_in_the_box() {
+        let rect = |fill: FillType, params: [f32; 4]| {
+            let mut p = GpuPrimitive::rect(10.0, 20.0, 40.0, 30.0);
+            p.type_info[1] = fill as u32;
+            p.gradient_params = params;
+            p
+        };
+        // Scaled by two about the origin and moved by (14, 26): the box is at (34, 66), 80 by 60.
+        let row = NodeRow::new([14.0, 26.0], [2.0; 2], [0.0; 2], 0.0, 1.0, None);
+        let linear =
+            row.apply_to_primitive(rect(FillType::LinearGradient, [10.0, 20.0, 50.0, 20.0]), 0);
+        assert_eq!(linear.bounds, [34.0, 66.0, 80.0, 60.0]);
+        assert_eq!(linear.gradient_params, [34.0, 66.0, 114.0, 66.0]);
+        let radial =
+            row.apply_to_primitive(rect(FillType::RadialGradient, [30.0, 35.0, 15.0, 0.0]), 0);
+        assert_eq!(radial.gradient_params, [74.0, 96.0, 30.0, 0.0]);
+        let conic =
+            row.apply_to_primitive(rect(FillType::ConicGradient, [30.0, 35.0, 0.5, 0.0]), 0);
+        assert_eq!(conic.gradient_params, [74.0, 96.0, 0.5, 0.0]);
+        // A solid fill, and a glyph, whose gradient fields are other data, are left alone.
+        let mut solid = rect(FillType::Solid, [1.0, 2.0, 3.0, 4.0]);
+        solid = row.apply_to_primitive(solid, 0);
+        assert_eq!(solid.gradient_params, [1.0, 2.0, 3.0, 4.0]);
+        let mut glyph = rect(FillType::LinearGradient, [1.0, 2.0, 3.0, 4.0]);
+        glyph.type_info[0] = PrimitiveType::Text as u32;
+        glyph = row.apply_to_primitive(glyph, 0);
+        assert_eq!(glyph.gradient_params, [1.0, 2.0, 3.0, 4.0]);
+    }
+
+    #[test]
+    fn a_turn_leaves_the_gradient_where_the_box_puts_it() {
+        // The turn is the box's own: the gradient follows the box's corner, not the turned shape.
+        let mut p = GpuPrimitive::rect(10.0, 20.0, 40.0, 30.0);
+        p.type_info[1] = FillType::LinearGradient as u32;
+        p.gradient_params = [10.0, 20.0, 50.0, 20.0];
+        let row = NodeRow::new(
+            [0.0; 2],
+            [1.0; 2],
+            [0.0, 0.0],
+            std::f32::consts::FRAC_PI_2,
+            1.0,
+            None,
+        );
+        let moved = row.apply_to_primitive(p, 0);
+        let (dx, dy) = (moved.bounds[0] - 10.0, moved.bounds[1] - 20.0);
+        assert!((moved.gradient_params[0] - (10.0 + dx)).abs() < 1e-4);
+        assert!((moved.gradient_params[1] - (20.0 + dy)).abs() < 1e-4);
+        assert!((moved.gradient_params[2] - (50.0 + dx)).abs() < 1e-4);
+        assert!((moved.gradient_params[3] - (20.0 + dy)).abs() < 1e-4);
     }
 
     #[test]

@@ -356,7 +356,18 @@ fn same_frame(
     cpu_patch: impl Fn(GpuPrimitive, &Delta) -> GpuPrimitive,
     delta: Delta,
 ) {
-    let rest = scene();
+    same_frame_of(device, queue, name, scene(), cpu_patch, delta);
+}
+
+/// [`same_frame`] for the primitives `rest`.
+fn same_frame_of(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    name: &str,
+    rest: Vec<GpuPrimitive>,
+    cpu_patch: impl Fn(GpuPrimitive, &Delta) -> GpuPrimitive,
+    delta: Delta,
+) {
     let patched: Vec<GpuPrimitive> = rest.iter().map(|p| cpu_patch(*p, &delta)).collect();
     let expected = draw(
         device,
@@ -489,6 +500,61 @@ fn a_node_with_every_delta_gives_the_css_composition() {
         opacity: 0.7,
     };
     same_frame(&device, &queue, "combined", composed, delta);
+}
+
+/// A rect with a linear gradient along its width, a circle with a radial one from its centre and
+/// a rect with a radial one off to a side, each with its gradient in the frame of its box.
+fn gradient_scene() -> Vec<GpuPrimitive> {
+    let mut linear = GpuPrimitive::rect(20.0, 24.0, 80.0, 40.0)
+        .with_linear_gradient(0.95, 0.8, 0.2, 1.0, 0.2, 0.3, 0.9, 1.0)
+        .with_corner_radius(8.0);
+    linear.gradient_params = [20.0, 24.0, 100.0, 24.0];
+    let mut disc = GpuPrimitive::circle(84.0, 90.0, 22.0)
+        .with_radial_gradient(1.0, 1.0, 1.0, 1.0, 0.1, 0.6, 0.3, 1.0);
+    disc.gradient_params = [84.0, 90.0, 22.0, 0.0];
+    let mut off_centre = GpuPrimitive::rect(14.0, 78.0, 44.0, 36.0)
+        .with_radial_gradient(0.9, 0.2, 0.4, 1.0, 0.1, 0.1, 0.5, 1.0);
+    off_centre.gradient_params = [24.0, 84.0, 30.0, 0.0];
+    vec![linear, disc, off_centre]
+}
+
+/// A gradient of a rect or circle moves and scales with its box, and the turn leaves it in the
+/// box's frame, as the CPU twin does.
+#[test]
+fn a_node_moves_the_gradients_of_its_primitives_with_their_boxes() {
+    let Some((device, queue)) = harness::device() else {
+        return;
+    };
+    let moved = Delta {
+        translate: [12.0, -8.0],
+        scale: [1.25, 0.8],
+        pivot: [50.0, 60.0],
+        rotation: 0.0,
+        opacity: 1.0,
+    };
+    same_frame_of(
+        &device,
+        &queue,
+        "gradient move and scale",
+        gradient_scene(),
+        composed,
+        moved,
+    );
+    let turned = Delta {
+        translate: [6.0, -4.0],
+        scale: [1.1, 0.9],
+        pivot: [60.0, 70.0],
+        rotation: 0.3,
+        opacity: 0.8,
+    };
+    same_frame_of(
+        &device,
+        &queue,
+        "gradient combined",
+        gradient_scene(),
+        composed,
+        turned,
+    );
 }
 
 /// A child node under a parent: the child's delta, then the parent's.
