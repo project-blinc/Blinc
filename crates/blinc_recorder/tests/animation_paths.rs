@@ -1699,6 +1699,147 @@ fn motion_path_scene() -> Scene {
     }
 }
 
+/// A card that a binding moves and scales, holding a canvas that fills paths whose shape follows
+/// another binding: a solid one, one with a gradient of three stops and one with a radial
+/// gradient. The canvas asks for every frame, so each fast frame replays it, with the rows its
+/// fills carry, at the pose it was painted at.
+fn animated_path_fill_scene(name: &'static str, in_scroll: bool) -> Scene {
+    let steps = 16;
+    Scene {
+        name,
+        steps,
+        step_ms: 16,
+        build: Box::new(move |ui| {
+            let (x, s, k) = (bound(ui, 0.0), bound(ui, 1.0), bound(ui, 0.0));
+            let handles = (x.clone(), s.clone(), k.clone());
+            ui.mount(move |_| {
+                let shape = k.clone();
+                let fills = blinc_layout::canvas::canvas(move |ctx, bounds| {
+                    use blinc_core::{Brush, DrawContext, Gradient, GradientStop, Path, Point};
+                    let h = bounds.height;
+                    let lift = 16.0 * shape.lock().unwrap().get();
+                    let solid = Path::new()
+                        .move_to(4.0, h - 4.0)
+                        .line_to(18.0, 4.0 + lift)
+                        .line_to(32.0, h - 4.0)
+                        .close();
+                    ctx.fill_path(&solid, Color::rgb(0.9, 0.3, 0.5).into());
+                    let banded = Path::new()
+                        .move_to(38.0, 4.0 + lift)
+                        .line_to(68.0, 4.0)
+                        .line_to(68.0, h - 4.0)
+                        .line_to(38.0, h - 4.0)
+                        .close();
+                    ctx.fill_path(
+                        &banded,
+                        Brush::Gradient(Gradient::linear_with_stops(
+                            Point::new(38.0, 0.0),
+                            Point::new(68.0, 0.0),
+                            vec![
+                                GradientStop::new(0.0, Color::rgb(1.0, 0.9, 0.2)),
+                                GradientStop::new(0.5, Color::rgb(0.2, 0.8, 0.4)),
+                                GradientStop::new(1.0, Color::rgb(0.1, 0.3, 0.9)),
+                            ],
+                        )),
+                    );
+                    let radial = Path::new()
+                        .move_to(74.0, h * 0.5)
+                        .line_to(86.0, 4.0 + lift)
+                        .line_to(98.0, h * 0.5)
+                        .line_to(86.0, h - 4.0)
+                        .close();
+                    ctx.fill_path(
+                        &radial,
+                        Brush::Gradient(Gradient::radial(
+                            Point::new(86.0, h * 0.5),
+                            16.0,
+                            Color::rgb(1.0, 1.0, 1.0),
+                            Color::rgb(0.1, 0.6, 0.3),
+                        )),
+                    );
+                })
+                .w(102.0)
+                .h(44.0);
+                // A fill drawn once ahead of it, so that the rows of the animated canvas are not
+                // the first in the batch.
+                let lead = blinc_layout::canvas::canvas(move |ctx, bounds| {
+                    use blinc_core::{DrawContext, Path};
+                    let path = Path::new()
+                        .move_to(0.0, bounds.height)
+                        .line_to(bounds.width * 0.5, 0.0)
+                        .line_to(bounds.width, bounds.height)
+                        .close();
+                    ctx.fill_path(&path, Color::rgb(0.95, 0.75, 0.2).into());
+                })
+                .redraw_while(|| false)
+                .w(8.0)
+                .h(20.0);
+                let moving = card(false)
+                    .child(lead)
+                    .child(fills)
+                    .motion()
+                    .translate_x(x.clone())
+                    .scale(s.clone());
+                if in_scroll {
+                    stage().child(scroll().w(220.0).h(160.0).child(moving))
+                } else {
+                    stage().child(moving)
+                }
+            });
+            Box::new(move |_, step| {
+                let t = (step + 1) as f32 / steps as f32;
+                handles.0.lock().unwrap().set_immediate(40.0 * t);
+                handles.1.lock().unwrap().set_immediate(1.0 + 0.2 * t);
+                handles.2.lock().unwrap().set_immediate(t);
+            })
+        }),
+    }
+}
+
+/// A card that a binding moves and scales, holding a canvas that draws two rects once.
+fn motion_canvas_scene() -> Scene {
+    let steps = 12;
+    Scene {
+        name: "motion, a canvas of rects",
+        steps,
+        step_ms: 16,
+        build: Box::new(move |ui| {
+            let (x, s) = (bound(ui, 0.0), bound(ui, 1.0));
+            let handles = (x.clone(), s.clone());
+            ui.mount(move |_| {
+                let rects = blinc_layout::canvas::canvas(move |ctx, bounds| {
+                    use blinc_core::DrawContext;
+                    ctx.fill_rect(
+                        blinc_core::Rect::new(4.0, 4.0, 40.0, bounds.height - 8.0),
+                        3.0.into(),
+                        Color::rgb(0.95, 0.75, 0.2).into(),
+                    );
+                    ctx.fill_rect(
+                        blinc_core::Rect::new(52.0, 12.0, 40.0, bounds.height - 16.0),
+                        3.0.into(),
+                        Color::rgb(0.9, 0.3, 0.5).into(),
+                    );
+                })
+                .redraw_while(|| false)
+                .w(102.0)
+                .h(44.0);
+                stage().child(
+                    card(false)
+                        .child(rects)
+                        .motion()
+                        .translate_x(x.clone())
+                        .scale(s.clone()),
+                )
+            });
+            Box::new(move |_, step| {
+                let t = (step + 1) as f32 / steps as f32;
+                handles.0.lock().unwrap().set_immediate(40.0 * t);
+                handles.1.lock().unwrap().set_immediate(1.0 + 0.2 * t);
+            })
+        }),
+    }
+}
+
 /// A scroll list beside a card that moves, as in a window where other things are animating: the
 /// rows that move the card move the list too.
 fn scroll_beside_movers_scene() -> Scene {
@@ -2138,6 +2279,9 @@ fn scenes() -> Vec<Scene> {
         scroll_turned_icons_scene("scroll turned icons"),
         scroll_canvas_paths_scene("scroll canvases that fill paths"),
         motion_path_scene(),
+        motion_canvas_scene(),
+        animated_path_fill_scene("motion, an animated path fill", false),
+        animated_path_fill_scene("motion, an animated path fill, scrolled", true),
         transition_scene("css transition", true),
         transition_scene("css transition, no text", false),
         transition_css_scene(
@@ -2417,6 +2561,9 @@ const ON_ROWS: &[&str] = &[
     "scroll a page with clips of its own",
     "scroll canvases that fill paths",
     "motion, a path fill",
+    "motion, a canvas of rects",
+    "motion, an animated path fill",
+    "motion, an animated path fill, scrolled",
     "scroll a list",
     "scroll a list, scrollbar always",
     "scroll a list, no scrollbar",

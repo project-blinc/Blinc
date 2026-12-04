@@ -1771,6 +1771,12 @@ pub trait DrawContext {
         0
     }
 
+    /// Number of auxiliary rows in the same batch [`bg_primitive_count`](Self::bg_primitive_count)
+    /// reads. A caller that brackets a range of primitives brackets the rows they reference too.
+    fn bg_aux_len(&self) -> usize {
+        0
+    }
+
     /// Whether background counts and layer indices currently refer to the
     /// separately dispatched motion batch instead of the static batch.
     fn bg_batch_is_dynamic(&self) -> bool {
@@ -1881,6 +1887,12 @@ pub trait DrawContext {
     /// innermost motion-bound node being painted (zero for none), and return the previous one
     /// to restore. Default no-op for contexts that do not stamp.
     fn set_motion_node_ordinal(&mut self, _ordinal: u32) -> u32 {
+        0
+    }
+
+    /// The ordinal [`set_motion_node_ordinal`](Self::set_motion_node_ordinal) last set: zero
+    /// outside every motion-bound node.
+    fn motion_node_ordinal(&self) -> u32 {
         0
     }
 

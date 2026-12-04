@@ -42,6 +42,10 @@ impl RenderContext {
             }
             None => {}
         }
+        // Nor can it draw a canvas again that the rows were replaying.
+        if tree.rows_canvas_wants_frames() {
+            return false;
+        }
         // The legacy patcher cannot carry scroll, reactive translations or visual animations.
         if tree.scroll_rows_moved()
             || tree.has_property_translation_rows()

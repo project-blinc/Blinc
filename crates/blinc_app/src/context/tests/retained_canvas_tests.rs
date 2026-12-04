@@ -54,6 +54,18 @@ fn with_owner(owner: CanvasOwner, ui: Div, parent: Div, foreground: bool) -> Div
     }
 }
 
+/// A canvas under a bound node that nothing later covers is painted on rows, and replayed there,
+/// when the renderer moves bound nodes by rows. Anywhere else a dynamic owner retains it.
+fn assert_canvas_ownership(app: &mut BlincApp, tree: &RenderTree, owner: CanvasOwner) {
+    let on_rows = matches!(owner, CanvasOwner::Motion) && app.context().rows_mode();
+    assert_eq!(tree.had_retained_canvas_painted(), !on_rows, "{owner:?}");
+    assert_eq!(
+        tree.rows_canvas_paint_records().len(),
+        usize::from(on_rows),
+        "{owner:?}"
+    );
+}
+
 #[test]
 #[ignore] // Requires GPU
 fn retained_canvas_static_ancestor_keeps_images_shapes_and_empty_frames_isolated() {
@@ -333,7 +345,7 @@ fn nested_canvas_frames(owner: CanvasOwner) {
                 ],
             );
             pixel(&page, (25, 25), [128, 0, 127, 255]);
-            assert!(tree.had_retained_canvas_painted());
+            assert_canvas_ownership(&mut app, &tree, owner);
             assert!(tree.visible_anim_active());
             assert!(tree.subtree_texture_candidates().is_empty());
             assert!(tree.canvas_paint_records().is_empty());

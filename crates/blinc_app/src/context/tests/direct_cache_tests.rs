@@ -151,6 +151,126 @@ fn direct_cache_keeps_motion_text_rows_across_successive_frames() {
     }
 }
 
+#[test]
+#[ignore] // Requires GPU
+fn direct_cache_refreshes_path_fills_in_a_canvas() {
+    use blinc_core::{Brush, Gradient, GradientStop, Path, Point};
+    blinc_theme::ThemeState::init(
+        blinc_theme::HybridTheme::bundle(),
+        blinc_theme::ColorScheme::Light,
+    );
+    let mut app = BlincApp::with_config(BlincConfig {
+        sample_count: 1,
+        ..Default::default()
+    })
+    .expect("offscreen GPU required");
+    let full_paints = Rc::new(Cell::new(0));
+    let count = full_paints.clone();
+    let marker = PaintMarker(
+        blinc_layout::canvas(move |ctx, _| {
+            count.set(count.get() + 1);
+            ctx.fill_rect(
+                Rect::new(0.0, 0.0, 8.0, 8.0),
+                0.0.into(),
+                Color::WHITE.into(),
+            );
+        })
+        .w(8.0)
+        .h(8.0),
+    );
+    // The first canvas fills a path that does not change, so the rows of the second are not the
+    // first in the batch. The second fills a path with a gradient of three stops, which carries
+    // rows of its own, and takes its colour and its shape from `value`.
+    let value = Rc::new(Cell::new(0.0f32));
+    let lead = blinc_layout::canvas(move |ctx, _| {
+        let path = Path::new()
+            .move_to(0.0, 20.0)
+            .line_to(10.0, 0.0)
+            .line_to(20.0, 20.0)
+            .close();
+        ctx.fill_path(&path, Color::RED.into());
+    })
+    .w(20.0)
+    .h(20.0);
+    let changing = {
+        let value = value.clone();
+        blinc_layout::canvas(move |ctx, _| {
+            let v = value.get();
+            let path = Path::new()
+                .move_to(0.0, 30.0)
+                .line_to(0.0, 10.0 * (1.0 - v))
+                .line_to(30.0, 0.0)
+                .line_to(30.0, 30.0)
+                .close();
+            ctx.fill_path(
+                &path,
+                Brush::Gradient(Gradient::linear_with_stops(
+                    Point::new(0.0, 0.0),
+                    Point::new(30.0, 0.0),
+                    vec![
+                        GradientStop::new(0.0, Color::GREEN),
+                        GradientStop::new(0.5, Color::rgb(v, 0.2, 1.0 - v)),
+                        GradientStop::new(1.0, Color::BLUE),
+                    ],
+                )),
+            );
+        })
+        .w(30.0)
+        .h(30.0)
+    };
+    let ui = div()
+        .w(80.0)
+        .h(80.0)
+        .bg(Color::WHITE)
+        .child(marker)
+        .child(lead)
+        .child(changing);
+    let mut tree = RenderTree::from_element(&ui);
+    tree.compute_layout(80.0, 80.0);
+    let state = RenderState::new(Arc::new(Mutex::new(AnimationScheduler::new())));
+    let texture = app.device().create_texture(&wgpu::TextureDescriptor {
+        label: Some("direct path fill frame"),
+        size: wgpu::Extent3d {
+            width: 80,
+            height: 80,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: app.texture_format(),
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+        view_formats: &[],
+    });
+    let view = texture.create_view(&Default::default());
+    app.render_tree_with_motion_opt(&tree, &state, &view, None, 80, 80, false)
+        .unwrap();
+    let paints = full_paints.get();
+    assert!(paints > 0);
+    app.context()
+        .cached_bg_batch
+        .as_mut()
+        .unwrap()
+        .cross_stream_groups
+        .resolved = true;
+    value.set(1.0);
+    app.render_tree_with_motion_opt(&tree, &state, &view, None, 80, 80, true)
+        .unwrap();
+    assert_eq!(
+        full_paints.get(),
+        paints,
+        "a canvas that fills paths made the frame repaint the tree"
+    );
+    let cached = read_rendered_pixels(app.device(), app.queue(), &texture, 80, 80);
+    app.render_tree_with_motion_opt(&tree, &state, &view, None, 80, 80, false)
+        .unwrap();
+    let fresh = read_rendered_pixels(app.device(), app.queue(), &texture, 80, 80);
+    assert_eq!(
+        cached, fresh,
+        "replayed path fills differ from a fresh paint"
+    );
+}
+
 fn check_direct_cache(independent_canvas: bool) {
     blinc_theme::ThemeState::init(
         blinc_theme::HybridTheme::bundle(),

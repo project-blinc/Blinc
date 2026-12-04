@@ -4,6 +4,10 @@ All notable changes to `blinc_app` will be documented in this file.
 
 ## [Unreleased]
 
+- A canvas inside an element that a motion binding moves stays on rows. It is drawn again where it was painted and moves with the element, as a canvas in a scroll container does. Before, every frame that moved such an element painted the whole page. A canvas that something painted later covers is still painted with the page.
+
+- A canvas that fills paths, or fills with a gradient of more than two stops, is drawn again in place on a frame that does not use the compositor. Before, it made that frame a full paint.
+
 - A scrolled page with a filled path, such as the pie of a chart, stays on rows. The triangles of the fill move with the page, and each scroll frame no longer paints the whole page. This holds with the rows applied on the CPU and with the node table. A fill with per-vertex colours, which `BLINC_MULTISTOP_VERTEX` turns on, still makes the node table paint the frame in full.
 
 - A bound node that moves inside a scroll container draws its text where a full paint puts it, also after it stops. The same holds in content with a clip of its own. Before, the text kept its rest positions while the node moved, up to half a pixel off.

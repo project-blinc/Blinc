@@ -82,9 +82,7 @@ impl RenderContext {
 
             // The scratch batch contains only the callback output to splice into the cache.
             let new_batch = scratch.take_batch();
-            // This splice replaces primitives only; referenced rows need a full paint.
-            if !new_batch.aux_data.is_empty()
-                || new_batch.has_ordered_draws()
+            if new_batch.has_ordered_draws()
                 || new_batch.has_foreground_content()
                 || new_batch.has_foreground_layers()
             {
@@ -92,17 +90,24 @@ impl RenderContext {
             }
             let new_count = new_batch.primitives.len();
             let old_count = record.primitive_range.end - record.primitive_range.start;
-            if new_count != old_count {
-                // Splice would shift every subsequent range — bail.
+            // A splice that changes either count would shift every subsequent range.
+            if new_count != old_count || new_batch.aux_data.len() != record.aux_range.len() {
                 return None;
             }
             // Reject stale ranges after a tree rebuild.
-            if record.primitive_range.end > batch.primitives.len() {
+            if record.primitive_range.end > batch.primitives.len()
+                || record.aux_range.end > batch.aux_data.len()
+            {
                 return None;
             }
-            for (i, p) in new_batch.primitives.into_iter().enumerate() {
+            // The rows the primitives reference go where the old ones were, and the references
+            // move with them.
+            let shift = record.aux_range.start as f32;
+            for (i, mut p) in new_batch.primitives.into_iter().enumerate() {
+                p.rebase_aux(shift);
                 batch.primitives[record.primitive_range.start + i] = p;
             }
+            batch.aux_data[record.aux_range.clone()].copy_from_slice(&new_batch.aux_data);
             output.meshes.extend(scratch.take_pending_meshes());
             output.gpu_passes.extend(scratch.take_pending_gpu_passes());
         }
@@ -112,8 +117,8 @@ impl RenderContext {
 
     /// Replay the canvases painted inside scroll containers on rows into the dynamic batch, at
     /// the pose they were painted at, keeping each primitive's row so the rows move them. `false`
-    /// when one draws something a splice cannot hold (a different count, auxiliary rows, meshes,
-    /// passes or ordered draws): the frame is then painted in full.
+    /// when one draws something a splice cannot hold (a different count of primitives or rows,
+    /// layers, meshes, passes or ordered draws): the frame is then painted in full.
     pub(super) fn replay_rows_canvases(&mut self, tree: &RenderTree) -> bool {
         use blinc_core::{DrawContext, Rect, Transform, layer::Affine2D};
         use blinc_gpu::GpuPaintContext;
@@ -169,18 +174,24 @@ impl RenderContext {
             }
             let new_batch = scratch.take_batch();
             let range = record.primitive_range.clone();
-            if !new_batch.aux_data.is_empty()
-                || new_batch.has_ordered_draws()
+            let aux = record.aux_range.clone();
+            if new_batch.has_ordered_draws()
                 || new_batch.has_foreground_content()
                 || new_batch.has_foreground_layers()
+                || !new_batch.layer_commands.is_empty()
                 || !scratch.take_pending_meshes().is_empty()
                 || !scratch.take_pending_gpu_passes().is_empty()
                 || new_batch.primitives.len() != range.len()
+                || new_batch.aux_data.len() != aux.len()
                 || range.end > batch.primitives.len()
+                || aux.end > batch.aux_data.len()
             {
                 return false;
             }
+            batch.aux_data[aux.clone()].copy_from_slice(&new_batch.aux_data);
+            let shift = aux.start as f32;
             for (i, mut p) in new_batch.primitives.into_iter().enumerate() {
+                p.rebase_aux(shift);
                 let old = &batch.primitives[range.start + i];
                 // The ordinal, the row and the clip origin the table gave the painted primitive,
                 // and its clip: drawn at the painted pose, the clip is the one painted, split into

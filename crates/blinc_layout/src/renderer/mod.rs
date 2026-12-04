@@ -390,6 +390,9 @@ pub struct CanvasPaintRecord {
     /// range; if the new count differs from `len(range)`, it must
     /// either rebuild adjacent ranges or fall back to a full paint.
     pub primitive_range: std::ops::Range<usize>,
+    /// The auxiliary rows the callback's primitives reference, in the same batch. A replay that
+    /// makes the same number of rows overwrites them in place.
+    pub aux_range: std::ops::Range<usize>,
     /// Composed affine `[a, b, c, d, tx, ty]` on the paint stack
     /// when the walker reached the canvas. Pre-multiplies the
     /// transform-rect math inside `render_fn`'s `DrawContext::fill_*`
@@ -1827,8 +1830,8 @@ impl RenderTree {
         self.had_canvas_painted.get()
     }
 
-    /// The canvases painted inside a scroll container on rows on the last full paint, with
-    /// ranges into the dynamic batch.
+    /// The canvases painted on rows (in a scroll container or under a bound node) on the last
+    /// full paint, with ranges into the dynamic batch.
     pub fn rows_canvas_paint_records(&self) -> std::cell::Ref<'_, NodeMap<CanvasPaintRecord>> {
         self.rows_canvas_paint_records.borrow()
     }
@@ -1837,6 +1840,14 @@ impl RenderTree {
     /// Such callbacks must repaint with their owning commands each frame.
     pub fn had_retained_canvas_painted(&self) -> bool {
         self.had_retained_canvas_painted.get()
+    }
+
+    /// Whether a canvas painted on rows asks for another frame.
+    pub fn rows_canvas_wants_frames(&self) -> bool {
+        self.rows_canvas_paint_records
+            .borrow()
+            .values()
+            .any(CanvasPaintRecord::wants_frames)
     }
 
     /// Whether a canvas painted on the last full paint asks for another

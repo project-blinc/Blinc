@@ -401,6 +401,10 @@ impl<'a> DrawContext for GpuPaintContext<'a> {
         self.active_batch().primitives.len()
     }
 
+    fn bg_aux_len(&self) -> usize {
+        self.active_batch().aux_data.len()
+    }
+
     fn bg_layer_command_count(&self) -> usize {
         // Range snapshots must use the same owner as push_layer.
         match self.layer_command_batch() {
@@ -450,6 +454,10 @@ impl<'a> DrawContext for GpuPaintContext<'a> {
 
     fn set_motion_node_ordinal(&mut self, ordinal: u32) -> u32 {
         std::mem::replace(&mut self.motion_node_ordinal, ordinal)
+    }
+
+    fn motion_node_ordinal(&self) -> u32 {
+        self.motion_node_ordinal
     }
 
     fn tag_background_color(&mut self, start: usize, end: usize, owner: u32) -> Option<f32> {

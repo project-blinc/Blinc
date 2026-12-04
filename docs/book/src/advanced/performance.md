@@ -291,7 +291,9 @@ translucent or faded elements and canvases is painted once and moved by the
 renderer as it scrolls, so a scroll frame costs what a frame that only moves
 something does. A canvas in it is drawn again each frame where it was painted
 and moved with the rest; one whose drawing changes its number of shapes, or
-uses meshes or GPU passes, makes that frame a full paint. Elements with a
+uses meshes or GPU passes, makes that frame a full paint. A canvas inside an
+element that a motion binding moves is handled the same way, unless something
+painted after it covers it. Elements with a
 transform of their own, and elements a motion binding moves, are moved with
 the container too, the binding's change on top of the scroll, and so are
 elements with a `clip-path`, stacks, nested scroll containers and images
