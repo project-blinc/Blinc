@@ -13,7 +13,7 @@ use blinc_animation::context::SharedAnimatedTimeline;
 use blinc_animation::timeline::TimelineEntryId;
 use blinc_app::prelude::*;
 use blinc_app::windowed::WindowedContext;
-use blinc_core::{Brush, Color, CornerRadius, DrawContext, Gradient, Point, Rect};
+use blinc_core::{Brush, Color, CornerRadius, DrawContext, Gradient, GradientStop, Point, Rect};
 use std::f32::consts::PI;
 use std::sync::Arc;
 
@@ -381,7 +381,7 @@ fn bouncing_ball_demo(ctx: &WindowedContext) -> Div {
 /// Demo 5: a canvas inside a card that a CSS animation moves.
 ///
 /// The card drifts sideways on its own while the canvas inside it draws a new frame each tick, a
-/// bar that fills along a track.
+/// gradient bar that fills along a track.
 fn moving_canvas_demo(ctx: &WindowedContext) -> Div {
     let timeline = ctx.use_animated_timeline();
 
@@ -410,7 +410,15 @@ fn moving_canvas_demo(ctx: &WindowedContext) -> Div {
                 ctx.fill_rect(
                     Rect::new(track.x(), track.y(), fill_width, track.height()),
                     CornerRadius::uniform(8.0),
-                    Brush::Solid(Color::rgba(0.6, 0.4, 1.0, 1.0)),
+                    Brush::Gradient(Gradient::linear_with_stops(
+                        Point::new(track.x(), track.y()),
+                        Point::new(track.x() + track.width(), track.y()),
+                        vec![
+                            GradientStop::new(0.0, Color::rgba(0.4, 0.8, 1.0, 1.0)),
+                            GradientStop::new(0.5, Color::rgba(0.6, 0.4, 1.0, 1.0)),
+                            GradientStop::new(1.0, Color::rgba(1.0, 0.5, 0.6, 1.0)),
+                        ],
+                    )),
                 );
             }
         })

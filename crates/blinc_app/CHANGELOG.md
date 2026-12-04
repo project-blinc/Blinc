@@ -4,7 +4,7 @@ All notable changes to `blinc_app` will be documented in this file.
 
 ## [Unreleased]
 
-- A canvas inside an element that a motion binding moves stays on rows. It is drawn again where it was painted and moves with the element, as a canvas in a scroll container does. Before, every frame that moved such an element painted the whole page. A canvas that something painted later covers, or that draws a gradient on a rect or circle, is still painted with the page.
+- A canvas inside an element that a motion binding moves stays on rows. It is drawn again where it was painted and moves with the element, as a canvas in a scroll container does. Before, every frame that moved such an element painted the whole page. A canvas that something painted later covers is still painted with the page.
 
 - A canvas that fills paths, or fills with a gradient of more than two stops, is drawn again in place on a frame that does not use the compositor. Before, it made that frame a full paint.
 
