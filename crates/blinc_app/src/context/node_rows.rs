@@ -24,7 +24,7 @@ use super::cached_text::TextBatch;
 use super::{ImageElement, SvgElement};
 use blinc_layout::NodeMap;
 use blinc_layout::motion::MotionBindings;
-use blinc_layout::renderer::{BOX_ORDINAL, CompositeBindingMeta};
+use blinc_layout::renderer::{BOX_ORDINAL, CompositeBindingMeta, Reach};
 use blinc_layout::tree::LayoutNodeId;
 
 mod visual;
@@ -124,9 +124,9 @@ struct Slot {
     ambient_path: f32,
     /// Whether a primitive's clip moves with this node's row, which cannot turn a clip.
     clip_moves: bool,
-    /// How far the node may move from where it was painted, in logical pixels: a scroll container
-    /// has content painted only so far past its viewport.
-    limit: Option<f32>,
+    /// How far the node may move from where it was painted, in logical pixels, in each direction:
+    /// a scroll container has content painted only so far past its viewport.
+    limit: Option<Reach>,
     /// For a node of a visual animation, or its box.
     visual: Option<VisualSlot>,
 }
@@ -241,11 +241,15 @@ impl NodeRows {
     fn row(slot: &Slot, now: &Pose, dpi: f32, text: bool) -> Option<NodeRow> {
         let was = &slot.baseline;
         // Past the content that was painted there is nothing to move into view.
-        if let Some(limit) = slot.limit
-            && ((now.translate.0 - was.translate.0).abs() > limit
-                || (now.translate.1 - was.translate.1).abs() > limit)
-        {
-            return None;
+        if let Some(limit) = slot.limit {
+            // Content that moves right or down brings in what was painted to its left or above.
+            let (dx, dy) = (
+                now.translate.0 - was.translate.0,
+                now.translate.1 - was.translate.1,
+            );
+            if dx > limit.left || -dx > limit.right || dy > limit.top || -dy > limit.bottom {
+                return None;
+            }
         }
         // A group's opacity is a layer command, not a row; glyphs are outside the layer.
         let layered = slot.layer.is_some() && !text;

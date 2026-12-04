@@ -8,7 +8,7 @@
 //! already moving) keeps the container painted as before, and so does a container inside
 //! another that is on rows.
 
-use super::RenderTree;
+use super::{Reach, RenderTree};
 use crate::tree::LayoutNodeId;
 use blinc_core::{DrawContext, Transform};
 
@@ -16,6 +16,11 @@ use blinc_core::{DrawContext, Transform};
 /// painted before the content is painted again: the part of the painted window past the viewport
 /// that is not kept for shadows and edges.
 const SPARE: f32 = 80.0;
+
+/// How much of the distance a container's content is painted past its viewport is moved from the
+/// side it is scrolling away from to the side it is scrolling towards, so that a scroll runs
+/// further before the content has to be painted again, for the same amount painted.
+const LEAN: f32 = 0.5;
 
 /// How long a scroll container stays on rows after it last moved, in milliseconds.
 pub const SCROLL_IDLE_MS: u64 = 500;
@@ -38,14 +43,14 @@ impl RenderTree {
 
     /// How far past its viewport the content of the scroll container `node` was painted, if it is
     /// on rows. What is collected for it, text and images, is cut at the same distance.
-    pub fn scroll_row_overscan(&self, node: LayoutNodeId) -> Option<f32> {
+    pub fn scroll_row_overscan(&self, node: LayoutNodeId) -> Option<Reach> {
         self.scroll_row_nodes.borrow().get(&node).map(|(o, _)| *o)
     }
 
-    /// Set how far past a cull rect content is drawn for the walk in progress, returning the
-    /// distance it had, to put back.
-    pub fn set_cull_overscan(&self, overscan: f32) -> f32 {
-        self.cull_overscan.replace(overscan)
+    /// Set how far past each side of a cull rect content is drawn for the walk in progress,
+    /// returning the reach it had, to put back.
+    pub fn set_cull_overscan(&self, overscan: impl Into<Reach>) -> Reach {
+        self.cull_overscan.replace(overscan.into())
     }
 
     /// The offset of the scroll container `node` now.
@@ -69,8 +74,34 @@ impl RenderTree {
     pub fn note_scroll_rows_applied(&self) {
         let mut applied = self.scroll_applied.borrow_mut();
         for node in self.scroll_row_nodes.borrow().keys() {
-            applied.insert(*node, self.get_scroll_offset(*node));
+            let offset = self.get_scroll_offset(*node);
+            applied.insert(*node, offset);
+            self.note_scroll_heading(*node, offset);
         }
+    }
+
+    /// Which way the scroll container `node` has been moving, given that its offset is `offset`
+    /// now: the sign of its last change on each axis, which stays until it changes again, and is
+    /// zero on an axis it has not moved on.
+    pub(crate) fn note_scroll_heading(&self, node: LayoutNodeId, offset: (f32, f32)) -> (f32, f32) {
+        let mut headings = self.scroll_headings.borrow_mut();
+        let (last, heading) = headings.entry(node).or_insert((offset, (0.0, 0.0)));
+        let change = (offset.0 - last.0, offset.1 - last.1);
+        if change.0.abs() > 0.01 {
+            heading.0 = change.0.signum();
+        }
+        if change.1.abs() > 0.01 {
+            heading.1 = change.1.signum();
+        }
+        *last = offset;
+        *heading
+    }
+
+    /// How far past its viewport the content of the scroll container `node` is painted when its
+    /// offset is `offset` and `base` is the distance on a side that has no heading: further on
+    /// the side the container is scrolling towards.
+    pub(crate) fn scroll_window(&self, node: LayoutNodeId, offset: (f32, f32), base: f32) -> Reach {
+        Reach::leaning(base, self.note_scroll_heading(node, offset), LEAN)
     }
 
     /// Whether a scroll container that is not on rows has an offset other than the one it was
@@ -167,7 +198,7 @@ impl RenderTree {
     }
 
     /// How far the cull rect is widened for the walk in progress.
-    pub(crate) fn cull_overscan(&self) -> f32 {
+    pub(crate) fn cull_overscan(&self) -> Reach {
         self.cull_overscan.get()
     }
 
@@ -188,9 +219,9 @@ impl RenderTree {
         &self,
         node: LayoutNodeId,
         offset: (f32, f32),
-        overscan: f32,
-    ) -> f32 {
-        let margin = (overscan - SPARE).max(0.0);
+        overscan: Reach,
+    ) -> Reach {
+        let margin = overscan.shrunk(SPARE);
         self.scroll_painted_epoch
             .set(Some(self.layout_tree.epoch()));
         self.scroll_row_nodes

@@ -53,6 +53,7 @@ mod build;
 mod child_index;
 mod css_backgrounds;
 mod cull;
+pub use cull::Reach;
 pub(crate) mod current_color;
 mod cursor;
 mod events;
@@ -600,9 +601,9 @@ pub struct CompositeBindingMeta {
     /// clip on its primitives that is not its own carries.
     pub ambient_path: f32,
     /// For a scroll container painted as a node moved by rows: how far its scroll offset may move
-    /// from the one it was painted at, in logical pixels, before it is painted again. `None` for
-    /// every other binding.
-    pub scroll_margin: Option<f32>,
+    /// from the one it was painted at, in logical pixels, in each direction, before it is painted
+    /// again. `None` for every other binding.
+    pub scroll_margin: Option<Reach>,
     /// For a node whose visual animation rows carry, how it was painted.
     pub visual: Option<visual_rows::VisualBinding>,
     /// Union AABB of every primitive in `primitive_range` at last
@@ -814,7 +815,10 @@ pub struct RenderTree {
     /// The scroll containers the last paint put on rows, each with how far past its viewport its
     /// content was painted and how far its offset may move from the one it was painted at before
     /// the content has to be painted again.
-    scroll_row_nodes: RefCell<NodeMap<(f32, f32)>>,
+    scroll_row_nodes: RefCell<NodeMap<(Reach, Reach)>>,
+    /// The offset each scroll container on rows had when last looked at, and which way it last
+    /// moved on each axis: the sign of the change, zero until it has moved.
+    scroll_headings: RefCell<NodeMap<((f32, f32), (f32, f32))>>,
     /// The scroll containers whose scrollbar the last paint left out of the batch, to be drawn
     /// each frame; see `held_scrollbars`.
     held_scrollbars: RefCell<NodeMap<held_scrollbars::HeldScrollbar>>,
@@ -847,7 +851,7 @@ pub struct RenderTree {
     /// Whether, at the last tick, a scroll container that is not on rows was moving.
     scroll_off_rows_animating: Cell<bool>,
     /// How far past a cull rect content is drawn, for the walk in progress.
-    cull_overscan: Cell<f32>,
+    cull_overscan: Cell<Reach>,
     /// Whether the current paint pass touched any node that drives a
     /// per-frame redraw — a `Canvas` element, a node with motion
     /// bindings, or a node with an active motion state. Reset to
@@ -1336,6 +1340,7 @@ impl RenderTree {
             paint_scroll: Cell::new((0.0, 0.0)),
             scroll_rows: Cell::new(false),
             scroll_row_nodes: RefCell::new(HashMap::default()),
+            scroll_headings: RefCell::new(HashMap::default()),
             held_scrollbars: RefCell::new(HashMap::default()),
             z_raises: Cell::new(0),
             child_indexes: RefCell::new(HashMap::default()),
@@ -1349,7 +1354,7 @@ impl RenderTree {
             motion_nodes: RefCell::new((None, Vec::new())),
             scroll_seen: RefCell::new(HashMap::default()),
             scroll_off_rows_animating: Cell::new(false),
-            cull_overscan: Cell::new(cull::CULL_OVERSCAN),
+            cull_overscan: Cell::new(Reach::uniform(cull::CULL_OVERSCAN)),
             visible_anim_active: Cell::new(false),
             had_canvas_painted: Cell::new(false),
             had_retained_canvas_painted: Cell::new(false),

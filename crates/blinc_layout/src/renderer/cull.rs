@@ -11,9 +11,76 @@ pub const CULL_OVERSCAN: f32 = 200.0;
 /// A rect as `[x, y, width, height]`.
 pub type CullRect = [f32; 4];
 
-fn intersects(b: CullRect, view: CullRect, overscan: f32) -> bool {
-    let (x0, y0) = (view[0] - overscan, view[1] - overscan);
-    let (x1, y1) = (view[0] + view[2] + overscan, view[1] + view[3] + overscan);
+/// How far past each side of a cull rect content is still drawn.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Reach {
+    pub left: f32,
+    pub top: f32,
+    pub right: f32,
+    pub bottom: f32,
+}
+
+impl Reach {
+    /// `distance` on every side.
+    pub const fn uniform(distance: f32) -> Self {
+        Self {
+            left: distance,
+            top: distance,
+            right: distance,
+            bottom: distance,
+        }
+    }
+
+    /// `base` on every side, moved on an axis that has a heading by `lean` of it from the side it
+    /// is leaving to the side it is heading for: the window of a container scrolling that way
+    /// reaches further where the content is coming from. A heading of zero on an axis, a
+    /// container that has not moved on it, leaves both sides at `base`. `heading` is the sign of
+    /// the last change of the scroll offset, which is negative when the content moves up or
+    /// left, towards the bottom or right.
+    pub fn leaning(base: f32, heading: (f32, f32), lean: f32) -> Self {
+        let sides = |h: f32| {
+            if h < 0.0 {
+                (base * (1.0 - lean), base * (1.0 + lean))
+            } else if h > 0.0 {
+                (base * (1.0 + lean), base * (1.0 - lean))
+            } else {
+                (base, base)
+            }
+        };
+        let (left, right) = sides(heading.0);
+        let (top, bottom) = sides(heading.1);
+        Self {
+            left,
+            top,
+            right,
+            bottom,
+        }
+    }
+
+    /// Each side less by `distance`, to no less than nothing.
+    pub fn shrunk(self, distance: f32) -> Self {
+        let less = |side: f32| (side - distance).max(0.0);
+        Self {
+            left: less(self.left),
+            top: less(self.top),
+            right: less(self.right),
+            bottom: less(self.bottom),
+        }
+    }
+}
+
+impl From<f32> for Reach {
+    fn from(distance: f32) -> Self {
+        Self::uniform(distance)
+    }
+}
+
+fn intersects(b: CullRect, view: CullRect, reach: Reach) -> bool {
+    let (x0, y0) = (view[0] - reach.left, view[1] - reach.top);
+    let (x1, y1) = (
+        view[0] + view[2] + reach.right,
+        view[1] + view[3] + reach.bottom,
+    );
     b[0] + b[2] > x0 && b[0] < x1 && b[1] + b[3] > y0 && b[1] < y1
 }
 
@@ -134,11 +201,11 @@ impl RenderTree {
         let Some(b) = bounds else {
             return false;
         };
-        let overscan = self.cull_overscan();
+        let reach = self.cull_overscan();
         if intersects(
             [b.x + shift.0, b.y + shift.1, b.width, b.height],
             view,
-            overscan,
+            reach,
         ) {
             return false;
         }
@@ -160,10 +227,48 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_window_reaches_further_where_the_content_is_coming_from() {
+        // Scrolling down moves the offset up, towards negative: the bottom is ahead.
+        let down = Reach::leaning(100.0, (0.0, -1.0), 0.5);
+        assert_eq!((down.top, down.bottom), (50.0, 150.0));
+        assert_eq!((down.left, down.right), (100.0, 100.0));
+        let left = Reach::leaning(100.0, (1.0, 0.0), 0.5);
+        assert_eq!((left.left, left.right), (150.0, 50.0));
+        assert_eq!(
+            Reach::leaning(100.0, (0.0, 0.0), 0.5),
+            Reach::uniform(100.0)
+        );
+        // The same amount is painted whichever way it leans.
+        assert_eq!(down.top + down.bottom, 200.0);
+        assert_eq!(
+            Reach::leaning(f32::INFINITY, (0.0, -1.0), 0.5).top,
+            f32::INFINITY
+        );
+    }
+
+    #[test]
+    fn a_margin_is_the_reach_less_what_is_spared_and_never_below_nothing() {
+        let margin = Reach::leaning(100.0, (0.0, -1.0), 0.5).shrunk(80.0);
+        assert_eq!((margin.top, margin.bottom), (0.0, 70.0));
+    }
+
+    #[test]
     fn overscan_keeps_near_edges() {
         let view = [0.0, 0.0, 100.0, 100.0];
-        assert!(intersects([0.0, 250.0, 10.0, 10.0], view, CULL_OVERSCAN));
-        assert!(!intersects([0.0, 350.0, 10.0, 10.0], view, CULL_OVERSCAN));
-        assert!(intersects([0.0, 550.0, 10.0, 10.0], view, 500.0));
+        assert!(intersects(
+            [0.0, 250.0, 10.0, 10.0],
+            view,
+            Reach::uniform(CULL_OVERSCAN)
+        ));
+        assert!(!intersects(
+            [0.0, 350.0, 10.0, 10.0],
+            view,
+            Reach::uniform(CULL_OVERSCAN)
+        ));
+        assert!(intersects(
+            [0.0, 550.0, 10.0, 10.0],
+            view,
+            Reach::uniform(500.0)
+        ));
     }
 }

@@ -305,8 +305,10 @@ viewport stays. A container holding something fixed or sticky against it, or a
 CSS animation that is not moved by rows, is painted again on each frame it
 scrolls. Something fixed or sticky inside a scroll container nested in it, such
 as the minimap docked in a code editor, is positioned against that container
-and moves with its content, so it does not count. Half a second after a
-container stops scrolling, its content is painted
+and moves with its content, so it does not count. The content is painted as a
+window about as far past the viewport as the viewport is long, further on the
+side the container is scrolling towards, and painted again when the scroll runs
+out of it. Half a second after a container stops scrolling, its content is painted
 back into the cached static layer, so a frame at rest draws only what still
 moves, such as a spinner.
 

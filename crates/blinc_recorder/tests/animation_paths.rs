@@ -1119,6 +1119,50 @@ fn scroll_canvas_scene(name: &'static str) -> Scene {
     }
 }
 
+/// A long list scrolled `speed` pixels a frame, one way for `steps` frames, or, with `back`, down for
+/// two thirds of them and then up: far enough for the painted window to run out several times.
+fn scroll_run_scene(name: &'static str, steps: usize, speed: f32, back: bool) -> Scene {
+    Scene {
+        name,
+        steps,
+        step_ms: 16,
+        build: Box::new(move |ui| {
+            let reference = blinc_layout::selector::ScrollRef::new();
+            let bound = reference.clone();
+            ui.mount(move |_| {
+                let mut list = div().flex_col().gap(2.0).w(W as f32 - 20.0).p(2.0);
+                for i in 0..400 {
+                    list = list.child(
+                        div()
+                            .w(W as f32 - 28.0)
+                            .h(22.0)
+                            .rounded(5.0)
+                            .bg(Color::rgb(0.2, 0.3 + (i % 7) as f32 * 0.07, 0.7))
+                            .flex_row()
+                            .items_center()
+                            .child(text(format!("Row {i}")).size(12.0).color(Color::WHITE)),
+                    );
+                }
+                div()
+                    .w(W as f32)
+                    .h(H as f32)
+                    .bg(Color::rgb(0.09, 0.1, 0.13))
+                    .child(scroll().bind(&bound).w(W as f32).h(H as f32).child(list))
+            });
+            Box::new(move |ui, step| {
+                let turn = steps * 2 / 3;
+                let offset = if back && step > turn {
+                    speed * turn as f32 - speed * (step - turn) as f32
+                } else {
+                    speed * (step + 1) as f32
+                };
+                reference.set_scroll_offset(0.0, offset);
+                ui.settle_scroll();
+            })
+        }),
+    }
+}
+
 /// A scrolled list whose rows each draw a small chart on a canvas, with a badge declared after it
 /// and drawn over its right half.
 fn scroll_covered_canvas_scene(name: &'static str) -> Scene {
@@ -2686,6 +2730,8 @@ fn scenes() -> Vec<Scene> {
         scroll_translucent_scene("scroll a translucent list"),
         scroll_canvas_scene("scroll a list of canvases"),
         scroll_covered_canvas_scene("scroll canvases under badges"),
+        scroll_run_scene("scroll a long list, one way", 60, 40.0, false),
+        scroll_run_scene("scroll a long list, and back", 60, 40.0, true),
         scroll_pinned_scene("scroll a page with an editor panel", false),
         scroll_pinned_scene("scroll a page with a fixed badge", true),
         scroll_transformed_scene("scroll a list with transforms and a mover"),
@@ -3092,6 +3138,36 @@ fn the_node_table_against_the_reference() {
 #[test]
 fn the_cpu_rows_against_the_reference() {
     rows_against_the_reference(Path::Rows);
+}
+
+/// How many frames of a scene were painted in full or declined by rows.
+fn repainted(scene: &Scene, path: Path) -> Option<usize> {
+    let (_, paths) = run_logged(scene, path)?;
+    Some(
+        paths
+            .iter()
+            .filter(|p| !p.ends_with("rows:applied"))
+            .count(),
+    )
+}
+
+/// A container scrolled one way is painted again less often than its window is long: the window
+/// reaches further on the side it is heading for, so the content that scrolls into view was painted
+/// before it did.
+#[test]
+fn a_page_scrolled_one_way_is_painted_again_rarely() {
+    // A window as far past the viewport on both sides as the viewport is long is painted again
+    // 8 times in the run on the CPU rows and 9 with the node table.
+    for (path, most) in [(Path::Rows, 6), (Path::Table, 8)] {
+        let scene = scroll_run_scene("scroll a long list, one way", 60, 40.0, false);
+        let Some(repaints) = repainted(&scene, path) else {
+            return;
+        };
+        assert!(
+            repaints <= most,
+            "{path:?}: {repaints} of 60 frames of a steady scroll were painted again"
+        );
+    }
 }
 
 /// A canvas in an overlay that nothing else moves with is drawn again in place on a frame with no

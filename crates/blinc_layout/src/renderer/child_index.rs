@@ -56,13 +56,16 @@ impl RenderTree {
         shift: (f32, f32),
         view: super::cull::CullRect,
     ) -> Vec<LayoutNodeId> {
-        let overscan = self.cull_overscan();
+        let reach = self.cull_overscan();
         let found = self.with_child_index(node, |ix| {
             // The view in layout space, widened the way `draws_outside` widens it.
-            let lo = [view[0] - shift.0 - overscan, view[1] - shift.1 - overscan];
+            let lo = [
+                view[0] - shift.0 - reach.left,
+                view[1] - shift.1 - reach.top,
+            ];
             let hi = [
-                view[0] + view[2] - shift.0 + overscan,
-                view[1] + view[3] - shift.1 + overscan,
+                view[0] + view[2] - shift.0 + reach.right,
+                view[1] + view[3] - shift.1 + reach.bottom,
             ];
             ix.within(lo, hi, false)
         });
@@ -85,12 +88,15 @@ impl RenderTree {
         shift: (f32, f32),
         view: super::cull::CullRect,
     ) -> Vec<LayoutNodeId> {
-        let overscan = self.cull_overscan();
+        let reach = self.cull_overscan();
         let found = self.with_child_index(node, |ix| {
-            let lo = [view[0] - shift.0 - overscan, view[1] - shift.1 - overscan];
+            let lo = [
+                view[0] - shift.0 - reach.left,
+                view[1] - shift.1 - reach.top,
+            ];
             let hi = [
-                view[0] + view[2] - shift.0 + overscan,
-                view[1] + view[3] - shift.1 + overscan,
+                view[0] + view[2] - shift.0 + reach.right,
+                view[1] + view[3] - shift.1 + reach.bottom,
             ];
             ix.within(lo, hi, true)
         });

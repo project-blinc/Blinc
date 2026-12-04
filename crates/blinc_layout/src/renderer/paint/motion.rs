@@ -2089,12 +2089,17 @@ impl RenderTree {
             // Visual rows do not nest with scroll rows.
             && !self.nests_visual_animation(node))
         .then(|| {
-            // The window of content painted reaches as far past the viewport as the viewport is
-            // long; a container that does not cull paints all of it.
+            // The window of content painted reaches about as far past the viewport as the viewport
+            // is long, further on the side the container is scrolling towards; a container that
+            // does not cull paints all of it.
             let overscan = if self.viewport_cull_scrolls.contains(&node) {
-                super::super::cull::CULL_OVERSCAN.max(bounds.width.max(bounds.height))
+                self.scroll_window(
+                    node,
+                    scroll_offset,
+                    super::super::cull::CULL_OVERSCAN.max(bounds.width.max(bounds.height)),
+                )
             } else {
-                f32::INFINITY
+                super::super::Reach::uniform(f32::INFINITY)
             };
             ctx.push_motion_subtree();
             let ordinal = {
