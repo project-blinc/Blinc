@@ -5,6 +5,7 @@ Demonstrates keyframe animations with the canvas element for:
 - Pulsing dots animation
 - Progress bar with eased fill
 - Bouncing ball animation
+- A canvas inside a card that a CSS animation moves
 
 <div class="blinc-example" data-example="keyframe_canvas" data-title="Blinc keyframe_canvas example"></div>
 

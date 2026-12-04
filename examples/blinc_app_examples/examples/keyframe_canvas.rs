@@ -5,6 +5,7 @@
 //! - Pulsing dots animation
 //! - Progress bar with eased fill
 //! - Bouncing ball animation
+//! - A canvas inside a card that a CSS animation moves
 //!
 //! Run with: cargo run -p blinc_app_examples --example keyframe_canvas
 
@@ -15,6 +16,16 @@ use blinc_app::windowed::WindowedContext;
 use blinc_core::{Brush, Color, CornerRadius, DrawContext, Gradient, Point, Rect};
 use std::f32::consts::PI;
 use std::sync::Arc;
+
+const STYLESHEET: &str = r#"
+    @keyframes drift {
+        from { transform: translateX(-24px); }
+        to { transform: translateX(24px); }
+    }
+    #moving-canvas-card {
+        animation: drift 2400ms ease-in-out infinite alternate;
+    }
+"#;
 
 #[cfg(not(target_arch = "wasm32"))]
 fn main() -> Result<()> {
@@ -36,6 +47,10 @@ fn main() -> Result<()> {
 /// See [`scroll::build_ui`](../scroll/fn.build_ui.html) for the
 /// cross-target example convention this signature follows.
 pub fn build_ui(ctx: &mut WindowedContext) -> impl ElementBuilder + use<> {
+    if ctx.rebuild_count == 0 {
+        ctx.add_css(STYLESHEET);
+    }
+
     div()
         .w(ctx.width)
         .h(ctx.height)
@@ -65,7 +80,8 @@ pub fn build_ui(ctx: &mut WindowedContext) -> impl ElementBuilder + use<> {
                 .child(spinning_loader_demo(ctx))
                 .child(pulsing_dots_demo(ctx))
                 .child(progress_bar_demo(ctx))
-                .child(bouncing_ball_demo(ctx)),
+                .child(bouncing_ball_demo(ctx))
+                .child(moving_canvas_demo(ctx)),
         )
 }
 
@@ -359,6 +375,47 @@ fn bouncing_ball_demo(ctx: &WindowedContext) -> Div {
         })
         .w(100.0)
         .h(120.0),
+    )
+}
+
+/// Demo 5: a canvas inside a card that a CSS animation moves.
+///
+/// The card drifts sideways on its own while the canvas inside it draws a new frame each tick, a
+/// bar that fills along a track.
+fn moving_canvas_demo(ctx: &WindowedContext) -> Div {
+    let timeline = ctx.use_animated_timeline();
+
+    let entry_id = timeline.lock().unwrap().configure(|t| {
+        let entry = t.add(0, 1600, 0.0, 1.0);
+        t.set_loop(-1);
+        t.start();
+        entry
+    });
+
+    let render_timeline = Arc::clone(&timeline);
+
+    demo_card("Moving Canvas").id("moving-canvas-card").child(
+        canvas(move |ctx: &mut dyn DrawContext, bounds| {
+            let progress = render_timeline.lock().unwrap().get(entry_id).unwrap_or(0.0);
+
+            let track = Rect::new(10.0, bounds.height / 2.0 - 8.0, bounds.width - 20.0, 16.0);
+            ctx.fill_rect(
+                track,
+                CornerRadius::uniform(8.0),
+                Brush::Solid(Color::rgba(0.2, 0.2, 0.25, 1.0)),
+            );
+
+            let fill_width = track.width() * progress;
+            if fill_width > 0.0 {
+                ctx.fill_rect(
+                    Rect::new(track.x(), track.y(), fill_width, track.height()),
+                    CornerRadius::uniform(8.0),
+                    Brush::Solid(Color::rgba(0.6, 0.4, 1.0, 1.0)),
+                );
+            }
+        })
+        .w(150.0)
+        .h(60.0),
     )
 }
 
