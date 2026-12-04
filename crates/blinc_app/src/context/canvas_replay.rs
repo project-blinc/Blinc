@@ -123,8 +123,14 @@ impl RenderContext {
         use blinc_core::{DrawContext, Rect, Transform, layer::Affine2D};
         use blinc_gpu::GpuPaintContext;
 
-        let records: Vec<blinc_layout::renderer::CanvasPaintRecord> =
-            tree.rows_canvas_paint_records().values().cloned().collect();
+        let records: Vec<(
+            super::LayoutNodeId,
+            blinc_layout::renderer::CanvasPaintRecord,
+        )> = tree
+            .rows_canvas_paint_records()
+            .iter()
+            .map(|(node, record)| (*node, record.clone()))
+            .collect();
         if records.is_empty() {
             return true;
         }
@@ -132,7 +138,7 @@ impl RenderContext {
         let Some(batch) = self.cached_dynamic_batch.as_mut() else {
             return false;
         };
-        for record in &records {
+        for (node, record) in &records {
             if !record.wants_frames() {
                 continue;
             }
@@ -175,13 +181,21 @@ impl RenderContext {
             let new_batch = scratch.take_batch();
             let range = record.primitive_range.clone();
             let aux = record.aux_range.clone();
+            let meshes = !scratch.take_pending_meshes().is_empty();
+            let passes = !scratch.take_pending_gpu_passes().is_empty();
+            // What no splice can hold stays with the canvas, so later paints keep it with its
+            // batch; a different count of primitives or rows only needs this frame painted.
             if new_batch.has_ordered_draws()
                 || new_batch.has_foreground_content()
                 || new_batch.has_foreground_layers()
                 || !new_batch.layer_commands.is_empty()
-                || !scratch.take_pending_meshes().is_empty()
-                || !scratch.take_pending_gpu_passes().is_empty()
-                || new_batch.primitives.len() != range.len()
+                || meshes
+                || passes
+            {
+                tree.mark_canvas_unsplicable(*node);
+                return false;
+            }
+            if new_batch.primitives.len() != range.len()
                 || new_batch.aux_data.len() != aux.len()
                 || range.end > batch.primitives.len()
                 || aux.end > batch.aux_data.len()

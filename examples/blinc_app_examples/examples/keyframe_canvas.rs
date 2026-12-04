@@ -381,7 +381,7 @@ fn bouncing_ball_demo(ctx: &WindowedContext) -> Div {
 /// Demo 5: a canvas inside a card that a CSS animation moves.
 ///
 /// The card drifts sideways on its own while the canvas inside it draws a new frame each tick, a
-/// gradient bar that fills along a track.
+/// gradient bar that fills along a track, with a chip drawn over the end of it.
 fn moving_canvas_demo(ctx: &WindowedContext) -> Div {
     let timeline = ctx.use_animated_timeline();
 
@@ -394,37 +394,53 @@ fn moving_canvas_demo(ctx: &WindowedContext) -> Div {
 
     let render_timeline = Arc::clone(&timeline);
 
-    demo_card("Moving Canvas").id("moving-canvas-card").child(
-        canvas(move |ctx: &mut dyn DrawContext, bounds| {
-            let progress = render_timeline.lock().unwrap().get(entry_id).unwrap_or(0.0);
+    // A chip is declared after the canvas and drawn over the right end of its track.
+    let chip = div()
+        .absolute()
+        .right(10.0)
+        .top(22.0)
+        .w(34.0)
+        .h(16.0)
+        .rounded(8.0)
+        .bg(Color::rgba(0.0, 0.0, 0.0, 0.6))
+        .flex_row()
+        .items_center()
+        .justify_center()
+        .child(text("live").size(10.0).color(Color::WHITE));
 
-            let track = Rect::new(10.0, bounds.height / 2.0 - 8.0, bounds.width - 20.0, 16.0);
+    let bar = canvas(move |ctx: &mut dyn DrawContext, bounds| {
+        let progress = render_timeline.lock().unwrap().get(entry_id).unwrap_or(0.0);
+
+        let track = Rect::new(10.0, bounds.height / 2.0 - 8.0, bounds.width - 20.0, 16.0);
+        ctx.fill_rect(
+            track,
+            CornerRadius::uniform(8.0),
+            Brush::Solid(Color::rgba(0.2, 0.2, 0.25, 1.0)),
+        );
+
+        let fill_width = track.width() * progress;
+        if fill_width > 0.0 {
             ctx.fill_rect(
-                track,
+                Rect::new(track.x(), track.y(), fill_width, track.height()),
                 CornerRadius::uniform(8.0),
-                Brush::Solid(Color::rgba(0.2, 0.2, 0.25, 1.0)),
+                Brush::Gradient(Gradient::linear_with_stops(
+                    Point::new(track.x(), track.y()),
+                    Point::new(track.x() + track.width(), track.y()),
+                    vec![
+                        GradientStop::new(0.0, Color::rgba(0.4, 0.8, 1.0, 1.0)),
+                        GradientStop::new(0.5, Color::rgba(0.6, 0.4, 1.0, 1.0)),
+                        GradientStop::new(1.0, Color::rgba(1.0, 0.5, 0.6, 1.0)),
+                    ],
+                )),
             );
+        }
+    })
+    .w(150.0)
+    .h(60.0);
 
-            let fill_width = track.width() * progress;
-            if fill_width > 0.0 {
-                ctx.fill_rect(
-                    Rect::new(track.x(), track.y(), fill_width, track.height()),
-                    CornerRadius::uniform(8.0),
-                    Brush::Gradient(Gradient::linear_with_stops(
-                        Point::new(track.x(), track.y()),
-                        Point::new(track.x() + track.width(), track.y()),
-                        vec![
-                            GradientStop::new(0.0, Color::rgba(0.4, 0.8, 1.0, 1.0)),
-                            GradientStop::new(0.5, Color::rgba(0.6, 0.4, 1.0, 1.0)),
-                            GradientStop::new(1.0, Color::rgba(1.0, 0.5, 0.6, 1.0)),
-                        ],
-                    )),
-                );
-            }
-        })
-        .w(150.0)
-        .h(60.0),
-    )
+    demo_card("Moving Canvas")
+        .id("moving-canvas-card")
+        .child(div().relative().w(150.0).h(60.0).child(bar).child(chip))
 }
 
 /// Helper to create a demo card

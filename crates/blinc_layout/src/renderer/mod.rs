@@ -966,6 +966,8 @@ pub struct RenderTree {
     /// Canvases painted inside a scroll container on rows, with ranges into the dynamic batch:
     /// replayed there at their painted pose, so the rows move what they draw.
     rows_canvas_paint_records: RefCell<NodeMap<CanvasPaintRecord>>,
+    /// Canvases whose callback drew something a splice cannot hold, which paint with their batch.
+    unsplicable_canvases: RefCell<NodeSet>,
     /// How many scroll containers on rows the walk in progress is inside.
     scroll_rows_depth: Cell<u32>,
     // --- Compositor v2 storage (Phase 1; populated by Phase 2) ---
@@ -1370,6 +1372,7 @@ impl RenderTree {
             canvas_paint_records: RefCell::new(HashMap::default()),
             overlay_canvas_paint_records: RefCell::new(HashMap::default()),
             rows_canvas_paint_records: RefCell::new(HashMap::default()),
+            unsplicable_canvases: RefCell::new(HashSet::default()),
             scroll_rows_depth: Cell::new(0),
             dynamic_regions: RefCell::new(HashMap::default()),
             suppress_region_capture: std::cell::Cell::new(false),
@@ -1834,6 +1837,18 @@ impl RenderTree {
     /// full paint, with ranges into the dynamic batch.
     pub fn rows_canvas_paint_records(&self) -> std::cell::Ref<'_, NodeMap<CanvasPaintRecord>> {
         self.rows_canvas_paint_records.borrow()
+    }
+
+    /// Record that the callback of the canvas at `node` drew something a replay cannot splice into
+    /// the dynamic batch: layers, ordered draws, meshes, GPU passes or foreground content. Later
+    /// paints keep it with its batch, as a canvas rows cannot move is kept.
+    pub fn mark_canvas_unsplicable(&self, node: LayoutNodeId) {
+        self.unsplicable_canvases.borrow_mut().insert(node);
+    }
+
+    /// Whether a replay found the canvas at `node` to draw what a splice cannot hold.
+    pub(crate) fn canvas_is_unsplicable(&self, node: LayoutNodeId) -> bool {
+        self.unsplicable_canvases.borrow().contains(&node)
     }
 
     /// Whether the last full paint retained a dynamic canvas in its owning batch.

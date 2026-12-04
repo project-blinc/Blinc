@@ -1119,6 +1119,75 @@ fn scroll_canvas_scene(name: &'static str) -> Scene {
     }
 }
 
+/// A scrolled list whose rows each draw a small chart on a canvas, with a badge declared after it
+/// and drawn over its right half.
+fn scroll_covered_canvas_scene(name: &'static str) -> Scene {
+    let steps = 20;
+    Scene {
+        name,
+        steps,
+        step_ms: 16,
+        build: Box::new(move |ui| {
+            let reference = blinc_layout::selector::ScrollRef::new();
+            let bound = reference.clone();
+            ui.mount(move |_| {
+                let mut list = div().flex_col().gap(2.0).w(W as f32 - 20.0).p(2.0);
+                for i in 0..60 {
+                    let height = 6.0 + (i % 5) as f32 * 3.0;
+                    list = list.child(
+                        div()
+                            .w(W as f32 - 28.0)
+                            .h(28.0)
+                            .rounded(6.0)
+                            .bg(Color::rgb(0.2, 0.45, 0.7))
+                            .relative()
+                            .flex_row()
+                            .items_center()
+                            .gap(2.0)
+                            .child(
+                                blinc_layout::canvas::canvas(move |ctx, bounds| {
+                                    use blinc_core::DrawContext;
+                                    ctx.fill_rect(
+                                        blinc_core::Rect::new(
+                                            0.0,
+                                            bounds.height - height,
+                                            bounds.width,
+                                            height,
+                                        ),
+                                        2.0.into(),
+                                        Color::rgb(0.95, 0.75, 0.2).into(),
+                                    );
+                                })
+                                .w(40.0)
+                                .h(22.0),
+                            )
+                            .child(
+                                div()
+                                    .absolute()
+                                    .left(24.0)
+                                    .top(3.0)
+                                    .w(30.0)
+                                    .h(14.0)
+                                    .rounded(4.0)
+                                    .bg(Color::rgba(0.1, 0.1, 0.15, 0.85)),
+                            )
+                            .child(text(format!("Row {i}")).size(13.0).color(Color::WHITE)),
+                    );
+                }
+                div()
+                    .w(W as f32)
+                    .h(H as f32)
+                    .bg(Color::rgb(0.09, 0.1, 0.13))
+                    .child(scroll().bind(&bound).w(W as f32).h(H as f32).child(list))
+            });
+            Box::new(move |ui, step| {
+                reference.set_scroll_offset(0.0, 12.0 * (step + 1) as f32);
+                ui.settle_scroll();
+            })
+        }),
+    }
+}
+
 /// A scrolled list whose rows have a transform of their own, and one row a card a binding moves,
 /// all of which the container's row carries.
 fn scroll_transformed_scene(name: &'static str) -> Scene {
@@ -1894,6 +1963,163 @@ fn motion_gradient_bar_scene() -> Scene {
     }
 }
 
+/// A card that a binding moves, holding a canvas that fills a bar along a track and a panel that
+/// is declared after it and drawn over its right half. The canvas asks for every frame, and the
+/// bar's width follows another binding.
+fn motion_covered_canvas_scene() -> Scene {
+    let steps = 16;
+    Scene {
+        name: "motion, a canvas under a panel",
+        steps,
+        step_ms: 16,
+        build: Box::new(move |ui| {
+            let (x, k) = (bound(ui, 0.0), bound(ui, 0.0));
+            let handles = (x.clone(), k.clone());
+            ui.mount(move |_| {
+                let share = k.clone();
+                let bar = blinc_layout::canvas::canvas(move |ctx, bounds| {
+                    let track = blinc_core::Rect::new(4.0, 6.0, bounds.width - 8.0, 32.0);
+                    ctx.fill_rect(track, 6.0.into(), Color::rgb(0.3, 0.3, 0.35).into());
+                    let filled = track.width() * (0.1 + 0.8 * share.lock().unwrap().get());
+                    ctx.fill_rect(
+                        blinc_core::Rect::new(track.x(), track.y(), filled, track.height()),
+                        6.0.into(),
+                        Color::rgb(0.95, 0.75, 0.2).into(),
+                    );
+                })
+                .w(102.0)
+                .h(44.0);
+                let panel = div()
+                    .absolute()
+                    .left(52.0)
+                    .top(10.0)
+                    .w(48.0)
+                    .h(26.0)
+                    .rounded(6.0)
+                    .bg(Color::rgba(0.1, 0.1, 0.15, 0.85));
+                stage().child(
+                    card(false)
+                        .relative()
+                        .child(bar)
+                        .child(panel)
+                        .motion()
+                        .translate_x(x.clone()),
+                )
+            });
+            Box::new(move |_, step| {
+                let t = (step + 1) as f32 / steps as f32;
+                handles.0.lock().unwrap().set_immediate(40.0 * t);
+                handles.1.lock().unwrap().set_immediate(t);
+            })
+        }),
+    }
+}
+
+/// A card that a binding moves, holding a canvas that fills a bar, with a box after the card in
+/// the tree that is pulled back over its right half. The paint draws a box outside a bound card
+/// under it, and the rows must draw the same.
+fn motion_canvas_under_a_later_box_scene() -> Scene {
+    let steps = 16;
+    Scene {
+        name: "motion, a canvas under a later box",
+        steps,
+        step_ms: 16,
+        build: Box::new(move |ui| {
+            let (x, k) = (bound(ui, 0.0), bound(ui, 0.0));
+            let handles = (x.clone(), k.clone());
+            ui.mount(move |_| {
+                let share = k.clone();
+                let bar = blinc_layout::canvas::canvas(move |ctx, bounds| {
+                    let track = blinc_core::Rect::new(4.0, 6.0, bounds.width - 8.0, 32.0);
+                    ctx.fill_rect(track, 6.0.into(), Color::rgb(0.3, 0.3, 0.35).into());
+                    let filled = track.width() * (0.1 + 0.8 * share.lock().unwrap().get());
+                    ctx.fill_rect(
+                        blinc_core::Rect::new(track.x(), track.y(), filled, track.height()),
+                        6.0.into(),
+                        Color::rgb(0.95, 0.75, 0.2).into(),
+                    );
+                })
+                .w(102.0)
+                .h(44.0);
+                let tile = div()
+                    .w(40.0)
+                    .h(24.0)
+                    .ml(-12.0)
+                    .rounded(6.0)
+                    .bg(Color::rgba(0.1, 0.1, 0.15, 0.85));
+                stage()
+                    .child(
+                        div()
+                            .w(120.0)
+                            .h(64.0)
+                            .child(card(false).child(bar).motion().translate_x(x.clone())),
+                    )
+                    .child(tile)
+            });
+            Box::new(move |_, step| {
+                let t = (step + 1) as f32 / steps as f32;
+                handles.0.lock().unwrap().set_immediate(10.0 * t);
+                handles.1.lock().unwrap().set_immediate(t);
+            })
+        }),
+    }
+}
+
+/// A card that a binding moves beside an overlay root that holds a canvas of its own, filling a
+/// bar along a track that follows another binding. The overlay is not bound; the canvas is the
+/// only thing in it that changes.
+fn motion_beside_an_overlay_canvas_scene(name: &'static str, mover: bool) -> Scene {
+    let steps = 16;
+    Scene {
+        name,
+        steps,
+        step_ms: 16,
+        build: Box::new(move |ui| {
+            let (x, k) = (bound(ui, 0.0), bound(ui, 0.0));
+            let handles = (x.clone(), k.clone());
+            ui.mount(move |_| {
+                let share = k.clone();
+                let bar = blinc_layout::canvas::canvas(move |ctx, bounds| {
+                    let track = blinc_core::Rect::new(4.0, 6.0, bounds.width - 8.0, 32.0);
+                    ctx.fill_rect(track, 6.0.into(), Color::rgb(0.3, 0.3, 0.35).into());
+                    let filled = track.width() * (0.1 + 0.8 * share.lock().unwrap().get());
+                    ctx.fill_rect(
+                        blinc_core::Rect::new(track.x(), track.y(), filled, track.height()),
+                        6.0.into(),
+                        Color::rgb(0.95, 0.75, 0.2).into(),
+                    );
+                })
+                .w(102.0)
+                .h(44.0);
+                let overlay = div()
+                    .absolute()
+                    .left(100.0)
+                    .top(170.0)
+                    .overlay_root()
+                    .child(
+                        div()
+                            .rounded(8.0)
+                            .bg(Color::rgb(0.25, 0.28, 0.35))
+                            .p(2.0)
+                            .child(bar),
+                    );
+                let page = stage().relative();
+                let page = if mover {
+                    page.child(card(false).motion().translate_x(x.clone()))
+                } else {
+                    page.child(card(false))
+                };
+                page.child(overlay)
+            });
+            Box::new(move |_, step| {
+                let t = (step + 1) as f32 / steps as f32;
+                handles.0.lock().unwrap().set_immediate(40.0 * t);
+                handles.1.lock().unwrap().set_immediate(t);
+            })
+        }),
+    }
+}
+
 /// A card that a binding moves and scales, holding a canvas that draws two rects once.
 fn motion_canvas_scene() -> Scene {
     let steps = 12;
@@ -2364,6 +2590,7 @@ fn scenes() -> Vec<Scene> {
         scroll_icons_scene("scroll a list with icons"),
         scroll_translucent_scene("scroll a translucent list"),
         scroll_canvas_scene("scroll a list of canvases"),
+        scroll_covered_canvas_scene("scroll canvases under badges"),
         scroll_transformed_scene("scroll a list with transforms and a mover"),
         motion_svg_scene("motion, an svg"),
         spinner_scene("css keyframes, spinners"),
@@ -2377,6 +2604,10 @@ fn scenes() -> Vec<Scene> {
         scroll_canvas_paths_scene("scroll canvases that fill paths"),
         motion_path_scene(),
         motion_canvas_scene(),
+        motion_covered_canvas_scene(),
+        motion_beside_an_overlay_canvas_scene("motion beside an overlay canvas", true),
+        motion_beside_an_overlay_canvas_scene("an overlay canvas on its own", false),
+        motion_canvas_under_a_later_box_scene(),
         motion_gradient_scene(
             "motion translate, a linear gradient",
             Channels {
@@ -2684,6 +2915,7 @@ const ON_ROWS: &[&str] = &[
     "scroll a list with icons",
     "scroll a translucent list",
     "scroll a list of canvases",
+    "scroll canvases under badges",
     "scroll a list with transforms and a mover",
     "motion, an svg",
     "css keyframes, spinners",
@@ -2695,6 +2927,9 @@ const ON_ROWS: &[&str] = &[
     "scroll canvases that fill paths",
     "motion, a path fill",
     "motion, a canvas of rects",
+    "motion, a canvas under a panel",
+    "motion, a canvas under a later box",
+    "motion beside an overlay canvas",
     "motion, a gradient bar",
     "motion translate, a linear gradient",
     "motion scale, a linear gradient",
@@ -2759,6 +2994,29 @@ fn the_node_table_against_the_reference() {
 #[test]
 fn the_cpu_rows_against_the_reference() {
     rows_against_the_reference(Path::Rows);
+}
+
+/// A canvas in an overlay that nothing else moves with is drawn again in place on a frame with no
+/// full paint, and shows what a full paint shows.
+#[test]
+fn an_overlay_canvas_on_its_own_is_drawn_again_in_place() {
+    for path in [Path::Rows, Path::Table] {
+        let scene = motion_beside_an_overlay_canvas_scene("an overlay canvas on its own", false);
+        let Some((report, _, _, paths)) = compare(&scene, path) else {
+            return;
+        };
+        let full = paths.iter().filter(|p| p.starts_with("full")).count();
+        assert_eq!(
+            full, 0,
+            "{path:?}: {full} of {} frames were full paints",
+            report.steps
+        );
+        assert!(
+            report.first_mismatch().is_none(),
+            "{path:?}: a frame differs from the vector paint: {:?}",
+            report.first_mismatch()
+        );
+    }
 }
 
 /// Where a set of pixels sits and which way its long side points.

@@ -1790,15 +1790,16 @@ impl RenderTree {
                 // Independent callbacks defer to overlay replay when requested.
                 // A canvas something later in the tree is drawn over also paints with its
                 // batch, in order: the independent replay comes after everything cached.
-                // On rows, in a scroll container or under a bound node, the canvas paints into the
-                // dynamic batch, and each frame replays it there at the pose it was painted at,
-                // which the rows move.
+                // On rows, in a scroll container, under a bound node or in an overlay, the canvas
+                // paints into the dynamic batch, and each frame replays it there at the pose it
+                // was painted at, which the rows move. The replay goes where the canvas was
+                // painted, so what the tree draws over it stays over it.
                 let rows_canvas = !canvas_data.is_static
                     && self.scroll_rows.get()
-                    && ctx.motion_node_ordinal() != 0
+                    && (ctx.motion_node_ordinal() != 0 || ctx.in_overlay_subtree())
                     && ctx.bg_batch_is_dynamic()
                     && !ctx.bg_batch_is_composite()
-                    && !self.later_content_overlaps(node);
+                    && !self.canvas_is_unsplicable(node);
                 let retained_canvas = !canvas_data.is_static
                     && !rows_canvas
                     && (!ctx.can_promote_composite_layer()
