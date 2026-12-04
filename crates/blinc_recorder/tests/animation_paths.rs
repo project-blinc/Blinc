@@ -3545,6 +3545,161 @@ fn text_scaled_by_a_css_animation_is_sharp_while_it_plays() {
     }
 }
 
+/// A card that a CSS keyframe animation moves along x, with a label when `label`. The animation
+/// repeats, so the frames are in the middle of it.
+fn css_drift_scene(label: bool) -> Scene {
+    Scene {
+        name: "css drift",
+        steps: 60,
+        step_ms: 16,
+        build: Box::new(move |ui| {
+            ui.css(
+                "@keyframes drift { from { transform: translateX(-24px); } \
+                 to { transform: translateX(24px); } } \
+                 .drift { animation: drift 2400ms ease-in-out infinite alternate; }",
+            );
+            ui.mount(move |_| {
+                stage().child(
+                    div()
+                        .w(120.0)
+                        .h(64.0)
+                        .child(card_at(label, 1.0).class("drift")),
+                )
+            });
+            Box::new(|_, _| {})
+        }),
+    }
+}
+
+/// Where a card without a label is along x: the centre of the mass its pixels add to the stage
+/// along the middle row. An edge pixel counts for the part of it the card covers, so the result
+/// is to a fraction of a pixel.
+fn card_centre(frame: &CapturedFrame) -> f64 {
+    let y = frame.height as usize / 2;
+    let stage = pixel(frame, 0, y);
+    let (mut mass, mut moment) = (0.0, 0.0);
+    for x in 0..frame.width as usize {
+        let p = pixel(frame, x, y);
+        let m: f64 = (0..3).map(|i| (p[i] - stage[i]).abs() as f64).sum();
+        mass += m;
+        moment += m * (x as f64 + 0.5);
+    }
+    moment / mass.max(1.0)
+}
+
+/// Where the white label of a card is along x: the centre of its coverage within `half` pixels of
+/// `around`, from the frames with and without it. The coverage is read back from the red channel
+/// through the glyph shader's `pow(coverage, 0.7)`, so the centre moves by what the glyphs move
+/// by whatever their sub-pixel phase.
+fn label_centre(with: &CapturedFrame, without: &CapturedFrame, around: f64, half: f64) -> f64 {
+    let (w, h) = (with.width as usize, with.height as usize);
+    let lo = (around - half).max(0.0) as usize;
+    let hi = ((around + half) as usize).min(w);
+    let (mut mass, mut moment) = (0.0, 0.0);
+    for y in 0..h {
+        for x in lo..hi {
+            let (p, q) = (pixel(with, x, y)[0] as f64, pixel(without, x, y)[0] as f64);
+            let alpha = ((p - q) / (255.0 - q).max(1.0)).clamp(0.0, 1.0);
+            let coverage = alpha.powf(1.0 / 0.7);
+            mass += coverage;
+            moment += coverage * (x as f64 + 0.5);
+        }
+    }
+    moment / mass.max(1e-9)
+}
+
+/// The largest distance of `series` from the degree-5 polynomial through it, by least squares:
+/// how far a motion that is smooth over the run strays from smooth.
+fn jitter(series: &[f64]) -> f64 {
+    const DEGREE: usize = 5;
+    let n = series.len();
+    let t: Vec<f64> = (0..n).map(|i| i as f64 / (n - 1) as f64).collect();
+    // Normal equations, solved by Gauss-Jordan elimination.
+    let mut a = vec![vec![0.0; DEGREE + 2]; DEGREE + 1];
+    for (row, r) in a.iter_mut().enumerate() {
+        for (col, cell) in r.iter_mut().enumerate().take(DEGREE + 1) {
+            *cell = t.iter().map(|x| x.powi((row + col) as i32)).sum();
+        }
+        r[DEGREE + 1] = t
+            .iter()
+            .zip(series)
+            .map(|(x, y)| x.powi(row as i32) * y)
+            .sum();
+    }
+    for i in 0..=DEGREE {
+        let pivot = (i..=DEGREE)
+            .max_by(|&p, &q| a[p][i].abs().total_cmp(&a[q][i].abs()))
+            .unwrap();
+        a.swap(i, pivot);
+        for j in 0..=DEGREE {
+            if j != i {
+                let f = a[j][i] / a[i][i];
+                for k in i..=DEGREE + 1 {
+                    a[j][k] -= f * a[i][k];
+                }
+            }
+        }
+    }
+    let coefficient: Vec<f64> = (0..=DEGREE).map(|i| a[i][DEGREE + 1] / a[i][i]).collect();
+    t.iter()
+        .zip(series)
+        .map(|(x, y)| {
+            let fit: f64 = coefficient
+                .iter()
+                .enumerate()
+                .map(|(power, c)| c * x.powi(power as i32))
+                .sum();
+            (y - fit).abs()
+        })
+        .fold(0.0, f64::max)
+}
+
+#[test]
+fn a_card_that_a_css_animation_moves_moves_smoothly_and_takes_its_label_with_it() {
+    let mut off = Vec::new();
+    for density in ["1", "2"] {
+        // SAFETY: the test runs alone in its process under nextest.
+        unsafe { std::env::set_var("BLINC_ANIM_PATHS_SCALE", density) };
+        let scale: f64 = density.parse().unwrap();
+        for path in [Path::Vector, Path::Rows, Path::Table] {
+            let (Some(with), Some(without)) = (
+                run(&css_drift_scene(true), path),
+                run(&css_drift_scene(false), path),
+            ) else {
+                return;
+            };
+            let card: Vec<f64> = without.iter().map(card_centre).collect();
+            let label: Vec<f64> = with
+                .iter()
+                .zip(&without)
+                .zip(&card)
+                .map(|((w, wo), c)| label_centre(w, wo, *c, 40.0 * scale))
+                .collect();
+            let (card_jitter, label_jitter) = (jitter(&card), jitter(&label));
+            eprintln!(
+                "DRIFT density {density} {path:?}: card moved {:.1} px, jitter {card_jitter:.3} px \
+                 for the card and {label_jitter:.3} px for the label",
+                card.last().unwrap() - card[0]
+            );
+            // The animation is smooth over the run, so what stands off the fit is the card's
+            // edges or the label stepping. A step is up to half a device pixel; the fit and the
+            // anti-aliasing leave a tenth.
+            for (what, value) in [("card", card_jitter), ("label", label_jitter)] {
+                if value > 0.2 {
+                    off.push(format!(
+                        "density {density} {path:?}: the {what} {value:.3} px"
+                    ));
+                }
+            }
+        }
+    }
+    assert!(
+        off.is_empty(),
+        "a card that a CSS animation moves, or its label, moves in steps: {}",
+        off.join("; ")
+    );
+}
+
 /// A card with a label at rest, under a motion container or not.
 fn rest_scene(in_motion: bool, label: bool) -> Scene {
     Scene {

@@ -859,3 +859,40 @@ fn a_parent_node_moves_the_triangles_of_its_child_node() {
         &[parent.row(0), child.row(1)],
     );
 }
+
+/// A shape at a fractional position has both of its edge pixels drawn in part, on both axes: the
+/// quad reaches a pixel past the shape, so the pixel whose centre is outside it is anti-aliased
+/// too, and the two edge pixels of a side add up to the one the shape covers.
+#[test]
+fn a_shape_at_a_fractional_position_is_drawn_at_both_edges() {
+    let Some((device, queue)) = harness::device() else {
+        return;
+    };
+    let rect = GpuPrimitive::rect(10.25, 20.25, 20.0, 10.0).with_color(1.0, 1.0, 1.0, 1.0);
+    for (shader, source) in [
+        ("core", crate::sdf_russl::sdf_core::WGSL),
+        ("simple", crate::sdf_russl::sdf_simple::WGSL),
+    ] {
+        let pixels = draw(&device, &queue, source, &[rect], &[]);
+        let alpha = |x, y| harness::pixel(&pixels, SIZE, x, y)[3] as f32 / 255.0;
+        // The shape runs from 10.25 to 30.25 across, and 20.25 to 30.25 down.
+        let (left, right) = (alpha(10, 25), alpha(30, 25));
+        let (top, bottom) = (alpha(20, 20), alpha(20, 30));
+        assert!(
+            alpha(9, 25) < 0.02 && alpha(31, 25) < 0.02,
+            "{shader}: outside is empty"
+        );
+        assert!(
+            alpha(20, 19) < 0.02 && alpha(20, 31) < 0.02,
+            "{shader}: outside is empty"
+        );
+        assert!(alpha(20, 25) > 0.98, "{shader}: the inside is solid");
+        for (what, near, far) in [("across", left, right), ("down", top, bottom)] {
+            assert!(
+                near > 0.6 && far > 0.05 && (near + far - 1.0).abs() < 0.06,
+                "{shader}, {what}: the edge pixels hold {near:.2} and {far:.2} of the shape, \
+                 which is not the one pixel it covers"
+            );
+        }
+    }
+}

@@ -100,6 +100,15 @@ russl::russl! {
         // Expand bounds for shadow blur
         let blur_expand = instance_shadow.z * 3.0 + abs(instance_shadow.x) + abs(instance_shadow.y);
 
+        // A pixel beyond the shape on each side, so a shape at a fractional position has the edge
+        // pixels it covers in part drawn, and anti-aliased, as at a whole one. A glyph's quad is
+        // its bitmap and is cut at the bitmap, so it takes none.
+        #if TIER == 0
+            let aa_pad = if p.type_info.x == 7u32 { 0.0 } else { 1.0 };
+        #else
+            let aa_pad = 1.0;
+        #endif
+
         // Check for rotation, skew, and 3D transforms.
         let sin_rz = instance_rotation.x;
         let cos_rz = instance_rotation.y;
@@ -166,15 +175,16 @@ russl::russl! {
             let c0y = la.y * hw + la.w * hh;
             let c1x = -la.x * hw + la.z * hh;
             let c1y = -la.y * hw + la.w * hh;
-            let aabb_hw = max(abs(c0x), abs(c1x)) + blur_expand;
-            let aabb_hh = max(abs(c0y), abs(c1y)) + blur_expand;
+            let aabb_hw = max(abs(c0x), abs(c1x)) + blur_expand + aa_pad;
+            let aabb_hh = max(abs(c0y), abs(c1y)) + blur_expand + aa_pad;
             bounds = Vec4::new(center.x - aabb_hw, center.y - aabb_hh, aabb_hw * 2.0, aabb_hh * 2.0);
         } else {
+            let grow = blur_expand + aa_pad;
             bounds = Vec4::new(
-                instance_bounds.x - blur_expand,
-                instance_bounds.y - blur_expand,
-                instance_bounds.z + blur_expand * 2.0,
-                instance_bounds.w + blur_expand * 2.0
+                instance_bounds.x - grow,
+                instance_bounds.y - grow,
+                instance_bounds.z + grow * 2.0,
+                instance_bounds.w + grow * 2.0
             );
         }
 

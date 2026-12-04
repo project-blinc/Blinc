@@ -10,6 +10,8 @@ All notable changes to `blinc_gpu` will be documented in this file.
 
 - A node's row moves the gradient of a rect or circle with its box, on the CPU in `NodeRow::apply_to_primitive` and in the shaders built with the node table. A gradient fill used to stay where it was painted while its node moved. A turn leaves the gradient in the box's frame.
 
+- A shape at a fractional position keeps both of its edge pixels. The core and simple SDF shaders drew a quad over the bounds of the shape and no more, so a pixel whose centre was outside the shape was left out, and the edge of a shape that moved by a fraction of a pixel jumped by up to half a pixel. The quad now reaches a pixel past the shape and the edge is anti-aliased as at a whole position. A glyph's quad is unchanged. Shapes at fractional positions, such as a bar, the extremes of a ring or a pressed control, gain their edge pixels.
+
 - `surface_present::set_present_in_transaction` makes the Metal surface of a window present each frame in the Core Animation transaction of the presenting thread. It needs the feature `patched-wgpu-hal`, because it calls a method of the `wgpu-hal` in `third_party/wgpu-hal`, which only workspace builds use. Without the feature, and on other platforms, it does nothing.
 ### OpenGL on Linux
 - Where Vulkan has no GPU adapter, the renderer takes an OpenGL 3.3 or ES 3.0 adapter that meets the limits of WebGL2. It asks a device below wgpu's default limits for the limits it has, so such a device opens.
