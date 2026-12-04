@@ -293,7 +293,7 @@ something does. A canvas in it is drawn again each frame where it was painted
 and moved with the rest; one whose drawing changes its number of shapes, or
 uses meshes or GPU passes, makes that frame a full paint. A canvas inside an
 element that a motion binding moves is handled the same way, unless something
-painted after it covers it. Elements with a
+painted after it covers it or it draws a gradient on a rect or a circle. Elements with a
 transform of their own, and elements a motion binding moves, are moved with
 the container too, the binding's change on top of the scroll, and so are
 elements with a `clip-path`, stacks, nested scroll containers and images

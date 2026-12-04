@@ -1796,6 +1796,53 @@ fn animated_path_fill_scene(name: &'static str, in_scroll: bool) -> Scene {
     }
 }
 
+/// A card that a binding moves, holding a canvas that fills a bar along a track with a gradient of
+/// three stops laid across the whole track. The canvas asks for every frame, and the bar's width
+/// follows another binding. Rows leave the geometry of a rect gradient where it was painted, so
+/// the replay declines this canvas and the frame is painted in full, as the vector paint is.
+fn motion_gradient_bar_scene() -> Scene {
+    let steps = 16;
+    Scene {
+        name: "motion, a gradient bar",
+        steps,
+        step_ms: 16,
+        build: Box::new(move |ui| {
+            let (x, k) = (bound(ui, 0.0), bound(ui, 0.0));
+            let handles = (x.clone(), k.clone());
+            ui.mount(move |_| {
+                let share = k.clone();
+                let bar = blinc_layout::canvas::canvas(move |ctx, bounds| {
+                    use blinc_core::{Brush, DrawContext, Gradient, GradientStop, Point, Rect};
+                    let track = Rect::new(4.0, bounds.height / 2.0 - 6.0, bounds.width - 8.0, 12.0);
+                    ctx.fill_rect(track, 6.0.into(), Color::rgb(0.3, 0.3, 0.35).into());
+                    let filled = track.width() * (0.1 + 0.8 * share.lock().unwrap().get());
+                    ctx.fill_rect(
+                        Rect::new(track.x(), track.y(), filled, track.height()),
+                        6.0.into(),
+                        Brush::Gradient(Gradient::linear_with_stops(
+                            Point::new(track.x(), track.y()),
+                            Point::new(track.x() + track.width(), track.y()),
+                            vec![
+                                GradientStop::new(0.0, Color::rgb(0.4, 0.8, 1.0)),
+                                GradientStop::new(0.5, Color::rgb(0.6, 0.4, 1.0)),
+                                GradientStop::new(1.0, Color::rgb(1.0, 0.5, 0.6)),
+                            ],
+                        )),
+                    );
+                })
+                .w(102.0)
+                .h(44.0);
+                stage().child(card(false).child(bar).motion().translate_x(x.clone()))
+            });
+            Box::new(move |_, step| {
+                let t = (step + 1) as f32 / steps as f32;
+                handles.0.lock().unwrap().set_immediate(40.0 * t);
+                handles.1.lock().unwrap().set_immediate(t);
+            })
+        }),
+    }
+}
+
 /// A card that a binding moves and scales, holding a canvas that draws two rects once.
 fn motion_canvas_scene() -> Scene {
     let steps = 12;
@@ -2280,6 +2327,7 @@ fn scenes() -> Vec<Scene> {
         scroll_canvas_paths_scene("scroll canvases that fill paths"),
         motion_path_scene(),
         motion_canvas_scene(),
+        motion_gradient_bar_scene(),
         animated_path_fill_scene("motion, an animated path fill", false),
         animated_path_fill_scene("motion, an animated path fill, scrolled", true),
         transition_scene("css transition", true),

@@ -4,6 +4,13 @@ use super::{
     RenderState, RenderTree,
 };
 
+/// Whether `p` is a rect or circle with a gradient fill. A row moves its bounds but leaves the
+/// geometry of the gradient where it was painted.
+fn has_shape_gradient(p: &GpuPrimitive) -> bool {
+    p.type_info[0] <= blinc_gpu::PrimitiveType::Ellipse as u32
+        && p.type_info[1] != blinc_gpu::FillType::Solid as u32
+}
+
 impl RenderContext {
     /// Refresh independent canvas primitives in place. Return false when output or
     /// ownership requires a full paint.
@@ -118,7 +125,8 @@ impl RenderContext {
     /// Replay the canvases painted inside scroll containers on rows into the dynamic batch, at
     /// the pose they were painted at, keeping each primitive's row so the rows move them. `false`
     /// when one draws something a splice cannot hold (a different count of primitives or rows,
-    /// layers, meshes, passes or ordered draws): the frame is then painted in full.
+    /// layers, meshes, passes, ordered draws or a gradient on a rect or circle): the frame is
+    /// then painted in full.
     pub(super) fn replay_rows_canvases(&mut self, tree: &RenderTree) -> bool {
         use blinc_core::{DrawContext, Rect, Transform, layer::Affine2D};
         use blinc_gpu::GpuPaintContext;
@@ -181,6 +189,7 @@ impl RenderContext {
                 || !new_batch.layer_commands.is_empty()
                 || !scratch.take_pending_meshes().is_empty()
                 || !scratch.take_pending_gpu_passes().is_empty()
+                || new_batch.primitives.iter().any(has_shape_gradient)
                 || new_batch.primitives.len() != range.len()
                 || new_batch.aux_data.len() != aux.len()
                 || range.end > batch.primitives.len()
