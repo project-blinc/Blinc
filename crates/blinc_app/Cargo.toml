@@ -181,6 +181,7 @@ web-sys = { version = "0.3", optional = true, features = [
     "MouseEvent",
     "WheelEvent",
     "KeyboardEvent",
+    "FocusEvent",
     "TouchEvent",
     "TouchList",
     "Touch",
