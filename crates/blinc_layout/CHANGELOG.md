@@ -43,6 +43,7 @@ All notable changes to `blinc_layout` will be documented in this file.
 - Dialogs and modals accept a named initial focus target or an `autofocus` marker. Programmatic focus requests reach the router, preserve overlay boundaries and request a redraw without rebuilding the UI.
 
 ### Accessibility
+- Added `RenderTree::tab_leaves`.
 - Platform-neutral accessibility snapshots use stable node IDs, expose control names, values and states, and route assistive actions to widget handlers. Text inputs provide reactive accessible names and masked value snapshots.
 
 ### Changed

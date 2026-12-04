@@ -167,8 +167,15 @@ navigation, selection and clipboard actions through the provider. Movement by
 character follows Unicode grapheme boundaries. Word movement skips spaces and
 punctuation. Widgets need an accessibility binding to advertise text edits.
 
-The browser canvas still needs a platform adapter that maps the semantic tree
-to accessible HTML elements.
+### Browser
+
+The browser runner mirrors the semantic snapshot as HTML controls placed over
+the canvas, using native elements where they exist. Focus and clicks on these
+controls reach the widgets, and Blinc draws the focus ring. Bound text inputs
+are real `<input>` elements. Tab from the last control leaves the canvas.
+`<canvas data-semantics="fallback">` places the controls inside the canvas
+instead. Worker runners have no semantic layer. Screen-reader testing on the
+web is still to do.
 
 ## Validation
 

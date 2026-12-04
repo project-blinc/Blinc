@@ -145,6 +145,26 @@ fn live_input_values_labels_secure_text_and_edit_actions() {
         }
     ));
     assert_eq!(data.lock().unwrap().value, "Ada");
+    assert!(
+        tree.perform_accessibility_action(
+            id,
+            AccessibilityAction::SetSelection { start: 3, end: 1 }
+        )
+    );
+    assert_eq!(tree.accessibility_nodes()[0].selection, Some([3, 1]));
+    assert!(
+        tree.perform_accessibility_action(
+            id,
+            AccessibilityAction::SetSelection { start: 2, end: 2 }
+        )
+    );
+    assert_eq!(tree.accessibility_nodes()[0].selection, Some([2, 2]));
+    assert!(
+        !tree.perform_accessibility_action(
+            id,
+            AccessibilityAction::SetSelection { start: 0, end: 9 }
+        )
+    );
     name.set("Full name".into());
     assert_eq!(tree.accessibility_nodes()[0].label, "Full name");
     data.lock().unwrap().masked = true;
