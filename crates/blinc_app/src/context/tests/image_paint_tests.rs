@@ -231,7 +231,7 @@ fn a_skeleton_placeholder_moves_in_every_frame_path() {
         let tree = laid_out(page().child(at(20.0, 20.0, picture)), 1);
         let state = state();
         let mut row = |n: u64| {
-            context.frame_count = n;
+            context.presented_frames = n;
             let drawn = frame(&mut context, &tree, &state, mode);
             assert!(context.has_active_flows(), "mode {mode}: no next frame");
             (20..140)

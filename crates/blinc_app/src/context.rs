@@ -355,6 +355,9 @@ pub struct RenderContext {
     cached_tree_scope: Option<(u64, bool)>,
     // Frame counter for periodic cache stats logging
     frame_count: u64,
+    /// Frames presented, whether the frame painted or only drew over the cached layer: the clock
+    /// of a skeleton's shimmer.
+    presented_frames: u64,
     // Clear alpha for the current window: one for opaque surfaces, zero for transparent
     // surfaces.
     clear_alpha: f32,
@@ -550,6 +553,9 @@ struct ImageElement {
     row: Option<u32>,
     /// From which row of its chain the image's clip moves with the rows.
     clip_from: Option<u32>,
+    /// Whether the rows moved the image: its affine then carries the move, and its clip is in the
+    /// space the affine maps from.
+    placed: bool,
 }
 
 /// SVG element data for rendering
@@ -703,6 +709,7 @@ impl RenderContext {
             image_failures: image_retry::ImageFailures::default(),
             cached_tree_scope: None,
             frame_count: 0,
+            presented_frames: 0,
             clear_alpha: 1.0,
             cached_bg_batch: None,
             cached_dynamic_batch: None,

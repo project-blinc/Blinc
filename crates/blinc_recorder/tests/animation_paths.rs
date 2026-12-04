@@ -1605,7 +1605,7 @@ impl Drop for LateImage {
 /// decline such a batch today (git-bug 2abee0a). With `late` the images are plain, as an avatar's
 /// is, and one visible row's has a placeholder and arrives while the page scrolls: the frames
 /// before it are full paints whose rows decline, and the one that first draws it is a full paint.
-fn scroll_grouped_images_scene(name: &'static str, late: bool) -> Scene {
+fn scroll_grouped_images_scene(name: &'static str, late: bool, skeleton: bool) -> Scene {
     Scene {
         name,
         steps: 16,
@@ -1625,10 +1625,10 @@ fn scroll_grouped_images_scene(name: &'static str, late: bool) -> Scene {
                         _ => (PIXEL.to_string(), std::time::Duration::ZERO, false),
                     };
                     let picture = blinc_layout::image(source).size(36.0, 36.0).fade_in(fade);
-                    let picture = if placeholder {
-                        picture.placeholder_color(Color::rgb(0.3, 0.3, 0.36))
-                    } else {
-                        picture
+                    let picture = match (placeholder, skeleton) {
+                        (true, true) => picture.skeleton(),
+                        (true, false) => picture.placeholder_color(Color::rgb(0.3, 0.3, 0.36)),
+                        (false, _) => picture,
                     };
                     list = list.child(
                         div()
@@ -2739,9 +2739,10 @@ fn scenes() -> Vec<Scene> {
         spinner_scene("css keyframes, spinners"),
         scroll_spinners_scene("scroll a list of spinners"),
         scroll_inner_clips_scene("scroll a page with clips of its own"),
-        scroll_grouped_images_scene("scroll grouped images, then stop", false),
+        scroll_grouped_images_scene("scroll grouped images, then stop", false, false),
         #[cfg(unix)]
-        scroll_grouped_images_scene("scroll images, one arrives late", true),
+        scroll_grouped_images_scene("scroll images, one arrives late", true, false),
+        scroll_grouped_images_scene("scroll images, a skeleton arrives late", true, true),
         scroll_grouped_icons_scene("scroll grouped icons"),
         scroll_turned_icons_scene("scroll turned icons"),
         scroll_canvas_paths_scene("scroll canvases that fill paths"),
@@ -3149,6 +3150,28 @@ fn repainted(scene: &Scene, path: Path) -> Option<usize> {
             .filter(|p| !p.ends_with("rows:applied"))
             .count(),
     )
+}
+
+/// A placeholder in scrolled content, a colour or a skeleton, is moved by rows while its image is
+/// on its way, and drawn where a full paint draws it. Only the frame in which the image arrives is
+/// painted in full.
+#[test]
+fn a_placeholder_in_scrolled_content_rides_rows_until_its_image_arrives() {
+    for (name, skeleton) in [
+        ("scroll images, one arrives late", false),
+        ("scroll images, a skeleton arrives late", true),
+    ] {
+        for path in [Path::Rows, Path::Table] {
+            let scene = scroll_grouped_images_scene(name, true, skeleton);
+            let Some(repaints) = repainted(&scene, path) else {
+                return;
+            };
+            assert!(
+                repaints <= 1,
+                "{name}, {path:?}: {repaints} of 16 frames were not moved by rows"
+            );
+        }
+    }
 }
 
 /// A container scrolled one way is painted again less often than its window is long: the window

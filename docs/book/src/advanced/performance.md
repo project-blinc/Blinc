@@ -269,7 +269,10 @@ Benefits:
 
 In a window, an image is loaded on a worker thread: decoding, compression and
 upload do not hold up the frame that scrolls it into view. Its placeholder, or
-nothing, is drawn until it arrives, and the next frame draws it. Headless
+nothing, is drawn until it arrives, and the next frame draws it. In content that
+a scroll container moves on rows, a colour, skeleton or image placeholder moves
+with the content, and a skeleton shimmers without the page being painted again;
+only the frame in which the image arrives is painted in full. Headless
 rendering loads images in the frame that needs them, so a snapshot has them.
 
 Emoji images (`emoji()` and `emoji_sized()`) are automatically lazy-loaded.

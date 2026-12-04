@@ -642,6 +642,7 @@ impl RenderContext {
                         is_foreground: children_inside_foreground,
                         row: None,
                         clip_from: None,
+                        placed: false,
                     });
                 }
                 // Canvas elements are rendered inline during tree traversal (in render_layer)
@@ -756,6 +757,7 @@ impl RenderContext {
                             is_foreground: children_inside_foreground,
                             row: None,
                             clip_from: None,
+                            placed: false,
                         });
                     }
                 }

@@ -21,6 +21,7 @@ use blinc_gpu::primitives::LayerCommand;
 use blinc_gpu::{GpuPrimitive, GpuRenderer, PrimitiveBatch};
 
 use super::cached_text::TextBatch;
+use super::image_rendering::has_backdrop_placeholder;
 use super::{ImageElement, SvgElement};
 use blinc_layout::NodeMap;
 use blinc_layout::motion::MotionBindings;
@@ -917,8 +918,8 @@ impl NodeRows {
 
     /// Give each image the text row of the node that owns it, and say from which row its clip
     /// moves. `false`, with the images as they were, when one has no owner or is drawn in a way
-    /// the affine does not carry: a placeholder while its image is not loaded, which is drawn
-    /// at the painted rect. The scroll clip is an ancestor's and stays.
+    /// the affine does not carry: a glass placeholder while its image is not loaded, which is in
+    /// the cached batch. The scroll clip is an ancestor's and stays.
     fn give_image_slots(
         &mut self,
         images: &mut [ImageElement],
@@ -927,7 +928,7 @@ impl NodeRows {
     ) -> bool {
         let mut given = Vec::with_capacity(images.len());
         for image in images.iter() {
-            if image.placeholder_type != 0 && !loaded(&image.source) {
+            if has_backdrop_placeholder(image) && !loaded(&image.source) {
                 return false;
             }
             let Some(slot) = self.owner(image.node, ancestors) else {
@@ -1141,6 +1142,7 @@ impl NodeRows {
         if sx < 1e-6 || sy < 1e-6 {
             return out;
         }
+        out.placed = true;
         // The image's own transform, in device pixels.
         let own = image
             .css_affine

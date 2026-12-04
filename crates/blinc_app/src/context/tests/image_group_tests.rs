@@ -390,7 +390,7 @@ fn image_group_placeholders_refresh_and_sources_recover() {
                 p.placeholder_image = Some(SOURCE.into());
             });
             let state = RenderState::new(Arc::new(Mutex::new(AnimationScheduler::new())));
-            context.frame_count = 0;
+            context.presented_frames = 0;
             let missing = frame(&mut context, &tree, &state, compositor);
             pixel(
                 &missing,
@@ -404,7 +404,7 @@ fn image_group_placeholders_refresh_and_sources_recover() {
             assert!(context.images_need_repaint);
             assert_eq!(context.has_active_flows, kind == 3);
             if kind == 3 {
-                context.frame_count = 30;
+                context.presented_frames = 30;
                 let shimmer = frame(&mut context, &tree, &state, compositor);
                 assert_ne!(missing.get_pixel(30, 30), shimmer.get_pixel(30, 30));
             }
@@ -416,7 +416,7 @@ fn image_group_placeholders_refresh_and_sources_recover() {
             std::fs::remove_file(&path).unwrap();
             context.invalidate_asset_path(&path);
             assert!(context.cached_bg_batch.is_none());
-            context.frame_count = 0;
+            context.presented_frames = 0;
             let removed = frame(&mut context, &tree, &state, compositor);
             pixel(&removed, (30, 30), missing.get_pixel(30, 30).0);
         }
