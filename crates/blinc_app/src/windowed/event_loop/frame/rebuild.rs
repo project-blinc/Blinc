@@ -712,6 +712,8 @@ where
 
         // A fresh tree replaces the old one when there is none or on a resize.
         let replaces_tree = ws.render_tree.is_none() || ws.needs_relayout;
+        // What the tree made of the build, when it was merged into the tree that was there.
+        let mut merged = None;
 
         // Use incremental update if we have an existing tree
         // BUT: Skip incremental update during resize - do full rebuild instead
@@ -782,6 +784,7 @@ where
                 }
 
                 let update_result = existing_tree.incremental_update(&ui);
+                merged = Some(update_result);
 
                 // An edited stylesheet leaves every
                 // element hash untouched, so the diff
@@ -891,10 +894,13 @@ where
 
         ws.needs_rebuild = false;
         ws.resized = false;
-        if replaces_tree {
-            ws.build_scope.finish(build_pass);
-        } else {
-            ws.build_scope.keep(build_pass);
+        match merged {
+            _ if replaces_tree => ws.build_scope.finish(build_pass),
+            Some(blinc_layout::UpdateResult::NoChanges) => ws.build_scope.discard(build_pass),
+            Some(
+                blinc_layout::UpdateResult::VisualOnly | blinc_layout::UpdateResult::LayoutChanged,
+            ) => ws.build_scope.keep_until_next(build_pass),
+            _ => ws.build_scope.keep(build_pass),
         }
         did_rebuild = true;
         let was_first_rebuild = windowed_ctx.rebuild_count == 0;

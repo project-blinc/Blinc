@@ -44,6 +44,7 @@ impl RenderTree {
         new_children: &[Box<dyn ElementBuilder>],
     ) {
         let _tree_scope = self.layout_tree.enter_scope();
+        self.children_rebuilt = true;
         if self.try_reconcile_keyed_children(parent_id, new_children) {
             return;
         }
@@ -235,7 +236,7 @@ impl RenderTree {
     /// variants, which both need to detect a same-shaped reorder (equal
     /// tree hash length, different child identity) and bail out to a full
     /// children rebuild rather than diffing positionally.
-    fn child_topology_changed(
+    pub(super) fn child_topology_changed(
         &self,
         child_builder: &dyn ElementBuilder,
         child_node_id: LayoutNodeId,
@@ -476,6 +477,8 @@ impl RenderTree {
         let (own_hash, tree_hash, topology_hash) = self.hashes_of(element);
         self.node_hashes
             .insert(node_id, (own_hash, tree_hash, topology_hash));
+        self.node_own_topology
+            .insert(node_id, DivHash::own_topology_of(element));
 
         // Update event handlers
         if let Some(handlers) = element.event_handlers() {
@@ -588,6 +591,8 @@ impl RenderTree {
         let (own_hash, tree_hash, topology_hash) = self.hashes_of(element);
         self.node_hashes
             .insert(node_id, (own_hash, tree_hash, topology_hash));
+        self.node_own_topology
+            .insert(node_id, DivHash::own_topology_of(element));
 
         if let Some(handlers) = element.event_handlers() {
             let stable_id = self.stable_id_or_warn(node_id);

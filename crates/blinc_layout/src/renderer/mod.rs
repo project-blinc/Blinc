@@ -1085,6 +1085,11 @@ pub struct RenderTree {
     /// Per-node hashes for incremental change detection
     /// Maps node_id to (own_hash, tree_hash, topology_hash).
     node_hashes: NodeMap<(DivHash, DivHash, DivHash)>,
+    /// The own part of each node's topology hash: what a node is, apart from its children. An
+    /// update keeps a node whose own part is unchanged and replaces one whose part changed.
+    node_own_topology: NodeMap<DivHash>,
+    /// Whether the update in progress, or the last one, built nodes from the element it merged.
+    children_rebuilt: bool,
     /// The hashes of the element tree an update is merging, by element, so the diff reads each
     /// once instead of hashing every subtree at every node. Empty outside an update.
     incoming_hashes: HashMap<usize, (DivHash, DivHash, DivHash)>,
@@ -1381,6 +1386,8 @@ impl RenderTree {
             tree_hash: None,
             tree_topology_hash: None,
             node_hashes: HashMap::default(),
+            node_own_topology: HashMap::default(),
+            children_rebuilt: false,
             incoming_hashes: HashMap::default(),
             layout_bounds_storages: HashMap::default(),
             element_registry: Arc::new(ElementRegistry::new()),

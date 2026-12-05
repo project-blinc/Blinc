@@ -170,6 +170,75 @@ fn components(ui: &mut Headless) {
     ui.settle();
 }
 
+/// A change deep in the page, beside parts that do not change: a group of cells that grows past a
+/// width, a row whose slot turns from text to a box, and keyed rows that swap places.
+fn deep(ui: &mut Headless) {
+    ui.mount(|ctx| {
+        let wide = ctx.width >= 520.0;
+        let cell = |i: usize| {
+            div()
+                .w(60.0)
+                .h(40.0)
+                .bg(Color::rgb(0.2 + i as f32 / 8.0, 0.4, 0.5))
+        };
+        let rows = ["one", "two", "three"];
+        let order: Vec<&str> = if wide {
+            rows.to_vec()
+        } else {
+            rows.iter().rev().copied().collect()
+        };
+        div()
+            .w(ctx.width)
+            .h(ctx.height)
+            .flex_col()
+            .gap(2.0)
+            .child(
+                div()
+                    .id("keep")
+                    .w_full()
+                    .h(50.0)
+                    .bg(Color::rgb(0.5, 0.3, 0.2)),
+            )
+            .child(
+                div().w_full().flex_col().child(
+                    div()
+                        .w_full()
+                        .flex_row()
+                        .gap(1.0)
+                        .children((0..if wide { 4 } else { 2 }).map(cell)),
+                ),
+            )
+            .child(
+                div().w_full().flex_col().child(
+                    div()
+                        .w_full()
+                        .flex_row()
+                        .gap(1.0)
+                        .child(cell(7))
+                        .child_box(if wide {
+                            Box::new(text("a label that is a good deal longer"))
+                        } else {
+                            Box::new(div().w(30.0).h(12.0).bg(Color::rgb(0.6, 0.6, 0.2)))
+                        })
+                        .child(text(if wide { "wide" } else { "narrow, and longer" })),
+                ),
+            )
+            .child(
+                div()
+                    .w_full()
+                    .flex_col()
+                    .children(order.into_iter().map(|name| {
+                        div().id(name).w_full().h(24.0).bg(Color::rgb(
+                            0.3,
+                            name.len() as f32 / 8.0,
+                            0.3,
+                        ))
+                    })),
+            )
+    });
+    ui.settle();
+}
+
 /// The sizes the window passes through, ending at the last.
 const PATHS: &[&[(u32, u32)]] = &[
     &[(500, 480)],
@@ -182,8 +251,9 @@ const PATHS: &[&[(u32, u32)]] = &[
 
 #[test]
 fn a_resized_window_is_the_one_opened_at_that_size() {
-    let scenes: [(&str, Scene); 5] = [
+    let scenes: [(&str, Scene); 6] = [
         ("fluid", fluid),
+        ("deep", deep),
         ("responsive", responsive),
         ("grid", grid),
         ("unsized page", unsized_page),
@@ -317,4 +387,108 @@ fn a_scroll_position_is_kept_and_clamped_through_a_resize() {
     let page = ui.find("#page").expect("the scroll");
     let clamped = -ui.tree().get_scroll_offset(page).1;
     assert_eq!(clamped, 0.0, "clamped in a window the content fits");
+}
+
+/// A change deep in the page rebuilds the part of the page that changed. What is beside it keeps
+/// its nodes, and so what they hold: handlers, scroll positions, animations in flight.
+#[test]
+fn a_change_deep_in_the_page_keeps_the_nodes_beside_it() {
+    let Some(mut ui) = session(640, 480) else {
+        return;
+    };
+    deep(&mut ui);
+    let keep = ui.find("#keep").expect("the kept box");
+    // Across the breakpoint, where the cells grow, the text changes and the rows swap.
+    ui.resize(480, 480);
+    ui.settle();
+    assert_eq!(ui.find("#keep"), Some(keep), "a box beside the change");
+    ui.resize(640, 480);
+    ui.settle();
+    assert_eq!(ui.find("#keep"), Some(keep), "and back again");
+}
+
+/// A list that changed since the build is the tree's to keep up: a build that finds the list as
+/// it is now has nothing to rebuild, and the page around the list is left alone.
+#[test]
+fn a_list_changed_since_the_build_leaves_the_page_around_it() {
+    use blinc_core::reactive::{ReactiveGraph, computed, signal};
+
+    let Some(mut ui) = session(640, 480) else {
+        return;
+    };
+    let items = signal(vec![1u32, 2, 3]);
+    ui.mount(move |ctx| {
+        let shown = computed(move |g: &ReactiveGraph| g.get(items).unwrap_or_default());
+        div()
+            .w(ctx.width)
+            .h(ctx.height)
+            .flex_col()
+            .child(
+                div()
+                    .id("keep")
+                    .w_full()
+                    .h(40.0)
+                    .bg(Color::rgb(0.5, 0.3, 0.2)),
+            )
+            .child(
+                div()
+                    .w_full()
+                    .flex_col()
+                    .child(div().w_full().flex_col().for_each(
+                        &shown,
+                        |n: &u32| *n,
+                        |n: u32| {
+                            div()
+                                .w_full()
+                                .h(24.0)
+                                .bg(Color::rgb(n as f32 / 8.0, 0.4, 0.4))
+                        },
+                    )),
+            )
+    });
+    ui.settle();
+    let keep = ui.find("#keep").expect("the kept box");
+    items.set(vec![1, 2, 3, 4, 5, 6]);
+    ui.settle();
+    ui.resize(500, 420);
+    ui.settle();
+    assert_eq!(ui.find("#keep"), Some(keep), "a box beside the list");
+}
+
+/// What a build creates while it runs, the effects above all, does not pile up with each resize:
+/// a merge that built no node leaves what it made to the next merge, and only the builds the tree
+/// still uses are held.
+#[test]
+fn builds_merged_by_a_resize_do_not_pile_up() {
+    use blinc_core::reactive::{effect, signal};
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let Some(mut ui) = session(640, 480) else {
+        return;
+    };
+    let source = signal(0_i32);
+    let runs = Arc::new(AtomicUsize::new(0));
+    let counted = Arc::clone(&runs);
+    ui.mount(move |ctx| {
+        let counted = Arc::clone(&counted);
+        effect(move |g| {
+            let _ = g.get(source);
+            counted.fetch_add(1, Ordering::SeqCst);
+        });
+        div()
+            .w(ctx.width)
+            .h(ctx.height)
+            .child(div().w_full().h(40.0).bg(Color::rgb(0.2, 0.3, 0.5)))
+    });
+    ui.settle();
+    for step in 0..30u32 {
+        ui.resize(500 + step * 7, 420);
+        ui.settle();
+    }
+    let before = runs.load(Ordering::SeqCst);
+    source.set(1);
+    let live = runs.load(Ordering::SeqCst) - before;
+    // The build that made the tree and the last merge's.
+    assert!(live <= 3, "{live} builds still run their effects");
 }

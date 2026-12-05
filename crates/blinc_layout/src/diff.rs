@@ -159,6 +159,14 @@ impl DivHash {
         Self::topology_of(element, children.into_iter().map(|c| c.0))
     }
 
+    /// The part of the topology hash that belongs to `element` alone: its kind, identity and
+    /// content, without its children.
+    pub(crate) fn own_topology_of(element: &dyn ElementBuilder) -> Self {
+        let mut hasher = DefaultHasher::new();
+        hash_element_topology(element, &mut hasher);
+        DivHash(hasher.finish())
+    }
+
     /// The topology hash of `element` whose children have the topology hashes `children`,
     /// in order.
     pub(crate) fn topology_of(

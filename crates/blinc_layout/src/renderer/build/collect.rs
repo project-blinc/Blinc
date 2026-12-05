@@ -839,6 +839,8 @@ impl RenderTree {
         let topology_hash = DivHash::topology_of(element, children.iter().map(|c| c.1.0));
         self.node_hashes
             .insert(node_id, (own_hash, tree_hash, topology_hash));
+        self.node_own_topology
+            .insert(node_id, DivHash::own_topology_of(element));
         (tree_hash, topology_hash)
     }
 }

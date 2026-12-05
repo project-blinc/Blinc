@@ -137,17 +137,25 @@ impl Owner {
 /// A build that makes a fresh tree runs in a new scope, and the scopes of the builds before it are
 /// disposed once the new tree has replaced the old: what a widget creates while building, the
 /// computeds and above all the effects that run on each write, would otherwise live as long as the
-/// process. A build whose result is merged into the existing tree is [kept](Self::keep) instead:
-/// what it made for the nodes that stayed is still in use, so it lives until the next fresh tree.
+/// process. A build whose result is merged into the existing tree is held by what the merge took
+/// from it:
+///
+/// - It built no node and took nothing: [`Self::discard`] disposes it at once.
+/// - It built no node, and the tree took its handlers and the like for the nodes that stayed:
+///   [`Self::keep_until_next`] holds it until the next merge takes its own.
+/// - It built nodes, which use what it made: [`Self::keep`] holds it until the next fresh tree.
+///
 /// Keyed state is made outside any scope and is never disposed.
 #[derive(Default)]
 pub struct BuildScope {
     current: Option<Owner>,
     kept: Vec<Owner>,
+    supplied: Option<Owner>,
 }
 
 /// One build in progress: what is created while it is held belongs to its scope. Hand it back to
-/// [`BuildScope::finish`] or [`BuildScope::keep`] once the build is in place.
+/// [`BuildScope::finish`], [`BuildScope::keep`], [`BuildScope::keep_until_next`] or
+/// [`BuildScope::discard`] once the build is in place.
 pub struct BuildPass {
     owner: Owner,
     enter: OwnerGuard,
@@ -177,14 +185,40 @@ impl BuildScope {
         for kept in self.kept.drain(..) {
             kept.dispose();
         }
+        if let Some(supplied) = self.supplied.take() {
+            supplied.dispose();
+        }
     }
 
-    /// The build was merged into the tree that was there: nothing is disposed, and this build's
-    /// scope goes with the next fresh tree.
+    /// The build was merged into the tree that was there, and nodes were built from it: nothing is
+    /// disposed but what an earlier merge supplied, which this one supplies again, and this
+    /// build's scope goes with the next fresh tree.
     pub fn keep(&mut self, pass: BuildPass) {
         let BuildPass { owner, enter } = pass;
         drop(enter);
+        if let Some(supplied) = self.supplied.take() {
+            supplied.dispose();
+        }
         self.kept.push(owner);
+    }
+
+    /// The build was merged into the tree that was there and built no node, but the tree took
+    /// what it made for the nodes that stayed: its handlers, say. That is held until the next
+    /// merge takes the same from its own build, which is when this one is disposed.
+    pub fn keep_until_next(&mut self, pass: BuildPass) {
+        let BuildPass { owner, enter } = pass;
+        drop(enter);
+        if let Some(supplied) = self.supplied.replace(owner) {
+            supplied.dispose();
+        }
+    }
+
+    /// The build was merged into the tree that was there, which took nothing from it: it is
+    /// disposed now, and what an earlier merge supplied stays in use.
+    pub fn discard(&mut self, pass: BuildPass) {
+        let BuildPass { owner, enter } = pass;
+        drop(enter);
+        owner.dispose();
     }
 }
 
@@ -196,6 +230,9 @@ impl Drop for BuildScope {
         }
         for kept in self.kept.drain(..) {
             kept.dispose();
+        }
+        if let Some(supplied) = self.supplied.take() {
+            supplied.dispose();
         }
     }
 }
@@ -223,7 +260,7 @@ pub(crate) fn record_effect(id: EffectId) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::reactive::{computed, effect, signal};
+    use crate::reactive::{Signal, computed, effect, signal};
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex};
 
@@ -475,5 +512,83 @@ mod tests {
             1,
             "only the fresh one"
         );
+    }
+
+    /// A build that adds an effect on `source` which counts its runs.
+    fn counting_build(
+        scope: &mut BuildScope,
+        source: Signal<i32>,
+        runs: &Arc<AtomicUsize>,
+    ) -> BuildPass {
+        let pass = scope.begin();
+        let counted = Arc::clone(runs);
+        effect(move |g| {
+            let _ = g.get(source);
+            counted.fetch_add(1, Ordering::SeqCst);
+        });
+        pass
+    }
+
+    /// How many of the builds' effects run when `source` is written.
+    fn live_effects(source: Signal<i32>, runs: &Arc<AtomicUsize>, value: i32) -> usize {
+        let before = runs.load(Ordering::SeqCst);
+        source.set(value);
+        runs.load(Ordering::SeqCst) - before
+    }
+
+    #[test]
+    fn a_merge_that_built_no_node_lasts_until_the_next_merge() {
+        let _guard = serial();
+        let runs = Arc::new(AtomicUsize::new(0));
+        let source = signal(0_i32);
+        let mut scope = BuildScope::new();
+        let first = counting_build(&mut scope, source, &runs);
+        scope.finish(first);
+        for round in 1..=5 {
+            let merged = counting_build(&mut scope, source, &runs);
+            scope.keep_until_next(merged);
+            // The fresh tree's build and the last merge's, however many merges there were.
+            assert_eq!(live_effects(source, &runs, round), 2, "merge {round}");
+        }
+    }
+
+    #[test]
+    fn a_merge_that_took_nothing_is_disposed_and_leaves_the_last_one_in_use() {
+        let _guard = serial();
+        let runs = Arc::new(AtomicUsize::new(0));
+        let source = signal(0_i32);
+        let mut scope = BuildScope::new();
+        let first = counting_build(&mut scope, source, &runs);
+        scope.finish(first);
+        let merged = counting_build(&mut scope, source, &runs);
+        scope.keep_until_next(merged);
+        let unchanged = counting_build(&mut scope, source, &runs);
+        scope.discard(unchanged);
+        assert_eq!(
+            live_effects(source, &runs, 1),
+            2,
+            "the discarded one is gone"
+        );
+    }
+
+    #[test]
+    fn a_merge_that_built_nodes_outlives_the_merges_after_it() {
+        let _guard = serial();
+        let runs = Arc::new(AtomicUsize::new(0));
+        let source = signal(0_i32);
+        let mut scope = BuildScope::new();
+        let first = counting_build(&mut scope, source, &runs);
+        scope.finish(first);
+        let built = counting_build(&mut scope, source, &runs);
+        scope.keep(built);
+        for round in 1..=3 {
+            let merged = counting_build(&mut scope, source, &runs);
+            scope.keep_until_next(merged);
+            // The fresh tree's, the one that built nodes, and the last merge's.
+            assert_eq!(live_effects(source, &runs, round), 3, "merge {round}");
+        }
+        let fresh = counting_build(&mut scope, source, &runs);
+        scope.finish(fresh);
+        assert_eq!(live_effects(source, &runs, 9), 1, "only the fresh one");
     }
 }

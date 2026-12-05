@@ -36,79 +36,23 @@ use super::super::RenderTree;
 use crate::tree::NodeMap;
 
 impl RenderTree {
-    /// True if any slot in `child_builders`/`child_node_ids` has a topology
-    /// hash that no longer matches the stored one for that node.
+    /// Bring the nodes under `node_id` to the shape of `element`, rebuilding as little as the
+    /// difference needs. Whether any node was rebuilt is left in `children_rebuilt`.
     ///
-    /// Equal child counts do not imply equal child identity — a same-shaped
-    /// reorder still needs a rebuild so ids, handlers, and other node-keyed
-    /// state cannot remain attached positionally. Shared by the generic and
-    /// boxed `rebuild_changed_subtrees` variants below.
-    fn any_child_topology_changed(
-        &self,
-        child_builders: &[Box<dyn ElementBuilder>],
-        child_node_ids: &[LayoutNodeId],
-    ) -> bool {
-        child_builders
-            .iter()
-            .zip(child_node_ids.iter())
-            .any(|(child, child_id)| {
-                let new_topology = DivHash::compute_topology_tree(child.as_ref());
-                self.node_hashes
-                    .get(child_id)
-                    .is_none_or(|&(_, _, stored_topology)| stored_topology != new_topology)
-            })
-    }
-
-    /// Rebuild subtrees for nodes with changed children
-    ///
-    /// This walks the tree comparing stored hashes with the new element tree.
-    /// When it finds a node whose children have changed (different count),
-    /// it rebuilds that subtree in place.
+    /// A child whose topology is unchanged is left alone. One whose own kind, identity and content
+    /// are unchanged stays, and the difference below it is looked for in turn. Only a child that
+    /// is itself different is replaced, and the children beside it keep their nodes, with what
+    /// the nodes hold: handlers, scroll positions, animations in flight. A node whose child count
+    /// changed has its children rebuilt, which keeps the survivors that are keyed.
     pub(crate) fn rebuild_changed_subtrees<E: ElementBuilder>(
         &mut self,
         element: &E,
         node_id: LayoutNodeId,
     ) {
-        let child_node_ids = self.layout_tree.children(node_id);
-        let child_builders = element.children_builders();
-
-        // Check if children count changed - rebuild children of this node
-        if child_node_ids.len() != child_builders.len() {
-            self.rebuild_children_in_place(node_id, child_builders);
-            return;
-        }
-
-        if self.any_child_topology_changed(child_builders, &child_node_ids) {
-            self.rebuild_children_in_place(node_id, child_builders);
-            return;
-        }
-
-        // Same child count - check each child for deeper changes
-        for (child_builder, &child_node_id) in child_builders.iter().zip(child_node_ids.iter()) {
-            // Get stored hash for this child
-            if let Some(&(_, stored_tree_hash, _)) = self.node_hashes.get(&child_node_id) {
-                let new_tree_hash = DivHash::compute_element_tree(child_builder.as_ref());
-                if stored_tree_hash != new_tree_hash {
-                    // Child's subtree changed - check if it's the child count or deeper changes
-                    let child_children_count = self.layout_tree.children(child_node_id).len();
-                    let new_children_count = child_builder.children_builders().len();
-
-                    if child_children_count != new_children_count {
-                        // This child's children changed - rebuild its children
-                        self.rebuild_children_in_place(
-                            child_node_id,
-                            child_builder.children_builders(),
-                        );
-                    } else {
-                        // Recurse to find deeper changes
-                        self.rebuild_changed_subtrees_boxed(child_builder.as_ref(), child_node_id);
-                    }
-                }
-            }
-        }
+        self.rebuild_changed_subtrees_boxed(element, node_id);
     }
 
-    /// Rebuild subtrees for boxed element builder
+    /// [`Self::rebuild_changed_subtrees`] for a boxed element builder.
     pub(crate) fn rebuild_changed_subtrees_boxed(
         &mut self,
         element: &dyn ElementBuilder,
@@ -122,29 +66,97 @@ impl RenderTree {
             return;
         }
 
-        if self.any_child_topology_changed(child_builders, &child_node_ids) {
-            self.rebuild_children_in_place(node_id, child_builders);
-            return;
-        }
-
-        for (child_builder, &child_node_id) in child_builders.iter().zip(child_node_ids.iter()) {
-            if let Some(&(_, stored_tree_hash, _)) = self.node_hashes.get(&child_node_id) {
-                let new_tree_hash = DivHash::compute_element_tree(child_builder.as_ref());
-                if stored_tree_hash != new_tree_hash {
-                    let child_children_count = self.layout_tree.children(child_node_id).len();
-                    let new_children_count = child_builder.children_builders().len();
-
-                    if child_children_count != new_children_count {
-                        self.rebuild_children_in_place(
-                            child_node_id,
-                            child_builder.children_builders(),
-                        );
-                    } else {
-                        self.rebuild_changed_subtrees_boxed(child_builder.as_ref(), child_node_id);
-                    }
-                }
+        let mut stays = Vec::new();
+        let mut replaced = Vec::new();
+        for (index, (child_builder, &child_node_id)) in
+            child_builders.iter().zip(child_node_ids.iter()).enumerate()
+        {
+            if !self.child_topology_changed(child_builder.as_ref(), child_node_id) {
+                continue;
+            }
+            if self.own_topology_unchanged(child_node_id, child_builder.as_ref()) {
+                stays.push(index);
+            } else {
+                replaced.push(index);
             }
         }
+
+        if !replaced.is_empty() {
+            // Children that carry ids are matched by id, which the keyed rebuild does for all
+            // of them.
+            if self.has_keyed_children(&child_node_ids, child_builders) {
+                self.rebuild_children_in_place(node_id, child_builders);
+                return;
+            }
+            self.replace_children_at(node_id, child_builders, &replaced);
+        }
+        for index in stays {
+            self.rebuild_changed_subtrees_boxed(
+                child_builders[index].as_ref(),
+                child_node_ids[index],
+            );
+        }
+    }
+
+    /// Whether any of the children, as nodes or as builders, has an element id.
+    fn has_keyed_children(
+        &self,
+        nodes: &[LayoutNodeId],
+        builders: &[Box<dyn ElementBuilder>],
+    ) -> bool {
+        builders.iter().any(|b| b.element_id().is_some())
+            || nodes
+                .iter()
+                .any(|&id| self.element_registry.get_id(id).is_some())
+    }
+
+    /// Replace the children of `parent_id` at `indices` with new builds of the builders at the
+    /// same positions. The other children keep their nodes.
+    fn replace_children_at(
+        &mut self,
+        parent_id: LayoutNodeId,
+        new_children: &[Box<dyn ElementBuilder>],
+        indices: &[usize],
+    ) {
+        let _tree_scope = self.layout_tree.enter_scope();
+        self.children_rebuilt = true;
+        let old_children = self.layout_tree.children(parent_id);
+        let mut children = old_children.clone();
+        for &index in indices {
+            children[index] = new_children[index].build(&mut self.layout_tree);
+        }
+        self.layout_tree
+            .replace_children(parent_id, children.clone());
+        for &index in indices {
+            self.remove_subtree_nodes(old_children[index]);
+            self.layout_tree.remove_subtree(old_children[index]);
+        }
+        for &index in indices {
+            self.register_element_ids_walk(new_children[index].as_ref(), children[index]);
+        }
+        self.element_registry.replace_children(parent_id, &children);
+
+        // The new nodes need stable ids before their handlers are collected.
+        self.build_generation = self.build_generation.wrapping_add(1);
+        self.mint_stable_ids_walk();
+        for &index in indices {
+            self.collect_render_props_boxed(new_children[index].as_ref(), children[index]);
+        }
+        self.auto_fill_animation_stable_keys();
+        self.sweep_stale_handlers();
+        self.sweep_stale_css_animations();
+        for &index in indices {
+            self.apply_stylesheet_base_styles_for_subtree(children[index], None);
+            self.apply_stylesheet_layout_overrides_for_subtree(children[index]);
+        }
+    }
+
+    /// Whether `node_id` is, apart from its children, what `element` describes: the same kind,
+    /// identity and content.
+    fn own_topology_unchanged(&self, node_id: LayoutNodeId, element: &dyn ElementBuilder) -> bool {
+        self.node_own_topology
+            .get(&node_id)
+            .is_some_and(|&own| own == DivHash::own_topology_of(element))
     }
 
     /// Rebuild only the children of a specific node
@@ -245,6 +257,7 @@ impl RenderTree {
         self.dynamic_classes.remove(&node_id);
         self.base_taffy_styles.remove(&node_id);
         self.node_hashes.remove(&node_id);
+        self.node_own_topology.remove(&node_id);
         self.layout_bounds_storages.remove(&node_id);
         self.motion_bindings.remove(&node_id);
         self.property_translation_nodes.remove(&node_id);

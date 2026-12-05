@@ -244,6 +244,19 @@ incremental_update(root, new_element)
     └── Return UpdateResult
 ```
 
+### What a changed shape rebuilds
+
+When the shape of the tree differs, the update walks down to the nodes that differ and rebuilds
+only those. A child with the same topology is left alone. A child that is the same kind of node
+with the same id and content, but differs below it, stays, and the walk goes on below it. A child
+that differs in kind, id or content is replaced, and its siblings keep their nodes, with the
+handlers, scroll positions and animations they hold. Children that have ids are matched by id.
+A node whose number of children changed has its children rebuilt.
+
+`ChildrenChanged` is returned only when the update built a node. A list that was updated in place
+since the build leaves the stored hashes of its parents behind. A rebuild that finds the list as
+it is now walks past it and returns `LayoutChanged`.
+
 ---
 
 ## Pending Update Queues

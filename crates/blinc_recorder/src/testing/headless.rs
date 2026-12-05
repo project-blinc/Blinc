@@ -622,13 +622,16 @@ impl Headless {
         // builds before it.
         let build_pass = self.build_scope.begin();
         let replaces_tree = self.tree.is_none();
+        let mut merged = None;
         blinc_layout::reset_call_counters();
         blinc_layout::clear_stateful_base_updaters();
         blinc_layout::click_outside::clear_click_outside_handlers();
 
         let (w, h) = (self.ctx.width, self.ctx.height);
         if let Some(tree) = self.tree.as_mut() {
-            match mounted.update(&mut self.ctx, tree) {
+            let result = mounted.update(&mut self.ctx, tree);
+            merged = Some(result);
+            match result {
                 UpdateResult::NoChanges | UpdateResult::VisualOnly if resized => {
                     // The size changed, whatever the build did with it.
                     tree.compute_layout(w, h);
@@ -677,10 +680,13 @@ impl Headless {
             self.state_fingerprint = None;
             self.tree = Some(tree);
         }
-        if replaces_tree {
-            self.build_scope.finish(build_pass);
-        } else {
-            self.build_scope.keep(build_pass);
+        match merged {
+            _ if replaces_tree => self.build_scope.finish(build_pass),
+            Some(UpdateResult::NoChanges) => self.build_scope.discard(build_pass),
+            Some(UpdateResult::VisualOnly | UpdateResult::LayoutChanged) => {
+                self.build_scope.keep_until_next(build_pass)
+            }
+            _ => self.build_scope.keep(build_pass),
         }
     }
 

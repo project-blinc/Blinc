@@ -134,7 +134,8 @@ impl RenderTree {
     /// - If nothing changed: returns NoChanges, no work done
     /// - If only visual props changed: updates render props, returns VisualOnly
     /// - If layout changed: updates props + needs relayout, returns LayoutChanged
-    /// - If children changed: rebuilds affected subtrees, returns ChildrenChanged
+    /// - If children changed: rebuilds the nodes that differ, returns ChildrenChanged, or
+    ///   LayoutChanged when the walk found nothing to rebuild
     ///
     /// The caller should:
     /// - NoChanges: skip layout and just render
@@ -143,6 +144,7 @@ impl RenderTree {
     /// - ChildrenChanged: call compute_layout(), then render
     pub fn incremental_update<E: ElementBuilder>(&mut self, element: &E) -> UpdateResult {
         self.props_replaced.clear();
+        self.children_rebuilt = false;
         self.incoming_hashes.clear();
         let (new_tree_hash, new_topology_hash) =
             DivHash::compute_table(element, &mut self.incoming_hashes);
@@ -205,7 +207,15 @@ impl RenderTree {
             self.rebuild_changed_subtrees(element, root_id);
             // Also update props for nodes that didn't get rebuilt
             self.update_render_props_in_place(element, root_id);
-            UpdateResult::ChildrenChanged
+            let rebuilt = self.children_rebuilt;
+            // A stored hash can be behind a tree that kept itself up to date, a list whose rows
+            // changed since the build: the walk finds nothing to rebuild, and the update is a
+            // layout one.
+            if rebuilt {
+                UpdateResult::ChildrenChanged
+            } else {
+                UpdateResult::LayoutChanged
+            }
         } else if changes.layout {
             // Layout changed - update props and need relayout
             self.update_render_props_in_place(element, root_id);
