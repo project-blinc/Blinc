@@ -19,9 +19,10 @@
 //! assert!(!result.changes.layout);     // Width unchanged
 //! ```
 
-use std::collections::hash_map::DefaultHasher;
 use std::collections::{HashMap, HashSet};
-use std::hash::{Hash, Hasher};
+use std::hash::{BuildHasher, Hash, Hasher};
+
+use foldhash::quality::{FixedState, FoldHasher};
 
 use blinc_core::{
     Brush, Color, CornerRadius, GlassStyle, Gradient, GradientStop, ImageBrush, Shadow, Transform,
@@ -50,7 +51,7 @@ impl DivHash {
     /// This is useful for detecting if a node's properties changed
     /// without considering its descendants.
     pub fn compute(div: &Div) -> Self {
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = element_hasher();
         hash_div_props(div, &mut hasher);
         DivHash(hasher.finish())
     }
@@ -60,7 +61,7 @@ impl DivHash {
     /// This produces a unique hash for the entire tree structure,
     /// useful for quick equality checks.
     pub fn compute_tree(div: &Div) -> Self {
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = element_hasher();
         hash_div_tree(div, &mut hasher);
         DivHash(hasher.finish())
     }
@@ -69,7 +70,7 @@ impl DivHash {
     ///
     /// Works with any element type (Div, Text, SVG, etc.)
     pub fn compute_element(element: &dyn ElementBuilder) -> Self {
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = element_hasher();
         hash_element(element, &mut hasher);
         DivHash(hasher.finish())
     }
@@ -110,7 +111,7 @@ impl DivHash {
     /// The tree hash of an element with hash `own` whose children have the tree hashes
     /// `children`, in order.
     pub(crate) fn tree_of(own: DivHash, children: impl ExactSizeIterator<Item = u64>) -> Self {
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = element_hasher();
         own.0.hash(&mut hasher);
         children.len().hash(&mut hasher);
         for child in children {
@@ -128,7 +129,7 @@ impl DivHash {
     /// Used to decide whether a stateful rebuild can take the fast visual-only
     /// update path or needs a full subtree rebuild.
     pub fn compute_structural_tree(element: &dyn ElementBuilder) -> Self {
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = element_hasher();
         hash_element_structural(element, &mut hasher);
         DivHash(hasher.finish())
     }
@@ -162,7 +163,7 @@ impl DivHash {
     /// The part of the topology hash that belongs to `element` alone: its kind, identity and
     /// content, without its children.
     pub(crate) fn own_topology_of(element: &dyn ElementBuilder) -> Self {
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = element_hasher();
         hash_element_topology(element, &mut hasher);
         DivHash(hasher.finish())
     }
@@ -184,7 +185,7 @@ impl DivHash {
         own: DivHash,
         children: impl ExactSizeIterator<Item = u64>,
     ) -> Self {
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = element_hasher();
         own.0.hash(&mut hasher);
         children.len().hash(&mut hasher);
         for child in children {
@@ -192,6 +193,13 @@ impl DivHash {
         }
         DivHash(hasher.finish())
     }
+}
+
+/// A hasher for the element hashes. They only tell two element trees apart inside one process, so
+/// a fixed seed is enough, and the speed matters because an update hashes every element.
+fn element_hasher() -> FoldHasher<'static> {
+    const STATE: FixedState = FixedState::with_seed(0);
+    STATE.build_hasher()
 }
 
 /// What a table of element hashes is keyed by: where the element is, which holds for as long as
@@ -1104,7 +1112,7 @@ fn hash_render_props(props: &RenderProps, hasher: &mut impl Hasher) {
     svg_tag_styles.len().hash(hasher);
     let mut entries = 0u64;
     for (tag, style) in svg_tag_styles {
-        let mut entry = DefaultHasher::new();
+        let mut entry = element_hasher();
         tag.hash(&mut entry);
         hash_debug(style, &mut entry);
         entries = entries.wrapping_add(entry.finish());
@@ -1706,8 +1714,8 @@ fn brush_eq(a: &Option<Brush>, b: &Option<Brush>) -> bool {
         }
         (Some(Brush::Gradient(_)), Some(Brush::Gradient(_))) => {
             // For gradients, fall back to hash comparison
-            let mut ha = DefaultHasher::new();
-            let mut hb = DefaultHasher::new();
+            let mut ha = element_hasher();
+            let mut hb = element_hasher();
             hash_brush(a.as_ref().unwrap(), &mut ha);
             hash_brush(b.as_ref().unwrap(), &mut hb);
             ha.finish() == hb.finish()

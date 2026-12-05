@@ -68,7 +68,7 @@ The diff system determines the minimum changes needed when UI structure updates.
 
 ### DivHash - Content-Based Identity
 
-Every element has a hash computed from its properties:
+Every element has a hash computed from its properties. The hash only has to tell two element trees apart inside one process, so it uses a fast seeded hasher (`foldhash`) and not the standard SipHash. An update hashes every element, so the hasher is a large part of its cost.
 
 ```rust
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -77,7 +77,7 @@ struct DivHash(u64);
 impl Div {
     // Hash of this element only (excludes children)
     fn compute_hash(&self) -> DivHash {
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = element_hasher();
         self.width.hash(&mut hasher);
         self.height.hash(&mut hasher);
         self.background.hash(&mut hasher);
@@ -87,7 +87,7 @@ impl Div {
 
     // Hash including entire subtree
     fn compute_tree_hash(&self) -> DivHash {
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = element_hasher();
         self.compute_hash().hash(&mut hasher);
         for child in &self.children {
             child.compute_tree_hash().hash(&mut hasher);

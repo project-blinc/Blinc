@@ -59,6 +59,10 @@ indexmap.workspace = true
 # Workspace pin (also used by blinc_router and ElementRegistry).
 rustc-hash.workspace = true
 
+# The hasher of the element hashes an update compares. Well mixed and much faster than the
+# standard SipHash; the hashes never leave the process.
+foldhash.workspace = true
+
 # Logging
 tracing.workspace = true
 
