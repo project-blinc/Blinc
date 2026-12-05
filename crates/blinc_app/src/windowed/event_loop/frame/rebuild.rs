@@ -328,6 +328,7 @@ pub(super) fn check_rebuild(
         // A stateful subtree rebuild can change matches anywhere; property and region updates
         // recorded where they changed the tree.
         let mut layout_whole = false;
+        let mut rebuilt_after_focus = false;
         if let Some(ref mut tree) = ws.render_tree {
             let rebuilt =
                 tree.process_pending_subtree_rebuilds_routed(Some(&windowed_ctx.event_router));
@@ -431,26 +432,34 @@ pub(super) fn check_rebuild(
             {
                 needs_layout = true;
                 layout_whole = true;
+                rebuilt_after_focus = true;
                 blinc_app.invalidate_render_cache_tagged("post_focus_subtree_rebuild");
             }
         }
 
+        // A frame that is resized lays the tree out when the build is merged in the next phase,
+        // whatever the merge finds. Laying it out here as well would do it twice, so only the
+        // rules for the properties written now are applied.
+        let layout_follows =
+            ws.resized && ws.needs_rebuild && !had_subtree_rebuild && !rebuilt_after_focus;
         if needs_layout {
             if let Some(ref mut tree) = ws.render_tree {
                 tracing::debug!("Subtree rebuilds processed, recomputing layout");
                 tree.apply_stylesheet_layout_overrides_scoped(layout_whole);
-                tree.compute_layout(windowed_ctx.width, windowed_ctx.height);
-                // FLIP: detect position changes and start CSS transitions
-                tree.apply_flip_transitions();
-                // Update FLIP bounds cache for next rebuild
-                tree.update_flip_bounds();
-                // Begin/end motion frame to track which motions are still in tree
-                rs.begin_stable_motion_frame();
-                tree.initialize_motion_animations(rs);
-                rs.end_stable_motion_frame();
-                rs.process_global_motion_replays();
-                // Start CSS animations for elements with animation properties
-                tree.start_all_css_animations();
+                if !layout_follows {
+                    tree.compute_layout(windowed_ctx.width, windowed_ctx.height);
+                    // FLIP: detect position changes and start CSS transitions
+                    tree.apply_flip_transitions();
+                    // Update FLIP bounds cache for next rebuild
+                    tree.update_flip_bounds();
+                    // Begin/end motion frame to track which motions are still in tree
+                    rs.begin_stable_motion_frame();
+                    tree.initialize_motion_animations(rs);
+                    rs.end_stable_motion_frame();
+                    rs.process_global_motion_replays();
+                    // Start CSS animations for elements with animation properties
+                    tree.start_all_css_animations();
+                }
             }
             // Re-run hit-test at the current mouse position so newly
             // mounted subtrees (notably dropdown / context-menu items
@@ -459,7 +468,7 @@ pub(super) fn check_rebuild(
             // hover state only updates on the next mouse-move event —
             // so a freshly-opened dropdown shows no hover bg on the
             // item the cursor is already over.
-            if let Some(ref mut tree) = ws.render_tree {
+            if !layout_follows && let Some(ref mut tree) = ws.render_tree {
                 let (mx, my) = windowed_ctx.event_router.mouse_position();
                 if mx.is_finite() && my.is_finite() {
                     let _ = windowed_ctx.event_router.on_mouse_move(tree, mx, my);
