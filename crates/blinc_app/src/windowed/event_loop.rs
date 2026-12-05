@@ -549,11 +549,15 @@ where
             window.request_redraw();
             return;
         };
+        let (size, resize_wait) = bench::resize_next(window.logical_size());
+        if let Some((w, h)) = size {
+            window.set_size(w, h);
+        }
         let (events, wait) = bench::next(tree, window.logical_size(), window.scale_factor() as f32);
         for event in events {
             self.on_input(Event::Input(wid, event), window);
         }
-        self.wake_proxy_for_pacing.wake_at(wait);
+        self.wake_proxy_for_pacing.wake_at(wait.min(resize_wait));
     }
 
     /// Run the move again at the pointer, so hover, its styles and the cursor follow it, when a

@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::input;
+use crate::stall;
 use crate::window::DesktopWindow;
 use blinc_platform::{
     ControlFlow, Event, EventLoop, LifecycleEvent, PlatformError, Window, WindowConfig,
@@ -237,7 +238,14 @@ where
     /// Dispatch an event using the window identified by winit_id
     fn handle_event_for(&mut self, winit_id: WinitWindowId, event: Event) {
         if let Some(window) = self.windows.get(&winit_id) {
+            stall::enter(match &event {
+                Event::Frame(..) => stall::Work::Frame,
+                Event::Input(..) => stall::Work::Input,
+                Event::Window(..) => stall::Work::Window,
+                Event::Lifecycle(..) => stall::Work::Lifecycle,
+            });
             let flow = (self.handler)(event, window);
+            stall::leave();
             if flow == ControlFlow::Exit {
                 self.should_exit = true;
             }
@@ -306,6 +314,7 @@ where
     }
 
     fn new_events(&mut self, _event_loop: &ActiveEventLoop, cause: StartCause) {
+        stall::woke();
         // Wake-cause telemetry. Silent in normal builds (the format
         // args aren't even evaluated when the trace target is
         // disabled). For idle-CPU diagnosis on Linux, run with
@@ -353,6 +362,10 @@ where
         // two above is by definition a wake we don't need to act
         // on. Letting it return through `about_to_wait` and back to
         // `ControlFlow::Wait` keeps the process at ~0% CPU.
+    }
+
+    fn about_to_wait(&mut self, _event_loop: &ActiveEventLoop) {
+        stall::sleeping();
     }
 
     fn window_event(

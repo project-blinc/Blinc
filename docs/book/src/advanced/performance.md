@@ -389,6 +389,22 @@ frame, and it does not recur.
 BLINC_MOTION_TRACE=/tmp/motion.jsonl cargo run -p blinc_app_examples --example cn_demo --features cn
 ```
 
+### Finding a stall in the event loop
+
+`BLINC_STALL_WATCHDOG=<ms>` watches the event loop of a desktop window. When
+the loop stays in one event longer than the limit, it logs what the loop was
+running and for how long, on the target `blinc_platform_desktop::stall`. It
+also logs a wake that came more than the limit after the loop went to
+sleep, which is how a stalled window server or a missed wake shows. On macOS,
+`BLINC_STALL_SAMPLE=<n>` takes up to `n` one second `sample` runs of the
+process after the first 15 seconds, so the stack says where the main thread
+was blocked. The watchdog logs a long idle sleep too, so read the times: a
+sleep with no input is not a stall. Unset, it costs nothing.
+
+```sh
+BLINC_STALL_WATCHDOG=100 BLINC_STALL_SAMPLE=3 RUST_LOG=warn cargo run -p blinc_app_examples --example cn_demo --features cn
+```
+
 ### Profiling without a window
 
 `WindowedContext::headless(width, height)` builds a context with no window,

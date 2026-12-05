@@ -4,6 +4,7 @@ All notable changes to `blinc_app` will be documented in this file.
 
 ## [Unreleased]
 
+- `BLINC_BENCH_RESIZE=<px>` resizes a window around its size for `BLINC_BENCH_RESIZE_STEPS` steps, and `BLINC_BENCH_WHEEL_PHYSICAL=1` swipes the way a Magic Mouse reports a swipe, with `BLINC_BENCH_WHEEL_RATE` events a step and `BLINC_BENCH_WHEEL_WANDER=<px>` of pointer movement, for measuring a window. They are off unless set.
 - Android and iOS share accessibility snapshot fields and action decoding. Android sends caret traversal feedback after the text widget applies the selection.
 
 - The `fuchsia` feature, `FuchsiaApp` and the `fuchsia_hello` example are removed. Fuchsia has no public SDK, and the module did not build.

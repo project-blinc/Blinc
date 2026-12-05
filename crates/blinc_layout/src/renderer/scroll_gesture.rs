@@ -69,6 +69,7 @@ impl RenderTree {
             }
             ScrollGesturePhase::MomentumEnd => Self::over(&mut g),
         }
+        tracing::trace!(?phase, id = g.id, momentum = g.momentum, "scroll gesture");
     }
 
     /// Start a new gesture, as fingers touching do.

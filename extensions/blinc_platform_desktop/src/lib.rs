@@ -33,6 +33,7 @@
 mod accessibility;
 pub mod event_loop;
 pub mod input;
+mod stall;
 pub mod window;
 
 pub use accessibility::AccessibilityRequest;

@@ -5,6 +5,17 @@
 //!   deltas, a lift, and the end of momentum, once every `BLINC_BENCH_WHEEL_PERIOD` steps (36 by
 //!   default).
 //! - `BLINC_BENCH_WHEEL_TURNS`: how many swipes before the process exits (40 by default).
+//! - `BLINC_BENCH_WHEEL_PHYSICAL=1`: swipe the way a Magic Mouse reports one, with a touch phase,
+//!   a lift, a momentum phase of decaying deltas and its end, in 13 steps by default. A shorter
+//!   period starts the next touch while the momentum runs, which cuts it short.
+//! - `BLINC_BENCH_WHEEL_WANDER=<px>`: while swiping, move the pointer around the element's centre
+//!   by up to this many pixels, `BLINC_BENCH_WHEEL_RATE` moves a step, as a hand on the mouse does.
+//! - `BLINC_BENCH_WHEEL_RATE=<n>`: with the physical shape, n scroll events a step instead of one,
+//!   each with a share of the delta.
+//!
+//! - `BLINC_BENCH_RESIZE=<px>`: resize the window around its starting size by up to this many
+//!   logical pixels a side, once per step, for `BLINC_BENCH_RESIZE_STEPS` steps (300 by default),
+//!   then exit. Runs alone, without the swipe.
 //!
 //! The script takes 60 steps a second of wall time, whatever the window draws in between, and
 //! its events go through the same input path as the platform's. Two builds fed the script get
@@ -25,6 +36,10 @@ struct Script {
     selector: String,
     period: u64,
     turns: u64,
+    physical: bool,
+    rate: u64,
+    wander: f32,
+    centre: (f32, f32),
     step: u64,
     due: Option<std::time::Instant>,
     stage: Stage,
@@ -41,13 +56,21 @@ enum Stage {
 
 thread_local! {
     static SCRIPT: RefCell<Option<Script>> = RefCell::new(
-        std::env::var("BLINC_BENCH_WHEEL").ok().map(|selector| Script {
-            selector,
-            period: number("BLINC_BENCH_WHEEL_PERIOD", 36).max(12),
-            turns: number("BLINC_BENCH_WHEEL_TURNS", 40).max(1),
-            step: 0,
-            due: None,
-            stage: Stage::Settle,
+        std::env::var("BLINC_BENCH_WHEEL").ok().map(|selector| {
+            let physical = number("BLINC_BENCH_WHEEL_PHYSICAL", 0) != 0;
+            Script {
+                selector,
+                period: number("BLINC_BENCH_WHEEL_PERIOD", if physical { 13 } else { 36 })
+                    .max(if physical { 4 } else { 12 }),
+                turns: number("BLINC_BENCH_WHEEL_TURNS", 40).max(1),
+                physical,
+                rate: number("BLINC_BENCH_WHEEL_RATE", 1).max(1),
+                wander: number("BLINC_BENCH_WHEEL_WANDER", 0) as f32,
+                centre: (0.0, 0.0),
+                step: 0,
+                due: None,
+                stage: Stage::Settle,
+            }
         }),
     );
 }
@@ -61,7 +84,65 @@ fn number(name: &str, default: u64) -> u64 {
 
 /// Whether a script is running.
 pub(super) fn on() -> bool {
-    SCRIPT.with(|s| s.borrow().is_some())
+    SCRIPT.with(|s| s.borrow().is_some()) || RESIZE.with(|r| r.borrow().is_some())
+}
+
+struct Resize {
+    amplitude: f32,
+    steps: u64,
+    step: u64,
+    base: Option<(f32, f32)>,
+    due: Option<std::time::Instant>,
+}
+
+thread_local! {
+    static RESIZE: RefCell<Option<Resize>> = RefCell::new(
+        std::env::var("BLINC_BENCH_RESIZE")
+            .ok()
+            .and_then(|v| v.parse::<f32>().ok())
+            .map(|amplitude| Resize {
+                amplitude,
+                steps: number("BLINC_BENCH_RESIZE_STEPS", 300),
+                step: 0,
+                base: None,
+                due: None,
+            }),
+    );
+}
+
+/// The size to ask the window for now, given its logical size, and how long until the next step
+/// is due. `None` while it settles and between steps.
+pub(super) fn resize_next(logical: (f32, f32)) -> (Option<(u32, u32)>, std::time::Duration) {
+    RESIZE.with(|r| {
+        let mut guard = r.borrow_mut();
+        let Some(resize) = guard.as_mut() else {
+            return (None, STEP);
+        };
+        let now = std::time::Instant::now();
+        let due = *resize.due.get_or_insert(now);
+        if now < due {
+            return (None, due - now);
+        }
+        resize.due = Some(due + STEP);
+        let wait = (due + STEP).saturating_duration_since(now);
+        let n = resize.step;
+        resize.step += 1;
+        if n < SETTLE_STEPS {
+            return (None, wait);
+        }
+        let (w0, h0) = *resize.base.get_or_insert(logical);
+        let t = (n - SETTLE_STEPS) as f32;
+        if n - SETTLE_STEPS >= resize.steps {
+            tracing::info!("bench resize: {} steps", resize.steps);
+            std::process::exit(0);
+        }
+        let w = w0 + resize.amplitude * (t * 0.21).sin();
+        let h = h0 + resize.amplitude * 0.6 * (t * 0.13 + 1.0).sin();
+        (
+            Some((w.round().max(200.0) as u32, h.round().max(200.0) as u32)),
+            wait,
+        )
+    })
 }
 
 /// The first node in document order that matches `.class` or `#id`.
@@ -168,6 +249,7 @@ fn step(
                 {
                     let (x, y) = (b.x + b.width / 2.0, b.y + b.height / 2.0);
                     tracing::info!("bench wheel: {} at {b:?}", script.selector);
+                    script.centre = (x, y);
                     script.stage = Stage::Rest {
                         until: n + REST_STEPS,
                     };
@@ -192,6 +274,14 @@ fn step(
                     );
                     std::process::exit(0);
                 }
+                if script.physical {
+                    let mut events =
+                        physical((n - start) % script.period, script.period, script.rate);
+                    if script.wander > 0.0 {
+                        events.extend(wander(script, n, scale));
+                    }
+                    return events;
+                }
                 match (n - start) % script.period {
                     0 => vec![scroll(-8.0, 0.0, ScrollPhase::Started)],
                     1..=5 => vec![scroll(-8.0, 0.0, ScrollPhase::Moved)],
@@ -204,4 +294,46 @@ fn step(
             }
         }
     }
+}
+
+/// One swipe as the platform delivers a Magic Mouse's: the touch, the lift, the momentum phase
+/// beginning with a `Started` of its own, and its end. Each `Ended` is followed by the
+/// platform's `ScrollEnd`. When the period is shorter than the swipe, the next touch cuts the
+/// momentum off with an `Ended` of its own.
+fn physical(offset: u64, period: u64, rate: u64) -> Vec<InputEvent> {
+    let scroll = |dx: f32, phase: ScrollPhase| InputEvent::Scroll {
+        delta_x: dx,
+        delta_y: 0.0,
+        phase,
+    };
+    let moved = |dx: f32| {
+        (0..rate)
+            .map(|_| scroll(dx / rate as f32, ScrollPhase::Moved))
+            .collect::<Vec<_>>()
+    };
+    let end = || vec![scroll(0.0, ScrollPhase::Ended), InputEvent::ScrollEnd];
+    match offset {
+        0 if period < 13 => [end(), vec![scroll(-8.0, ScrollPhase::Started)]].concat(),
+        0 => vec![scroll(-8.0, ScrollPhase::Started)],
+        1..=4 => moved(-8.0),
+        5 | 12 => end(),
+        6 => vec![scroll(-4.0, ScrollPhase::Started)],
+        7..=11 => moved(-3.0 + 0.5 * (offset - 7) as f32),
+        _ => Vec::new(),
+    }
+}
+
+/// The pointer drifting around the element's centre: `rate` moves for step `n`, on two
+/// incommensurate sines so it crosses the element's cells without repeating.
+fn wander(script: &Script, n: u64, scale: f32) -> Vec<InputEvent> {
+    let (cx, cy) = script.centre;
+    (0..script.rate)
+        .map(|k| {
+            let t = (n * script.rate + k) as f32;
+            InputEvent::Mouse(MouseEvent::Moved {
+                x: (cx + script.wander * (t * 0.071).sin()) * scale,
+                y: (cy + script.wander * (t * 0.047 + 1.0).sin()) * scale,
+            })
+        })
+        .collect()
 }

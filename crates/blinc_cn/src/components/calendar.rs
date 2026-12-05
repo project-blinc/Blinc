@@ -782,6 +782,7 @@ struct Swipe {
 impl Swipe {
     fn scroll(&mut self, glide: Glide, dx: f32, gesture: u64, momentum: bool) {
         if momentum {
+            tracing::trace!(dx, gesture, "calendar swipe: scroll ignored as momentum");
             return;
         }
         let now = web_time::Instant::now();
