@@ -70,6 +70,7 @@ mod nested_clips;
 mod overlay_css_active;
 mod overlay_owners;
 mod plain_shader_parity;
+mod resize;
 mod scroll_content_clip;
 mod scroll_momentum;
 mod scroll_paint_stale;

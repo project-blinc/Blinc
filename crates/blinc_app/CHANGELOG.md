@@ -4,6 +4,7 @@ All notable changes to `blinc_app` will be documented in this file.
 
 ## [Unreleased]
 
+- A window resize merges the app's build into the render tree that is there and lays it out for the new size, as any other rebuild does. It replaced the whole tree each time, so scroll positions, animations in flight and the tree's caches were dropped, and each event cost a full tree build, style pass and layout. On the cn demo a live resize now takes a median of 28 ms a frame where it took 64 ms, with 45% fewer instructions and 40% of the peak memory. The result is the one a window opened at the new size has, boxes and pixels, which a test checks over five scenes and six size paths. A scroll container left past the end of its content by a taller window is put back in range. A scale factor change or a theme change still replaces the tree.
 - `BLINC_BENCH_RESIZE=<px>` resizes a window around its size for `BLINC_BENCH_RESIZE_STEPS` steps, and `BLINC_BENCH_WHEEL_PHYSICAL=1` swipes the way a Magic Mouse reports a swipe, with `BLINC_BENCH_WHEEL_RATE` events a step and `BLINC_BENCH_WHEEL_WANDER=<px>` of pointer movement, for measuring a window. They are off unless set.
 - Android and iOS share accessibility snapshot fields and action decoding. Android sends caret traversal feedback after the text widget applies the selection.
 

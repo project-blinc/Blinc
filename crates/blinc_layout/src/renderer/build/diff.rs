@@ -240,7 +240,7 @@ impl RenderTree {
         child_builder: &dyn ElementBuilder,
         child_node_id: LayoutNodeId,
     ) -> bool {
-        let child_topology = DivHash::compute_topology_tree(child_builder);
+        let child_topology = self.hashes_of(child_builder).2;
         self.node_hashes
             .get(&child_node_id)
             .is_none_or(|&(_, _, stored_topology)| stored_topology != child_topology)
@@ -265,10 +265,8 @@ impl RenderTree {
             return changes;
         };
 
-        // Compute new hashes
-        let new_own_hash = DivHash::compute_element(element);
-        let new_tree_hash = DivHash::compute_element_tree(element);
-        let new_topology_hash = DivHash::compute_topology_tree(element);
+        // The new hashes
+        let (new_own_hash, new_tree_hash, new_topology_hash) = self.hashes_of(element);
 
         // If tree hashes match, nothing changed in this subtree
         if stored_tree_hash == new_tree_hash && stored_topology_hash == new_topology_hash {
@@ -348,9 +346,7 @@ impl RenderTree {
             return changes;
         };
 
-        let new_own_hash = DivHash::compute_element(element);
-        let new_tree_hash = DivHash::compute_element_tree(element);
-        let new_topology_hash = DivHash::compute_topology_tree(element);
+        let (new_own_hash, new_tree_hash, new_topology_hash) = self.hashes_of(element);
 
         if stored_tree_hash == new_tree_hash && stored_topology_hash == new_topology_hash {
             return changes;
@@ -409,7 +405,20 @@ impl RenderTree {
     fn own_hash_unchanged(&self, node_id: LayoutNodeId, element: &dyn ElementBuilder) -> bool {
         self.node_hashes
             .get(&node_id)
-            .is_some_and(|(own, _, _)| *own == DivHash::compute_element(element))
+            .is_some_and(|(own, _, _)| *own == self.hashes_of(element).0)
+    }
+
+    /// The own, tree and topology hashes of `element`: the ones an update in progress computed
+    /// for its tree, or computed here for an element it has not seen.
+    fn hashes_of(&self, element: &dyn ElementBuilder) -> (DivHash, DivHash, DivHash) {
+        if let Some(&hashes) = self.incoming_hashes.get(&crate::diff::element_key(element)) {
+            return hashes;
+        }
+        (
+            DivHash::compute_element(element),
+            DivHash::compute_element_tree(element),
+            DivHash::compute_topology_tree(element),
+        )
     }
 
     /// Update render props in place without rebuilding the tree
@@ -464,9 +473,7 @@ impl RenderTree {
         }
 
         // Update stored hash
-        let own_hash = DivHash::compute_element(element);
-        let tree_hash = DivHash::compute_element_tree(element);
-        let topology_hash = DivHash::compute_topology_tree(element);
+        let (own_hash, tree_hash, topology_hash) = self.hashes_of(element);
         self.node_hashes
             .insert(node_id, (own_hash, tree_hash, topology_hash));
 
@@ -578,9 +585,7 @@ impl RenderTree {
             self.dynamic_classes.remove(&node_id);
         }
 
-        let own_hash = DivHash::compute_element(element);
-        let tree_hash = DivHash::compute_element_tree(element);
-        let topology_hash = DivHash::compute_topology_tree(element);
+        let (own_hash, tree_hash, topology_hash) = self.hashes_of(element);
         self.node_hashes
             .insert(node_id, (own_hash, tree_hash, topology_hash));
 

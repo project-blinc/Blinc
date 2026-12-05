@@ -4,6 +4,7 @@
 
 ### Added
 
+- `Headless::resize` resizes the surface as a window does: the build runs again at the new size and is merged into the tree that is there, which is laid out for it.
 - `BLINC_RECORD_WITHOUT_ANNOTATIONS=1` leaves the annotation out of `Headless::snapshot_with_overlay` frames, for recordings without a pointer.
 - `Headless::key_with_modifiers` presses a key with Shift, Control, Alt and Command held as given.
 - `Headless::scroll_physics` advances scroll momentum, edge springs, animated scrolls and scrollbar fades each frame, as a window does. It is off by default.

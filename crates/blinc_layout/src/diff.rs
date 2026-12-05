@@ -88,6 +88,25 @@ impl DivHash {
         )
     }
 
+    /// The own, tree and topology hashes of every element below `element` and of `element`
+    /// itself, each computed once, keyed by the element's address. Returns the tree and
+    /// topology hashes of `element`.
+    pub(crate) fn compute_table(
+        element: &dyn ElementBuilder,
+        table: &mut HashMap<usize, (DivHash, DivHash, DivHash)>,
+    ) -> (DivHash, DivHash) {
+        let own = Self::compute_element(element);
+        let (trees, topologies): (Vec<_>, Vec<_>) = element
+            .children_builders()
+            .iter()
+            .map(|child| Self::compute_table(child.as_ref(), table))
+            .unzip();
+        let tree = Self::tree_of(own, trees.into_iter().map(|c| c.0));
+        let topology = Self::topology_of(element, topologies.into_iter().map(|c| c.0));
+        table.insert(element_key(element), (own, tree, topology));
+        (tree, topology)
+    }
+
     /// The tree hash of an element with hash `own` whose children have the tree hashes
     /// `children`, in order.
     pub(crate) fn tree_of(own: DivHash, children: impl ExactSizeIterator<Item = u64>) -> Self {
@@ -154,6 +173,12 @@ impl DivHash {
         }
         DivHash(hasher.finish())
     }
+}
+
+/// What a table of element hashes is keyed by: where the element is, which holds for as long as
+/// the tree it was computed from does.
+pub(crate) fn element_key(element: &dyn ElementBuilder) -> usize {
+    element as *const dyn ElementBuilder as *const () as usize
 }
 
 // =============================================================================

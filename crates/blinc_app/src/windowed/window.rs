@@ -40,6 +40,9 @@ pub(crate) struct WindowState {
     pub build_scope: blinc_core::owner::BuildScope,
     /// Whether layout needs recomputing
     pub needs_relayout: bool,
+    /// The window changed size since the last build: the build runs again and its diff is merged
+    /// into the tree that is there, which is laid out for the new size.
+    pub resized: bool,
     /// A hot reload landed: re-run the stylesheet passes on the next
     /// update regardless of what the diff reports, since an edited CSS
     /// rule changes no element hash.
@@ -160,6 +163,7 @@ impl WindowState {
             acquire_other_retried: false,
             build_scope: blinc_core::owner::BuildScope::new(),
             needs_relayout: false,
+            resized: false,
             hot_reload_restyle: false,
             last_frame_time_ms: 0,
             last_paint_time_ms: 0,

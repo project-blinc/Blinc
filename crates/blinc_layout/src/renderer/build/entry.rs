@@ -143,9 +143,20 @@ impl RenderTree {
     /// - ChildrenChanged: call compute_layout(), then render
     pub fn incremental_update<E: ElementBuilder>(&mut self, element: &E) -> UpdateResult {
         self.props_replaced.clear();
-        let new_tree_hash = DivHash::compute_element_tree(element);
-        let new_topology_hash = DivHash::compute_topology_tree(element);
+        self.incoming_hashes.clear();
+        let (new_tree_hash, new_topology_hash) =
+            DivHash::compute_table(element, &mut self.incoming_hashes);
+        let result = self.merge_incremental(element, new_tree_hash, new_topology_hash);
+        self.incoming_hashes.clear();
+        result
+    }
 
+    fn merge_incremental<E: ElementBuilder>(
+        &mut self,
+        element: &E,
+        new_tree_hash: DivHash,
+        new_topology_hash: DivHash,
+    ) -> UpdateResult {
         // Quick path: if tree hash matches, nothing changed
         if self.tree_hash == Some(new_tree_hash)
             && self.tree_topology_hash == Some(new_topology_hash)

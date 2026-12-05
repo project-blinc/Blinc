@@ -459,7 +459,7 @@ where
                         config.height = height;
                         surf.configure(blinc_app.device(), config);
                         ws.needs_rebuild = true;
-                        ws.needs_relayout = true;
+                        ws.resized = true;
                         // Resize invalidates every cached primitive
                         // position. Without this, the slow-path
                         // rebuild repopulates the cache but
@@ -479,10 +479,10 @@ where
 
                             // Update windowed context dimensions - CRITICAL for layout computation
                             // Without this, compute_layout uses stale dimensions
-                            windowed_ctx.width = logical_width;
-                            windowed_ctx.height = logical_height;
-                            windowed_ctx.physical_width = width as f32;
-                            windowed_ctx.physical_height = height as f32;
+                            windowed_ctx.set_size(
+                                (logical_width, logical_height),
+                                (width as f32, height as f32),
+                            );
 
                             // Update viewport size in BlincContextState for ElementHandle.is_visible()
                             BlincContextState::get()

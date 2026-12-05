@@ -803,7 +803,13 @@ where
                 );
 
                 match update_result {
-                    UpdateResult::NoChanges | UpdateResult::VisualOnly => {}
+                    UpdateResult::NoChanges | UpdateResult::VisualOnly => {
+                        // The size changed, whatever the build did with it.
+                        if ws.resized {
+                            existing_tree.compute_layout(windowed_ctx.width, windowed_ctx.height);
+                            existing_tree.update_flip_bounds();
+                        }
+                    }
                     UpdateResult::LayoutChanged => {
                         // Layout changed - recompute layout
                         existing_tree.compute_layout(windowed_ctx.width, windowed_ctx.height);
@@ -833,6 +839,9 @@ where
                         // Start CSS animations for elements with animation properties
                         existing_tree.start_all_css_animations();
                     }
+                }
+                if ws.resized {
+                    existing_tree.clamp_resting_scroll_offsets();
                 }
             }
         } else {
@@ -881,6 +890,7 @@ where
         }
 
         ws.needs_rebuild = false;
+        ws.resized = false;
         if replaces_tree {
             ws.build_scope.finish(build_pass);
         } else {

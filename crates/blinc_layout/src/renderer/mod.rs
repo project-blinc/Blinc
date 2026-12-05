@@ -1085,6 +1085,9 @@ pub struct RenderTree {
     /// Per-node hashes for incremental change detection
     /// Maps node_id to (own_hash, tree_hash, topology_hash).
     node_hashes: NodeMap<(DivHash, DivHash, DivHash)>,
+    /// The hashes of the element tree an update is merging, by element, so the diff reads each
+    /// once instead of hashing every subtree at every node. Empty outside an update.
+    incoming_hashes: HashMap<usize, (DivHash, DivHash, DivHash)>,
     /// Layout bounds storages to update after layout computation
     /// Maps node_id to entry with shared storage and optional change callback
     layout_bounds_storages: NodeMap<LayoutBoundsEntry>,
@@ -1378,6 +1381,7 @@ impl RenderTree {
             tree_hash: None,
             tree_topology_hash: None,
             node_hashes: HashMap::default(),
+            incoming_hashes: HashMap::default(),
             layout_bounds_storages: HashMap::default(),
             element_registry: Arc::new(ElementRegistry::new()),
             scroll_refs: HashMap::default(),

@@ -114,6 +114,13 @@ pub struct WindowedContext {
 }
 
 impl WindowedContext {
+    /// Record the window's new size, logical and physical, in pixels.
+    #[doc(hidden)]
+    pub fn set_size(&mut self, logical: (f32, f32), physical: (f32, f32)) {
+        (self.width, self.height) = logical;
+        (self.physical_width, self.physical_height) = physical;
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub(super) fn from_window<W: Window>(
         window: &W,

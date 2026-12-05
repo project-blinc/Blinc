@@ -72,6 +72,21 @@ impl RenderTree {
         }
     }
 
+    /// Put the scroll containers at rest back inside their range: a window resized past the end
+    /// of a page's content leaves the offset beyond it, with nothing scrolling to carry it back.
+    /// One being dragged, or gliding or bouncing back, is left to do so.
+    pub fn clamp_resting_scroll_offsets(&self) {
+        use crate::stateful::ScrollState;
+
+        for physics in self.scroll_physics.values() {
+            let Ok(mut p) = physics.lock() else { continue };
+            if p.state == ScrollState::Idle && p.is_overscrolling() {
+                p.offset_y = p.offset_y.clamp(p.max_offset_y(), p.min_offset_y());
+                p.offset_x = p.offset_x.clamp(p.max_offset_x(), p.min_offset_x());
+            }
+        }
+    }
+
     /// Get a bound ScrollRef by node ID
     pub fn scroll_ref(&self, node_id: LayoutNodeId) -> Option<&ScrollRef> {
         self.scroll_refs.get(&node_id)

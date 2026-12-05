@@ -149,6 +149,8 @@ pub struct Headless {
     height: u32,
     now_ms: u64,
     needs_rebuild: bool,
+    /// The surface changed size since the last build; see [`Headless::resize`].
+    resized: bool,
     /// The scope each build runs in, as a runner holds it.
     build_scope: blinc_core::owner::BuildScope,
     pointer: (f32, f32),
@@ -305,6 +307,7 @@ impl Headless {
             height,
             now_ms: 0,
             needs_rebuild: false,
+            resized: false,
             build_scope: blinc_core::owner::BuildScope::new(),
             pointer: (-1.0, -1.0),
             frames: 0,
@@ -610,6 +613,7 @@ impl Headless {
             return;
         }
         self.needs_rebuild = false;
+        let resized = std::mem::take(&mut self.resized);
         let Some(mounted) = self.mounted.as_mut() else {
             return;
         };
@@ -625,6 +629,11 @@ impl Headless {
         let (w, h) = (self.ctx.width, self.ctx.height);
         if let Some(tree) = self.tree.as_mut() {
             match mounted.update(&mut self.ctx, tree) {
+                UpdateResult::NoChanges | UpdateResult::VisualOnly if resized => {
+                    // The size changed, whatever the build did with it.
+                    tree.compute_layout(w, h);
+                    tree.update_flip_bounds();
+                }
                 UpdateResult::NoChanges | UpdateResult::VisualOnly => {}
                 UpdateResult::LayoutChanged | UpdateResult::ChildrenChanged => {
                     tree.apply_stylesheet_base_styles();
@@ -640,6 +649,9 @@ impl Headless {
                     self.render_state.process_global_motion_replays();
                     tree.start_all_css_animations();
                 }
+            }
+            if resized {
+                tree.clamp_resting_scroll_offsets();
             }
             tree.clear_dirty();
         } else {
@@ -670,6 +682,50 @@ impl Headless {
         } else {
             self.build_scope.keep(build_pass);
         }
+    }
+
+    /// Resize the surface to `logical_width` x `logical_height`, as a window does when it is
+    /// resized: the build runs again at the new size and is merged into the tree that is there,
+    /// which is laid out for it.
+    pub fn resize(&mut self, logical_width: u32, logical_height: u32) -> &mut Self {
+        assert!(logical_width > 0 && logical_height > 0);
+        let scale = self.ctx.scale_factor;
+        self.width = (logical_width as f64 * scale).round().max(1.0) as u32;
+        self.height = (logical_height as f64 * scale).round().max(1.0) as u32;
+        self.texture = self.app.device().create_texture(&wgpu::TextureDescriptor {
+            label: Some("blinc headless surface"),
+            size: wgpu::Extent3d {
+                width: self.width,
+                height: self.height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: self.app.texture_format(),
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                | wgpu::TextureUsages::COPY_SRC
+                | wgpu::TextureUsages::COPY_DST
+                | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
+        self.view = self
+            .texture
+            .create_view(&wgpu::TextureViewDescriptor::default());
+        let (lw, lh) = (logical_width as f32, logical_height as f32);
+        self.ctx
+            .set_size((lw, lh), (self.width as f32, self.height as f32));
+        blinc_core::BlincContextState::get().set_viewport_size(lw, lh);
+        self.render_state.set_viewport(0.0, 0.0, lw, lh);
+        if let Some(tree) = self.tree.as_ref() {
+            self.ctx.event_router.on_window_resize(tree, lw, lh);
+            tree.clear_layout_bounds_storages();
+        }
+        self.app.invalidate_render_cache_tagged("window_resized");
+        self.needs_rebuild = true;
+        self.resized = true;
+        self.frame(0);
+        self
     }
 
     /// Build the mounted UI again into a new tree, as a runner does on a resize: the tree is
