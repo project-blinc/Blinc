@@ -28,8 +28,21 @@ impl super::Surface {
             render_layer: Mutex::new(layer),
             swapchain_format: RwLock::new(None),
             extent: RwLock::new(wgt::Extent3d::default()),
-            present_with_transaction: false,
+            present_with_transaction: false.into(),
         }
+    }
+
+    /// Presents each drawable acquired from now on in the Core Animation transaction of the
+    /// thread that presents it, or on the command buffer's own schedule when `on` is false.
+    ///
+    /// When a window is resized, it shows the last presented frame scaled to the new size
+    /// until a frame at that size arrives. A frame presented in the same transaction as the
+    /// resize arrives with the new size. The cost is that the presenting thread waits for the
+    /// GPU to schedule the frame. Call it from the thread that presents.
+    pub fn set_present_with_transaction(&self, on: bool) {
+        self.present_with_transaction
+            .store(on, core::sync::atomic::Ordering::Release);
+        self.render_layer.lock().set_presents_with_transaction(on);
     }
 
     /// If not called on the main thread, this will panic.
@@ -164,7 +177,10 @@ impl crate::Surface for super::Surface {
         render_layer.set_device(&device_raw);
         render_layer.set_pixel_format(caps.map_format(config.format));
         render_layer.set_framebuffer_only(framebuffer_only);
-        render_layer.set_presents_with_transaction(self.present_with_transaction);
+        render_layer.set_presents_with_transaction(
+            self.present_with_transaction
+                .load(core::sync::atomic::Ordering::Acquire),
+        );
         // opt-in to Metal EDR
         // EDR potentially more power used in display and more bandwidth, memory footprint.
         let wants_edr = config.format == wgt::TextureFormat::Rgba16Float;
@@ -220,7 +236,9 @@ impl crate::Surface for super::Surface {
                 },
             },
             drawable,
-            present_with_transaction: self.present_with_transaction,
+            present_with_transaction: self
+                .present_with_transaction
+                .load(core::sync::atomic::Ordering::Acquire),
         };
 
         Ok(Some(crate::AcquiredSurfaceTexture {

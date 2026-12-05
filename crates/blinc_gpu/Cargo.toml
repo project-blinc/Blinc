@@ -34,6 +34,10 @@ web = ["webgpu", "webgl"]               # Browser: WebGPU primary, WebGL2 fallba
 # unconditionally from the app crate since tbc is pure Rust and
 # compiles everywhere Blinc ships.
 bc-encode = ["dep:tbc"]
+# Presents the frames of a resizing window in the same transaction as the resize. Needs the Metal
+# surface of `third_party/wgpu-hal`, which the workspace patches in and crates.io does not have, so
+# only workspace builds can turn it on. See `surface_present`.
+patched-wgpu-hal = []
 
 [dependencies]
 blinc_core = { path = "../blinc_core", version = "0.6.0" }

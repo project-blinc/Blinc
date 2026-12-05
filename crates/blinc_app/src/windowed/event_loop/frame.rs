@@ -319,6 +319,15 @@ where
                     if gate_stalled {
                         surf.configure(blinc_app.device(), config);
                     }
+                    let in_transaction = acquire::in_resize_transaction(ws.last_resized_at);
+                    if in_transaction != ws.presenting_in_transaction {
+                        ws.presenting_in_transaction = in_transaction;
+                        tracing::debug!(in_transaction, "resize transaction");
+                        blinc_gpu::surface_present::set_present_in_transaction(
+                            surf,
+                            in_transaction,
+                        );
+                    }
                     let mut swapchain = acquire::SurfaceSwapchain {
                         surface: surf,
                         device: blinc_app.device(),

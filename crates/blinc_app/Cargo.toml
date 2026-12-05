@@ -224,6 +224,10 @@ default = ["windowed"]
 # stubs when their feature is off, so existing code keeps compiling
 # — calls just do nothing until the flag is enabled.
 windowed = ["winit", "blinc_platform_desktop", "blinc_gpu/desktop", "blinc_gpu/bc-encode"]
+# Presents the frames of a resizing macOS window in the same transaction as the resize, so the
+# window does not show its last frame stretched while a new one is drawn. It calls the Metal surface of
+# `third_party/wgpu-hal`, which only workspace builds have: leave it off for a build from crates.io.
+patched-wgpu-hal = ["blinc_gpu/patched-wgpu-hal"]
 # Native file/folder pickers via `rfd`. ~130 transitive deps on Linux.
 dialogs = ["rfd"]
 # System tray icon + native context menus via `tray-icon` + `muda`.

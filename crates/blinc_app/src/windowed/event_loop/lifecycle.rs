@@ -460,6 +460,7 @@ where
                         surf.configure(blinc_app.device(), config);
                         ws.needs_rebuild = true;
                         ws.resized = true;
+                        ws.last_resized_at = Some(std::time::Instant::now());
                         // Resize invalidates every cached primitive
                         // position. Without this, the slow-path
                         // rebuild repopulates the cache but

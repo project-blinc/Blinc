@@ -4,6 +4,7 @@ All notable changes to `blinc_gpu` will be documented in this file.
 
 ## [Unreleased]
 
+- `surface_present::set_present_in_transaction` makes the Metal surface of a window present each frame in the Core Animation transaction of the presenting thread. It needs the feature `patched-wgpu-hal`, because it calls a method of the `wgpu-hal` in `third_party/wgpu-hal`, which only workspace builds use. Without the feature, and on other platforms, it does nothing.
 ### OpenGL on Linux
 - Where Vulkan has no GPU adapter, the renderer takes an OpenGL 3.3 or ES 3.0 adapter that meets the limits of WebGL2. It asks a device below wgpu's default limits for the limits it has, so such a device opens.
 - `FrameTarget` paints a window's frames for a surface that takes only render attachments, as OpenGL's do.

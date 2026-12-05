@@ -60,6 +60,7 @@ mod russl_parity;
 mod sdf_russl;
 pub mod shaders;
 mod shaders_russl;
+pub mod surface_present;
 pub mod text;
 #[cfg(test)]
 mod text_parity;

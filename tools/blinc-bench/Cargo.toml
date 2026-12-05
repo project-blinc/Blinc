@@ -9,7 +9,7 @@ publish = false
 # Run explicitly:
 #   cargo run --release -p blinc-bench --example scroll_bench
 [dependencies]
-blinc_app = { path = "../../crates/blinc_app", features = ["windowed"] }
+blinc_app = { path = "../../crates/blinc_app", features = ["windowed", "patched-wgpu-hal"] }
 blinc_core = { path = "../../crates/blinc_core" }
 blinc_layout = { path = "../../crates/blinc_layout" }
 blinc_animation = { path = "../../crates/blinc_animation" }

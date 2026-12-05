@@ -232,8 +232,9 @@ opt-level = "z"
 panic = "abort"
 strip = "symbols"
 
-# wgpu-hal 26.0.5 whose Metal backend makes no command buffer for a pass that encodes nothing;
-# third_party/wgpu-hal/BLINC.md says what changed. Workspace builds only.
+# wgpu-hal 26.0.5 whose Metal backend makes no command buffer for a pass that encodes nothing and
+# has a switch for presenting in the resize transaction; third_party/wgpu-hal/BLINC.md says what
+# changed. Workspace builds only.
 [patch.crates-io]
 wgpu-hal = { path = "third_party/wgpu-hal" }
 

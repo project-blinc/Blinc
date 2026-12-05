@@ -94,6 +94,32 @@ pub(super) fn acquire_for_draw<S: Swapchain, G: FrameSignals>(
     }
 }
 
+/// How long after a resize event a frame is still presented in the same transaction as the
+/// resize. Events arrive every frame or two during a drag, so a frame drawn this soon after one
+/// belongs to the drag.
+const RESIZE_TRANSACTION_WINDOW: std::time::Duration = std::time::Duration::from_millis(120);
+
+/// Whether a frame drawn at `now` is within the drag that the last resize event started.
+fn within_resize_window(
+    last_resized_at: Option<std::time::Instant>,
+    now: std::time::Instant,
+) -> bool {
+    last_resized_at.is_some_and(|t| now.saturating_duration_since(t) < RESIZE_TRANSACTION_WINDOW)
+}
+
+/// Whether a frame drawn now is presented in the resize transaction, given when the window last
+/// changed size. `BLINC_RESIZE_TRANSACTION=0` turns it off.
+pub(super) fn in_resize_transaction(last_resized_at: Option<std::time::Instant>) -> bool {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let enabled = *ENABLED.get_or_init(|| {
+        !matches!(
+            std::env::var("BLINC_RESIZE_TRANSACTION").as_deref(),
+            Ok("0")
+        )
+    });
+    enabled && within_resize_window(last_resized_at, std::time::Instant::now())
+}
+
 /// The window's wgpu surface.
 pub(super) struct SurfaceSwapchain<'a> {
     pub surface: &'a wgpu::Surface<'static>,
@@ -139,6 +165,18 @@ impl FrameSignals for WindowSignals<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_frame_soon_after_a_resize_is_in_the_drag_and_a_later_one_is_not() {
+        use std::time::{Duration, Instant};
+        let now = Instant::now();
+        assert!(!within_resize_window(None, now));
+        assert!(within_resize_window(Some(now), now));
+        let soon = now - RESIZE_TRANSACTION_WINDOW / 2;
+        assert!(within_resize_window(Some(soon), now));
+        let late = now - RESIZE_TRANSACTION_WINDOW - Duration::from_millis(1);
+        assert!(!within_resize_window(Some(late), now));
+    }
 
     #[derive(Default)]
     struct Fake {

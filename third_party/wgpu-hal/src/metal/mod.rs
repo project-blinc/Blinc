@@ -384,8 +384,8 @@ pub struct Surface {
     swapchain_format: RwLock<Option<wgt::TextureFormat>>,
     extent: RwLock<wgt::Extent3d>,
     // Useful for UI-intensive applications that are sensitive to
-    // window resizing.
-    pub present_with_transaction: bool,
+    // window resizing. Changed through `set_present_with_transaction`.
+    present_with_transaction: atomic::AtomicBool,
 }
 
 unsafe impl Send for Surface {}

@@ -65,7 +65,7 @@ wayland-frame-gate = ["blinc_app/wayland-frame-gate"]
 
 [dependencies]
 # Always-on — every demo touches at least these.
-blinc_app = { path = "../../crates/blinc_app", features = ["windowed"] }
+blinc_app = { path = "../../crates/blinc_app", features = ["windowed", "patched-wgpu-hal"] }
 blinc_core = { path = "../../crates/blinc_core" }
 blinc_layout = { path = "../../crates/blinc_layout" }
 blinc_theme = { path = "../../crates/blinc_theme" }
