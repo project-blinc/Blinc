@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- A headless session runs `RenderTree::restyle_after_update` after each update, as the window does. Before, it ran the rules over the whole tree after a layout change or a children change, and it ran nothing after a visual change.
+
 ### Added
 
 - `Headless::resize` resizes the surface as a window does: the build runs again at the new size and is merged into the tree that is there, which is laid out for it.

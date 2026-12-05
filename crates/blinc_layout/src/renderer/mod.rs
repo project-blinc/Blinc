@@ -1090,6 +1090,10 @@ pub struct RenderTree {
     node_own_topology: NodeMap<DivHash>,
     /// Whether the update in progress, or the last one, built nodes from the element it merged.
     children_rebuilt: bool,
+    /// The nodes whose children the update in progress, or the last one, rebuilt or removed.
+    children_changed: Vec<LayoutNodeId>,
+    /// The roots of the subtrees the update built and gave the stylesheet's rules.
+    subtrees_rebuilt: Vec<LayoutNodeId>,
     /// The hashes of the element tree an update is merging, by element, so the diff reads each
     /// once instead of hashing every subtree at every node. Empty outside an update.
     incoming_hashes: HashMap<usize, (DivHash, DivHash, DivHash)>,
@@ -1388,6 +1392,8 @@ impl RenderTree {
             node_hashes: HashMap::default(),
             node_own_topology: HashMap::default(),
             children_rebuilt: false,
+            children_changed: Vec::new(),
+            subtrees_rebuilt: Vec::new(),
             incoming_hashes: HashMap::default(),
             layout_bounds_storages: HashMap::default(),
             element_registry: Arc::new(ElementRegistry::new()),

@@ -9,6 +9,7 @@
 - Breaking: the sides of `SpacingRect` are `Option<f32>`, and `None` means that the style does not declare that side. `uniform`, `xy` and `new` set all four. `SpacingRect::merge` and `SpacingRect::sides` are new.
 
 ### Added
+- `Stylesheet::reads_ancestor_position` tells whether any rule depends on where an ancestor of its subject sits among that ancestor's siblings. `layout_reads_ancestor_position` does the same for layout rules only.
 - `liquid-glass()` takes `aberration()` and `bevel()`, and the properties `glass-aberration`, `glass-bevel` and `glass-curvature` set the rim of liquid glass on their own.
 - `GlassMaterial` gains `aberration` and `bevel`, and `ElementStyle` gains `glass_aberration`, `glass_bevel` and `glass_inset`. Exhaustive struct literals need the fields.
 - `Stylesheet::layout_reads_ancestor_position()` says whether a stateless layout rule reads where an ancestor of its subject sits among its siblings, as `.row:last-child .cell` or `.a + .b .c` do.

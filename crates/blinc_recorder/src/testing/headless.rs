@@ -631,6 +631,8 @@ impl Headless {
         if let Some(tree) = self.tree.as_mut() {
             let result = mounted.update(&mut self.ctx, tree);
             merged = Some(result);
+            // The restyle the window runs after an update, whatever the update reported.
+            tree.restyle_after_update(result, None);
             match result {
                 UpdateResult::NoChanges | UpdateResult::VisualOnly if resized => {
                     // The size changed, whatever the build did with it.
@@ -639,8 +641,6 @@ impl Headless {
                 }
                 UpdateResult::NoChanges | UpdateResult::VisualOnly => {}
                 UpdateResult::LayoutChanged | UpdateResult::ChildrenChanged => {
-                    tree.apply_stylesheet_base_styles();
-                    tree.apply_stylesheet_layout_overrides();
                     tree.compute_layout(w, h);
                     tree.apply_flip_transitions();
                     tree.update_flip_bounds();

@@ -130,13 +130,7 @@ impl RenderTree {
 
         // Sync CSS text-align into baked TextData for text nodes.
         // text-align may have been set by CSS above but TextData was built before CSS.
-        for render_node in self.render_nodes.values_mut() {
-            if let Some(ta) = render_node.props.text_align
-                && let ElementType::Text(ref mut text_data) = render_node.element_type
-            {
-                text_data.align = ta;
-            }
-        }
+        self.sync_text_align(None);
 
         // Classes that follow a signal take the rules they match now.
         self.sync_dynamic_classes(None);
@@ -151,15 +145,119 @@ impl RenderTree {
             }
         }
 
-        // Apply base (non-state) SVG tag-name rules to SVG nodes
+        // Base (non-state) SVG tag-name rules on SVG nodes.
+        self.apply_svg_tag_rules(&stylesheet, None);
+
+        // Post-pass: propagate inherited text properties (text-decoration, white-space,
+        // text-overflow, text-align) from parent to child nodes. This must run AFTER all
+        // CSS styles are applied above, because during initial tree construction the
+        // stylesheet wasn't set yet and inherit_text_props_from_parent found no parent values.
+        // PARENT BEFORE CHILD. Each node copies from its immediate
+        // parent, so a single pass carries an inherited value exactly
+        // one level down. `render_nodes` is insertion-ordered, which is
+        // parent-first for a tree built top-down -- but not after a
+        // subtree rebuild re-inserts a parent behind children that
+        // outlived it. Walking depth-first from the root makes the pass
+        // converge at any depth regardless of insertion history. Nodes
+        // outside the main tree (overlays) are appended afterwards, as
+        // before.
+        let mut all_node_ids: Vec<LayoutNodeId> = Vec::with_capacity(self.render_nodes.len());
+        if let Some(root) = self.root {
+            self.collect_subtree_ids(root, &mut all_node_ids);
+        }
+        let visited: NodeSet = all_node_ids.iter().copied().collect();
+        all_node_ids.extend(self.render_nodes.keys().filter(|id| !visited.contains(id)));
+
+        for node_id in all_node_ids {
+            let parent_id = match self.element_registry.get_parent(node_id) {
+                Some(id) => id,
+                None => continue,
+            };
+            // Read parent text props (need separate borrow)
+            let parent_text_props = self.render_nodes.get(&parent_id).map(|n| {
+                (
+                    n.props.text_decoration,
+                    n.props.text_decoration_color,
+                    n.props.text_decoration_thickness,
+                    n.props.white_space,
+                    n.props.text_overflow,
+                    n.props.text_align,
+                    n.props.fill,
+                    n.props.stroke,
+                    n.props.stroke_width,
+                    n.props.font_style,
+                )
+            });
+            if let Some((td, td_color, td_thick, ws, to, ta, fill, stroke, stroke_w, fstyle)) =
+                parent_text_props
+                && let Some(mut node) = self.render_nodes.get_mut(&node_id)
+            {
+                if node.props.text_decoration.is_none() {
+                    node.props.text_decoration = td;
+                }
+                if node.props.text_decoration_color.is_none() {
+                    node.props.text_decoration_color = td_color;
+                }
+                if node.props.text_decoration_thickness.is_none() {
+                    node.props.text_decoration_thickness = td_thick;
+                }
+                if node.props.white_space.is_none() {
+                    node.props.white_space = ws;
+                }
+                if node.props.text_overflow.is_none() {
+                    node.props.text_overflow = to;
+                }
+                // text_color is NOT copied here either; see
+                // `propagate_inherited_text`.
+                if node.props.text_align.is_none()
+                    && let Some(ta) = ta
+                {
+                    node.props.text_align = Some(ta);
+                    // Also update baked TextData.align so rendering uses the
+                    // inherited value (TextData is built before CSS post-pass)
+                    if let ElementType::Text(ref mut text_data) = node.element_type {
+                        text_data.align = ta;
+                    }
+                }
+                // SVG fill/stroke (CSS spec: inherited in SVG)
+                if node.props.fill.is_none() {
+                    node.props.fill = fill;
+                }
+                if node.props.stroke.is_none() {
+                    node.props.stroke = stroke;
+                }
+                if node.props.stroke_width.is_none() {
+                    node.props.stroke_width = stroke_w;
+                }
+                if node.props.font_style.is_none() {
+                    node.props.font_style = fstyle;
+                }
+            }
+        }
+    }
+
+    /// Applies the stylesheet's base (non-state) SVG tag-name rules to the SVG nodes among
+    /// `nodes`, or to every SVG node when `nodes` is `None`.
+    pub(super) fn apply_svg_tag_rules(
+        &mut self,
+        stylesheet: &crate::css_parser::Stylesheet,
+        nodes: Option<&[LayoutNodeId]>,
+    ) {
         let svg_tag_rules = stylesheet.svg_tag_rules();
         if !svg_tag_rules.is_empty() {
-            let svg_nodes: Vec<LayoutNodeId> = self
-                .render_nodes
-                .keys()
-                .copied()
-                .filter(|&nid| self.element_registry.get_element_type(nid) == Some("svg"))
-                .collect();
+            let is_svg = |tree: &Self, nid: LayoutNodeId| {
+                tree.render_nodes.contains_key(&nid)
+                    && tree.element_registry.get_element_type(nid) == Some("svg")
+            };
+            let svg_nodes: Vec<LayoutNodeId> = match nodes {
+                Some(nodes) => nodes.iter().copied().filter(|&n| is_svg(self, n)).collect(),
+                None => self
+                    .render_nodes
+                    .keys()
+                    .copied()
+                    .filter(|&n| is_svg(self, n))
+                    .collect(),
+            };
 
             for &svg_node in &svg_nodes {
                 let mut tag_styles: HashMap<String, crate::element::SvgTagStyle> = HashMap::new();
@@ -266,99 +364,34 @@ impl RenderTree {
                 }
             }
         }
+    }
 
-        // Post-pass: propagate inherited text properties (text-decoration, white-space,
-        // text-overflow, text-align) from parent to child nodes. This must run AFTER all
-        // CSS styles are applied above, because during initial tree construction the
-        // stylesheet wasn't set yet and inherit_text_props_from_parent found no parent values.
-        // PARENT BEFORE CHILD. Each node copies from its immediate
-        // parent, so a single pass carries an inherited value exactly
-        // one level down. `render_nodes` is insertion-ordered, which is
-        // parent-first for a tree built top-down -- but not after a
-        // subtree rebuild re-inserts a parent behind children that
-        // outlived it. Walking depth-first from the root makes the pass
-        // converge at any depth regardless of insertion history. Nodes
-        // outside the main tree (overlays) are appended afterwards, as
-        // before.
-        let mut all_node_ids: Vec<LayoutNodeId> = Vec::with_capacity(self.render_nodes.len());
-        if let Some(root) = self.root {
-            self.collect_subtree_ids(root, &mut all_node_ids);
-        }
-        let visited: NodeSet = all_node_ids.iter().copied().collect();
-        all_node_ids.extend(self.render_nodes.keys().filter(|id| !visited.contains(id)));
-
-        for node_id in all_node_ids {
-            let parent_id = match self.element_registry.get_parent(node_id) {
-                Some(id) => id,
-                None => continue,
-            };
-            // Read parent text props (need separate borrow)
-            let parent_text_props = self.render_nodes.get(&parent_id).map(|n| {
-                (
-                    n.props.text_decoration,
-                    n.props.text_decoration_color,
-                    n.props.text_decoration_thickness,
-                    n.props.white_space,
-                    n.props.text_overflow,
-                    n.props.text_align,
-                    n.props.fill,
-                    n.props.stroke,
-                    n.props.stroke_width,
-                    n.props.font_style,
-                )
-            });
-            if let Some((td, td_color, td_thick, ws, to, ta, fill, stroke, stroke_w, fstyle)) =
-                parent_text_props
-                && let Some(mut node) = self.render_nodes.get_mut(&node_id)
+    /// Copies CSS text-align into the baked text data of the text nodes among `nodes`, or of
+    /// every text node when `nodes` is `None`.
+    pub(super) fn sync_text_align(&mut self, nodes: Option<&[LayoutNodeId]>) {
+        let sync = |render_node: &mut super::super::RenderNode| {
+            if let Some(ta) = render_node.props.text_align
+                && let ElementType::Text(ref mut text_data) = render_node.element_type
             {
-                if node.props.text_decoration.is_none() {
-                    node.props.text_decoration = td;
-                }
-                if node.props.text_decoration_color.is_none() {
-                    node.props.text_decoration_color = td_color;
-                }
-                if node.props.text_decoration_thickness.is_none() {
-                    node.props.text_decoration_thickness = td_thick;
-                }
-                if node.props.white_space.is_none() {
-                    node.props.white_space = ws;
-                }
-                if node.props.text_overflow.is_none() {
-                    node.props.text_overflow = to;
-                }
-                // text_color is NOT copied here either; see
-                // `propagate_inherited_text`.
-                if node.props.text_align.is_none()
-                    && let Some(ta) = ta
-                {
-                    node.props.text_align = Some(ta);
-                    // Also update baked TextData.align so rendering uses the
-                    // inherited value (TextData is built before CSS post-pass)
-                    if let ElementType::Text(ref mut text_data) = node.element_type {
-                        text_data.align = ta;
+                text_data.align = ta;
+            }
+        };
+        match nodes {
+            Some(nodes) => {
+                for node in nodes {
+                    if let Some(mut render_node) = self.render_nodes.get_mut(node) {
+                        sync(&mut render_node);
                     }
                 }
-                // SVG fill/stroke (CSS spec: inherited in SVG)
-                if node.props.fill.is_none() {
-                    node.props.fill = fill;
-                }
-                if node.props.stroke.is_none() {
-                    node.props.stroke = stroke;
-                }
-                if node.props.stroke_width.is_none() {
-                    node.props.stroke_width = stroke_w;
-                }
-                if node.props.font_style.is_none() {
-                    node.props.font_style = fstyle;
-                }
             }
+            None => self.render_nodes.values_mut().for_each(sync),
         }
     }
 
     /// Applies the stylesheet's class, complex and ID rules to `nodes` and
     /// refreshes what depends on the result (Stateful base props, dynamic
     /// classes).
-    fn apply_base_rules_to_nodes(
+    pub(super) fn apply_base_rules_to_nodes(
         &mut self,
         stylesheet: &crate::css_parser::Stylesheet,
         subtree_nodes: &[LayoutNodeId],
@@ -484,13 +517,7 @@ impl RenderTree {
         // nothing to inherit and left the value unset. Text under a
         // rebuilt subtree fell back to black on a dark scheme, and only
         // after the swap that rebuilt it.
-        let seed = self
-            .element_registry
-            .get_parent(parent_id)
-            .and_then(|p| self.render_nodes.get(&p))
-            .map(InheritedText::from_node)
-            .unwrap_or_default();
-        self.propagate_inherited_text(parent_id, seed);
+        self.inherit_text_below(parent_id);
 
         // Apply matching `:hover`, `:active`, `:focus` rules on top
         // of the base CSS we just wrote, restricted to the rebuilt
@@ -511,6 +538,18 @@ impl RenderTree {
         if let Some(router) = router {
             self.apply_state_styles_for_subtree(&subtree_nodes, router);
         }
+    }
+
+    /// Fills the unset text properties of `root` and everything under it from what
+    /// `root`'s parent resolved to.
+    pub(super) fn inherit_text_below(&mut self, root: LayoutNodeId) {
+        let seed = self
+            .element_registry
+            .get_parent(root)
+            .and_then(|p| self.render_nodes.get(&p))
+            .map(InheritedText::from_node)
+            .unwrap_or_default();
+        self.propagate_inherited_text(root, seed);
     }
 
     /// Collect all node IDs in a subtree (the node itself + all descendants).

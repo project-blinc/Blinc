@@ -244,18 +244,31 @@ incremental_update(root, new_element)
     └── Return UpdateResult
 ```
 
-### What a changed shape rebuilds
+### How an update rebuilds a changed shape
 
-When the shape of the tree differs, the update walks down to the nodes that differ and rebuilds
-only those. A child with the same topology is left alone. A child that is the same kind of node
-with the same id and content, but differs below it, stays, and the walk goes on below it. A child
-that differs in kind, id or content is replaced, and its siblings keep their nodes, with the
-handlers, scroll positions and animations they hold. Children that have ids are matched by id.
-A node whose number of children changed has its children rebuilt.
+Every node stores a topology hash. The hash covers the node's kind (div, text, SVG or image), its element id, its text, SVG or image content, and the topology hashes of its children. `incremental_update` compares each stored hash with the hash of the new element tree and rebuilds only the nodes whose hashes differ:
 
-`ChildrenChanged` is returned only when the update built a node. A list that was updated in place
-since the build leaves the stored hashes of its parents behind. A rebuild that finds the list as
-it is now walks past it and returns `LayoutChanged`.
+- If a child has the same topology, the update skips it.
+- If a child has the same kind, id and content but differs somewhere below, the child stays and the walk continues below it.
+- If a child differs in kind, id or content, the update replaces it. Its siblings keep their nodes, along with their handlers, scroll positions and animations.
+- If a child differs and any child of the node has an id, or if the number of children changed, the update rebuilds the children of that node. A child with an id and the same topology keeps its node.
+
+`incremental_update` returns `ChildrenChanged` only if it built a node. When a list updates in place after its data changes, the stored hashes of its parents go stale. A later update finds that the list already matches the new tree, so it builds nothing and returns `LayoutChanged`.
+
+### The stylesheet pass after an update
+
+A change in the shape of the tree can change which stylesheet rules a node matches, even if the update does not touch the node. The caller of `incremental_update` passes the result to `RenderTree::restyle_after_update`, which runs the rules again on the nodes whose matches can have changed.
+
+During an update, the tree records every node whose children were rebuilt or removed. This page calls them changed parents. The rules run again on:
+
+- The nodes whose props the update replaced.
+- Each changed parent and its children. `:nth-child`, `:last-child` and the sibling combinators depend on where a node sits among its siblings, so a node can start or stop matching when a sibling is added or removed.
+- Everything under each changed parent, if the stylesheet has a rule like `.row:last-child .cell`. That rule matches a `.cell` only when its `.row` is the last child. When a `.row` gains or loses a next sibling, every `.cell` under it can change its match.
+- The ancestors of each changed parent, if the stylesheet has a rule like `.card:has(.badge)`. A `.card` matches that rule only while it contains a `.badge`, so a change below it can change the match.
+
+The update already applied the rules to the subtrees it built, so they are not in this list. The cost depends on how many nodes are in this list. It does not depend on the size of the tree.
+
+Two cases run the rules on every node instead. The first is a rule like `.page:has(.flag) .panel`, where `:has` sits on an ancestor of the element the rule styles. A change anywhere under `.page` can add or remove a `.flag`, and that can change the match of every `.panel` under it. The restyle does not look for those nodes, so a stylesheet with such a rule runs the rules on every node after each update that builds nodes. The second is the first build of a tree, which records no changed parents.
 
 ---
 

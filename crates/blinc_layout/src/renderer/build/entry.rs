@@ -145,6 +145,8 @@ impl RenderTree {
     pub fn incremental_update<E: ElementBuilder>(&mut self, element: &E) -> UpdateResult {
         self.props_replaced.clear();
         self.children_rebuilt = false;
+        self.children_changed.clear();
+        self.subtrees_rebuilt.clear();
         self.incoming_hashes.clear();
         let (new_tree_hash, new_topology_hash) =
             DivHash::compute_table(element, &mut self.incoming_hashes);

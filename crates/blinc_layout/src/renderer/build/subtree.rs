@@ -120,6 +120,7 @@ impl RenderTree {
     ) {
         let _tree_scope = self.layout_tree.enter_scope();
         self.children_rebuilt = true;
+        self.children_changed.push(parent_id);
         let old_children = self.layout_tree.children(parent_id);
         let mut children = old_children.clone();
         for &index in indices {
@@ -146,6 +147,7 @@ impl RenderTree {
         self.sweep_stale_handlers();
         self.sweep_stale_css_animations();
         for &index in indices {
+            self.subtrees_rebuilt.push(children[index]);
             self.apply_stylesheet_base_styles_for_subtree(children[index], None);
             self.apply_stylesheet_layout_overrides_for_subtree(children[index]);
         }

@@ -45,6 +45,10 @@ impl RenderTree {
     ) {
         let _tree_scope = self.layout_tree.enter_scope();
         self.children_rebuilt = true;
+        // The stylesheet passes at the end of both ways below run over the whole subtree of
+        // the parent.
+        self.children_changed.push(parent_id);
+        self.subtrees_rebuilt.push(parent_id);
         if self.try_reconcile_keyed_children(parent_id, new_children) {
             return;
         }

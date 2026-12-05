@@ -24,7 +24,8 @@ use std::sync::{Arc, Mutex};
 /// The update replaces node props with the new element tree's props, which
 /// carry no style from class selectors (`collect_render_props` only applies
 /// ID-based CSS). Only the replaced nodes are restyled, layout rules included,
-/// so the cost follows the change and not the size of the tree.
+/// and after an update that built nodes the ones whose matches the change can
+/// move, so the cost follows the change and not the size of the tree.
 fn restyle_after_incremental_update(
     tree: &mut RenderTree,
     result: blinc_layout::UpdateResult,
@@ -38,18 +39,15 @@ fn restyle_after_incremental_update(
         }
         UpdateResult::VisualOnly => {
             tracing::debug!("Incremental update: VisualOnly - skipping layout");
-            tree.restyle_replaced_nodes(router);
         }
         UpdateResult::LayoutChanged => {
             tracing::debug!("Incremental update: LayoutChanged - recomputing layout");
-            tree.restyle_replaced_nodes(router);
         }
         UpdateResult::ChildrenChanged => {
             tracing::debug!("Incremental update: ChildrenChanged - subtrees rebuilt");
-            tree.apply_stylesheet_base_styles();
-            tree.apply_stylesheet_layout_overrides();
         }
     }
+    tree.restyle_after_update(result, router);
 }
 
 /// Phase 1: check whether the tree structure needs a rebuild.

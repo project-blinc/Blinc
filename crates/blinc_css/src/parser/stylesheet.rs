@@ -72,6 +72,8 @@ struct RuleIndex {
     /// Whether a stateless layout rule reads where one of its subject's ancestors sits among
     /// its siblings.
     layout_reads_ancestor_position: bool,
+    /// Whether any rule reads where one of its subject's ancestors sits among its siblings.
+    reads_ancestor_position: bool,
 }
 
 /// What a rule's subject needs of an element, as far as the index is concerned.
@@ -129,6 +131,9 @@ impl RuleIndex {
             .iter()
             .zip(&index.stateless_layout)
             .any(|((selector, _), layout)| *layout && reads_ancestor_position(selector));
+        index.reads_ancestor_position = rules
+            .iter()
+            .any(|(selector, _)| reads_ancestor_position(selector));
         for (i, (selector, _)) in rules.iter().enumerate() {
             let i = i as u32;
             match RuleKey::of(selector) {
@@ -580,6 +585,15 @@ impl Stylesheet {
             .0
             .get_or_init(|| RuleIndex::of(&self.complex_rules))
             .layout_reads_ancestor_position
+    }
+
+    /// Whether any rule reads where an ancestor of its subject sits among its siblings, as
+    /// [`Self::layout_reads_ancestor_position`] asks of the layout rules.
+    pub fn reads_ancestor_position(&self) -> bool {
+        self.rule_index
+            .0
+            .get_or_init(|| RuleIndex::of(&self.complex_rules))
+            .reads_ancestor_position
     }
 
     /// For each of [`Self::complex_rules`], whether it sets a layout property and needs no

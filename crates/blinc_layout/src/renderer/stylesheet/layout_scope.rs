@@ -103,7 +103,7 @@ fn has_in(parts: &[SelectorPart]) -> bool {
 }
 
 /// A `:has` in the subject compound: it reaches the subject's descendants.
-fn has_in_subject(selector: &ComplexSelector) -> bool {
+pub(super) fn has_in_subject(selector: &ComplexSelector) -> bool {
     selector
         .segments
         .last()
@@ -111,7 +111,7 @@ fn has_in_subject(selector: &ComplexSelector) -> bool {
 }
 
 /// A `:has` in a compound before the subject: it reaches beyond the subject's ancestors.
-fn has_beyond_subject(selector: &ComplexSelector) -> bool {
+pub(super) fn has_beyond_subject(selector: &ComplexSelector) -> bool {
     let n = selector.segments.len();
     selector.segments[..n.saturating_sub(1)]
         .iter()
