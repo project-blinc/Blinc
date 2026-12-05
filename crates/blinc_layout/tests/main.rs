@@ -51,6 +51,7 @@ mod number_input_keys;
 mod paint_layers;
 mod property_updates;
 mod region;
+mod region_hashes;
 mod region_layout_scope;
 mod region_leave;
 mod region_styles;

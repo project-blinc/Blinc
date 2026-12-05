@@ -173,8 +173,19 @@ impl DivHash {
         element: &dyn ElementBuilder,
         children: impl ExactSizeIterator<Item = u64>,
     ) -> Self {
+        Self::topology_with_own(Self::own_topology_of(element), children)
+    }
+
+    /// The topology hash of a node whose own part, see [`Self::own_topology_of`], is `own` and
+    /// whose children have the topology hashes `children`, in order. It is what
+    /// [`Self::topology_of`] gives for the element, so a stored hash can be worked out again
+    /// from the stored hashes of the children.
+    pub(crate) fn topology_with_own(
+        own: DivHash,
+        children: impl ExactSizeIterator<Item = u64>,
+    ) -> Self {
         let mut hasher = DefaultHasher::new();
-        hash_element_topology(element, &mut hasher);
+        own.0.hash(&mut hasher);
         children.len().hash(&mut hasher);
         for child in children {
             child.hash(&mut hasher);

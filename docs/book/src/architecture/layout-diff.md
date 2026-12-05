@@ -253,7 +253,7 @@ Every node stores a topology hash. The hash covers the node's kind (div, text, S
 - If a child differs in kind, id or content, the update replaces it. Its siblings keep their nodes, along with their handlers, scroll positions and animations.
 - If a child differs and any child of the node has an id, or if the number of children changed, the update rebuilds the children of that node. A child with an id and the same topology keeps its node.
 
-`incremental_update` returns `ChildrenChanged` only if it built a node. When a list updates in place after its data changes, the stored hashes of its parents go stale. A later update finds that the list already matches the new tree, so it builds nothing and returns `LayoutChanged`.
+`incremental_update` returns `ChildrenChanged` only if it built a node. When a list updates in place after its data changes, the tree recomputes the stored hashes of the list's node and of each ancestor from the hashes of their children. When a later update finds the list already matching the new tree, it builds nothing, and it returns `NoChanges` if nothing else differs.
 
 ### The stylesheet pass after an update
 
