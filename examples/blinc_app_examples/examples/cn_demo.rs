@@ -24,6 +24,18 @@ pub fn theme_bundle() -> ThemeBundle {
         .with_css(blinc_cn::cn_styles::CN_STYLES)
         .with_css(
             r#"
+                .demo-page { padding: calc(var(--space-3) * 4); }
+                .demo-header {
+                    padding-left: calc(var(--space-3) * 4);
+                    padding-right: calc(var(--space-3) * 4);
+                }
+                @media (width < 640px) {
+                    .demo-page { padding: calc(var(--space-1) * 4); }
+                    .demo-header {
+                        padding-left: calc(var(--space-1) * 4);
+                        padding-right: calc(var(--space-1) * 4);
+                    }
+                }
                 #css-overrides .cn-button--primary { border-radius: 0; }
                 #css-overrides .cn-button--destructive:hover { background: var(--primary); }
                 #css-overrides .cn-badge--success { background: #00cc66; }
@@ -53,6 +65,8 @@ fn main() -> Result<()> {
         fullscreen: false,
         animation_fps_cap: None,
         max_frame_latency: 2,
+        // The build reads no size: the root fills the window, and the page padding is CSS.
+        rebuild_on_resize: false,
         ..Default::default()
     };
 
@@ -85,74 +99,77 @@ pub fn build_ui(ctx: &mut WindowedContext) -> impl ElementBuilder + use<> {
     let scroll_ref = ctx.use_scroll_ref();
 
     div()
-        .w(ctx.width)
-        .h(ctx.height)
+        .w_full()
+        .h_full()
         .bg(bg)
         .flex_col()
         .child(header(ctx))
         .child(
-            scroll()
-                .w_full()
-                .h(ctx.height - 80.0)
-                .viewport_cull(true)
-                .bind(&scroll_ref)
-                .child(
-                    div()
-                        .w_full()
-                        .p(page_padding(ctx.width))
-                        .flex_col()
-                        .gap(theme.spacing().space_8)
-                        // Accordion at top for layout animation testing
-                        .child(accordion_section())
-                        .child(menubar_demo())
-                        // Test layout animation
-                        // .child(layout_animation_test())
-                        // Component sections
-                        .child(progress_section(ctx))
-                        .child(buttons_section(ctx))
-                        .child(css_overrides_section())
-                        .child(badges_section())
-                        .child(cards_section())
-                        .child(alerts_section())
-                        .child(form_inputs_section(ctx))
-                        .child(toggles_section(ctx))
-                        .child(slider_section(ctx))
-                        .child(picker_examples::color_picker_section(ctx))
-                        .child(picker_examples::time_picker_section(ctx))
-                        .child(gauges_section(ctx))
-                        .child(radio_section(ctx))
-                        .child(select_section(ctx))
-                        .child(calendar_section(ctx))
-                        .child(picker_examples::date_picker_section(ctx))
-                        .child(combobox_section(ctx))
-                        .child(context_menu_section())
-                        .child(dropdown_menu_section())
-                        .child(hover_card_section())
-                        .child(popover_section())
-                        .child(tooltip_section())
-                        .child(dialog_section(ctx))
-                        .child(sheet_section(ctx))
-                        .child(drawer_section(ctx))
-                        .child(tabs_section(ctx))
-                        .child(breadcrumb_section())
-                        .child(pagination_section(ctx))
-                        .child(navigation_menu_section())
-                        .child(sidebar_section(ctx))
-                        .child(resizable_section())
-                        .child(scroll_area_section())
-                        .child(aspect_ratio_section())
-                        .child(avatar_section())
-                        .child(toast_section(ctx))
-                        .child(loading_section(ctx))
-                        .child(kbd_section())
-                        .child(icon_gallery_section())
-                        .child(misc_section())
-                        .child(tree_view_section())
-                        .child(table_section())
-                        .child(rich_text_section(ctx))
-                        .child(code_editor_section(ctx))
-                        .child(charts_section(ctx)),
-                ),
+            // The scroll takes what the header leaves; `min_h(0.0)` lets it be shorter than its content.
+            div().w_full().flex_1().min_h(0.0).child(
+                scroll()
+                    .w_full()
+                    .h_full()
+                    .viewport_cull(true)
+                    .bind(&scroll_ref)
+                    .child(
+                        div()
+                            .w_full()
+                            .class("demo-page")
+                            .flex_col()
+                            .gap(theme.spacing().space_8)
+                            // Accordion at top for layout animation testing
+                            .child(accordion_section())
+                            .child(menubar_demo())
+                            // Test layout animation
+                            // .child(layout_animation_test())
+                            // Component sections
+                            .child(progress_section(ctx))
+                            .child(buttons_section(ctx))
+                            .child(css_overrides_section())
+                            .child(badges_section())
+                            .child(cards_section())
+                            .child(alerts_section())
+                            .child(form_inputs_section(ctx))
+                            .child(toggles_section(ctx))
+                            .child(slider_section(ctx))
+                            .child(picker_examples::color_picker_section(ctx))
+                            .child(picker_examples::time_picker_section(ctx))
+                            .child(gauges_section(ctx))
+                            .child(radio_section(ctx))
+                            .child(select_section(ctx))
+                            .child(calendar_section(ctx))
+                            .child(picker_examples::date_picker_section(ctx))
+                            .child(combobox_section(ctx))
+                            .child(context_menu_section())
+                            .child(dropdown_menu_section())
+                            .child(hover_card_section())
+                            .child(popover_section())
+                            .child(tooltip_section())
+                            .child(dialog_section(ctx))
+                            .child(sheet_section(ctx))
+                            .child(drawer_section(ctx))
+                            .child(tabs_section(ctx))
+                            .child(breadcrumb_section())
+                            .child(pagination_section(ctx))
+                            .child(navigation_menu_section())
+                            .child(sidebar_section(ctx))
+                            .child(resizable_section())
+                            .child(scroll_area_section())
+                            .child(aspect_ratio_section())
+                            .child(avatar_section())
+                            .child(toast_section(ctx))
+                            .child(loading_section(ctx))
+                            .child(kbd_section())
+                            .child(icon_gallery_section())
+                            .child(misc_section())
+                            .child(tree_view_section())
+                            .child(table_section())
+                            .child(rich_text_section(ctx))
+                            .child(code_editor_section(ctx))
+                            .child(charts_section(ctx)),
+                    ),
+            ),
         )
 }
 
@@ -534,7 +551,7 @@ fn header(ctx: &WindowedContext) -> impl ElementBuilder + use<> {
         .h(80.0)
         .bg(surface)
         .border_bottom(1.5, border)
-        .px(page_padding(ctx.width))
+        .class("demo-header")
         .flex_row()
         .items_center()
         .justify_between()
@@ -561,17 +578,6 @@ fn header(ctx: &WindowedContext) -> impl ElementBuilder + use<> {
     //     //         ThemeState::get().toggle_scheme();
     //     //     }),
     // )
-}
-
-/// The page's side padding, in 4 px units: narrower on a narrow window, where the content
-/// needs the room.
-fn page_padding(width: f32) -> f32 {
-    let spacing = ThemeState::get().spacing();
-    if width < 640.0 {
-        spacing.space_1
-    } else {
-        spacing.space_3
-    }
 }
 
 /// Section title helper
