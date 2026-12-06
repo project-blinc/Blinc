@@ -309,6 +309,92 @@ impl CalcExpr {
         }
     }
 
+    /// Returns true if this expression contains a percentage.
+    pub fn has_percentage(&self) -> bool {
+        match self {
+            Self::Percentage(_) => true,
+            Self::Literal(_) | Self::Dimension(_, _) | Self::Var(_) | Self::EnvVar(_) => false,
+            Self::Add(a, b)
+            | Self::Sub(a, b)
+            | Self::Mul(a, b)
+            | Self::Div(a, b)
+            | Self::Min(a, b)
+            | Self::Max(a, b)
+            | Self::Step(a, b) => a.has_percentage() || b.has_percentage(),
+            Self::Neg(a) => a.has_percentage(),
+            Self::Clamp(a, b, c) | Self::Mix(a, b, c) | Self::Smoothstep(a, b, c) => {
+                a.has_percentage() || b.has_percentage() || c.has_percentage()
+            }
+            Self::Remap {
+                val,
+                in_lo,
+                in_hi,
+                out_lo,
+                out_hi,
+            } => {
+                val.has_percentage()
+                    || in_lo.has_percentage()
+                    || in_hi.has_percentage()
+                    || out_lo.has_percentage()
+                    || out_hi.has_percentage()
+            }
+        }
+    }
+
+    /// The expression as `percent * basis + px`, if it has that form.
+    ///
+    /// Sums, differences, negation, and products and quotients with a constant factor keep the
+    /// form. A percentage under `min`, `max`, `clamp` or the other functions, or multiplied by
+    /// another percentage, does not, and gives `None`. An expression with no percentage always
+    /// has the form, with a percent of 0. `env()` has no value to fold in and gives `None`.
+    pub fn linear_in_percent(&self, ctx: &CalcContext) -> Option<(f32, f32)> {
+        if self.is_dynamic() {
+            return None;
+        }
+        if !self.has_percentage() {
+            return Some((0.0, self.eval(ctx)));
+        }
+        match self {
+            Self::Percentage(p) => Some((*p, 0.0)),
+            Self::Add(a, b) => {
+                let (ap, ac) = a.linear_in_percent(ctx)?;
+                let (bp, bc) = b.linear_in_percent(ctx)?;
+                Some((ap + bp, ac + bc))
+            }
+            Self::Sub(a, b) => {
+                let (ap, ac) = a.linear_in_percent(ctx)?;
+                let (bp, bc) = b.linear_in_percent(ctx)?;
+                Some((ap - bp, ac - bc))
+            }
+            Self::Neg(a) => {
+                let (p, c) = a.linear_in_percent(ctx)?;
+                Some((-p, -c))
+            }
+            Self::Mul(a, b) => {
+                let (ap, ac) = a.linear_in_percent(ctx)?;
+                let (bp, bc) = b.linear_in_percent(ctx)?;
+                match (ap == 0.0, bp == 0.0) {
+                    (true, _) => Some((bp * ac, bc * ac)),
+                    (_, true) => Some((ap * bc, ac * bc)),
+                    _ => None,
+                }
+            }
+            Self::Div(a, b) => {
+                let (ap, ac) = a.linear_in_percent(ctx)?;
+                let (bp, bc) = b.linear_in_percent(ctx)?;
+                if bp != 0.0 {
+                    return None;
+                }
+                // `eval` takes a quotient by about zero as 0.
+                if bc.abs() < 1e-10 {
+                    return Some((0.0, 0.0));
+                }
+                Some((ap / bc, ac / bc))
+            }
+            _ => None,
+        }
+    }
+
     /// Returns true if this expression contains any `Var` references
     pub fn has_css_vars(&self) -> bool {
         match self {

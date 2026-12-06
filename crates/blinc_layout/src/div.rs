@@ -1422,6 +1422,10 @@ impl Div {
                 crate::element_style::StyleDimension::Percent(p) => {
                     self.style.size.width = Dimension::percent(p);
                 }
+                crate::element_style::StyleDimension::Calc(c) => {
+                    self.style.size.width =
+                        crate::calc_size::dimension(crate::element_style::StyleDimension::Calc(c));
+                }
                 crate::element_style::StyleDimension::Auto => {
                     self.style.size.width = Dimension::auto();
                     self.style.flex_basis = Dimension::auto();
@@ -1437,6 +1441,10 @@ impl Div {
                 }
                 crate::element_style::StyleDimension::Percent(p) => {
                     self.style.size.height = Dimension::percent(p);
+                }
+                crate::element_style::StyleDimension::Calc(c) => {
+                    self.style.size.height =
+                        crate::calc_size::dimension(crate::element_style::StyleDimension::Calc(c));
                 }
                 crate::element_style::StyleDimension::Auto => {
                     self.style.size.height = Dimension::auto();

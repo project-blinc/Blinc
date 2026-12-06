@@ -178,6 +178,23 @@ pub enum StylePosition {
     Sticky,
 }
 
+/// A length of the form `percent * basis + px`, which is what a `calc()` that holds a percentage
+/// comes to. The basis is the size of the parent, known when the page is laid out.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PercentCalc {
+    /// The share of the basis (0.0-1.0)
+    pub percent: f32,
+    /// The fixed part, in pixels
+    pub px: f32,
+}
+
+impl PercentCalc {
+    /// The length for a parent of size `basis`.
+    pub fn resolve(self, basis: f32) -> f32 {
+        self.percent * basis + self.px
+    }
+}
+
 /// CSS dimension value (length, auto, or keyword)
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum StyleDimension {
@@ -185,6 +202,8 @@ pub enum StyleDimension {
     Length(f32),
     /// Percentage of parent (0.0-1.0)
     Percent(f32),
+    /// A `calc()` that holds a percentage, such as `calc(100% - 40px)`
+    Calc(PercentCalc),
     /// Auto sizing (shrink to content)
     Auto,
 }

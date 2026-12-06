@@ -177,11 +177,7 @@ impl RenderTree {
 
             // Sizing
             if let Some(w) = es.width {
-                style.size.width = match w {
-                    crate::element_style::StyleDimension::Length(px) => Dimension::length(px),
-                    crate::element_style::StyleDimension::Percent(p) => Dimension::percent(p),
-                    crate::element_style::StyleDimension::Auto => Dimension::auto(),
-                };
+                style.size.width = crate::calc_size::dimension(w);
                 if matches!(w, crate::element_style::StyleDimension::Auto) {
                     style.flex_basis = Dimension::auto();
                     style.flex_grow = 0.0;
@@ -189,11 +185,7 @@ impl RenderTree {
                 }
             }
             if let Some(h) = es.height {
-                style.size.height = match h {
-                    crate::element_style::StyleDimension::Length(px) => Dimension::length(px),
-                    crate::element_style::StyleDimension::Percent(p) => Dimension::percent(p),
-                    crate::element_style::StyleDimension::Auto => Dimension::auto(),
-                };
+                style.size.height = crate::calc_size::dimension(h);
                 if matches!(h, crate::element_style::StyleDimension::Auto) {
                     style.flex_basis = Dimension::auto();
                     style.flex_grow = 0.0;
@@ -654,11 +646,7 @@ impl RenderTree {
 
             // Sizing
             if let Some(w) = es.width {
-                style.size.width = match w {
-                    crate::element_style::StyleDimension::Length(px) => Dimension::length(px),
-                    crate::element_style::StyleDimension::Percent(p) => Dimension::percent(p),
-                    crate::element_style::StyleDimension::Auto => Dimension::auto(),
-                };
+                style.size.width = crate::calc_size::dimension(w);
                 if matches!(w, crate::element_style::StyleDimension::Auto) {
                     style.flex_basis = Dimension::auto();
                     style.flex_grow = 0.0;
@@ -666,11 +654,7 @@ impl RenderTree {
                 }
             }
             if let Some(h) = es.height {
-                style.size.height = match h {
-                    crate::element_style::StyleDimension::Length(px) => Dimension::length(px),
-                    crate::element_style::StyleDimension::Percent(p) => Dimension::percent(p),
-                    crate::element_style::StyleDimension::Auto => Dimension::auto(),
-                };
+                style.size.height = crate::calc_size::dimension(h);
                 if matches!(h, crate::element_style::StyleDimension::Auto) {
                     style.flex_basis = Dimension::auto();
                     style.flex_grow = 0.0;

@@ -233,6 +233,10 @@ impl LayoutPartialTree for Pass<'_> {
         &self.nodes[lid(id)].style
     }
 
+    fn resolve_calc_value(&self, val: *const (), basis: f32) -> f32 {
+        crate::calc_size::resolve(val, basis)
+    }
+
     #[inline]
     fn set_unrounded_layout(&mut self, id: NodeId, layout: &Layout) {
         self.nodes[lid(id)].unrounded = *layout;

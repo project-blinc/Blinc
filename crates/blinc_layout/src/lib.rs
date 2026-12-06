@@ -32,6 +32,7 @@
 pub mod accessibility;
 pub mod animated;
 pub mod build_once;
+pub(crate) mod calc_size;
 pub mod canvas;
 pub mod diff;
 pub mod div;

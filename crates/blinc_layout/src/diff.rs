@@ -1549,6 +1549,10 @@ fn hash_dimension(dim: &taffy::Dimension, hasher: &mut impl Hasher) {
     if let D::Length(v) | D::Percent(v) | D::FitContentPx(v) | D::FitContentPercent(v) = d {
         hash_f32(v, hasher);
     }
+    // Equal calc values share a handle, so the address stands for the value.
+    if let D::Calc(handle) = d {
+        (handle as usize).hash(hasher);
+    }
 }
 
 fn hash_length_percentage(lp: &taffy::LengthPercentage, hasher: &mut impl Hasher) {
@@ -1566,6 +1570,9 @@ fn hash_length_percentage_auto(lpa: &taffy::LengthPercentageAuto, hasher: &mut i
     std::mem::discriminant(&l).hash(hasher);
     if let L::Length(v) | L::Percent(v) = l {
         hash_f32(v, hasher);
+    }
+    if let L::Calc(handle) = l {
+        (handle as usize).hash(hasher);
     }
 }
 

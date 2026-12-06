@@ -104,6 +104,10 @@ pub(crate) fn parse_css_px(input: &str) -> Option<f32> {
     // Support calc() expressions — evaluate static calcs immediately
     if trimmed.starts_with("calc(") {
         if let Some(expr) = crate::calc::parse_calc(trimmed) {
+            // A percentage needs a parent size, which a length in pixels does not have.
+            if expr.has_percentage() {
+                return None;
+            }
             let ctx = viewport_calc_context();
             // A calc over viewport units is only "dynamic" for want of a
             // viewport; with one in hand it evaluates like any other.
@@ -202,18 +206,15 @@ pub(crate) fn parse_css_dimension(input: &str) -> Option<crate::element_style::S
     use crate::element_style::StyleDimension;
     let trimmed = input.trim();
 
-    // Support calc() expressions
+    // A calc() is a length, or a share of the parent plus a length when it holds a percentage.
     if trimmed.starts_with("calc(") {
-        if let Some(expr) = crate::calc::parse_calc(trimmed)
-            && !expr.is_dynamic()
-        {
-            // Static calc — check if it contains a percentage
-            // For now, evaluate as px value
-            return Some(StyleDimension::Length(
-                expr.eval(&crate::calc::CalcContext::default()),
-            ));
-        }
-        return None;
+        let expr = crate::calc::parse_calc(trimmed)?;
+        let (percent, px) = expr.linear_in_percent(&viewport_calc_context())?;
+        return Some(if percent == 0.0 {
+            StyleDimension::Length(px)
+        } else {
+            StyleDimension::Calc(crate::element_style::PercentCalc { percent, px })
+        });
     }
 
     match trimmed.to_lowercase().as_str() {
@@ -281,10 +282,12 @@ pub(crate) fn try_parse_calc(value: &str) -> CalcParseResult {
     {
         if expr.is_dynamic() {
             return CalcParseResult::Dynamic(expr);
-        } else {
+        } else if !expr.has_percentage() {
             let ctx = crate::calc::CalcContext::default();
             return CalcParseResult::Static(expr.eval(&ctx));
         }
+        // A percentage needs a parent size that these properties do not have. The value falls
+        // through to the normal parse, which does not take a calc() and rejects it.
     }
     CalcParseResult::NotCalc
 }

@@ -59,7 +59,7 @@ max-width	calc(100% - 2rem)	ok	ok
 top	auto	reject	ok	blinc gap; edadd7d steps 1-2
 top	10px	ok	ok	
 top	50%	reject	ok	blinc gap; edadd7d steps 1-2
-top	calc(50% - 1rem)	ok	ok	
+top	calc(50% - 1rem)	reject	ok	blinc gap; e0ef57e
 background-image	linear-gradient(red, blue)	unrouted	ok	blinc does not know the property; edadd7d step 2
 background-image	linear-gradient(to right, red 0%, blue 100%)	unrouted	ok	blinc does not know the property; edadd7d step 2
 background-image	linear-gradient(45deg, red, yellow, blue)	unrouted	ok	blinc does not know the property; edadd7d step 2

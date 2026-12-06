@@ -24,6 +24,7 @@
 - `ElementStyle::inset_shadow`, `inset_shadow_stack` and `shadow_inner` set inset shadows, and `shadow_none` clears them.
 
 ### Fixed
+- A `calc()` that holds a percentage, such as `width: calc(100% - 40px)`, is a share of the parent plus a length. It was a length with the percentage taken as 0. `StyleDimension::Calc` holds it, and a `calc()` with a percentage in `padding`, `margin`, `gap`, an inset or `border-width` is an error, where it was 0 px. `calc()` in `width` and `height` reads viewport units against the window, as the other lengths do. A percentage under `min()`, `max()` or `clamp()` is an error.
 - A `padding` or `margin` with two to four values keeps a `calc()` that holds spaces as one value. `padding: 0 calc(4px * 4)` set no padding, and `margin` with such a value was reported as invalid.
 - `word-spacing` is read, as `normal`, a length or an `em`.
 - `border-top-left-radius`, `border-top-right-radius`, `border-bottom-right-radius` and `border-bottom-left-radius` set their corner. They were reported as unknown properties, and left an empty border side behind.

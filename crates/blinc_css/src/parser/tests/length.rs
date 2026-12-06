@@ -227,3 +227,104 @@ fn a_spacing_shorthand_with_a_bad_calc_or_too_many_values_is_dropped() {
     }
     assert_eq!(result.errors.len(), 3, "{:?}", result.errors);
 }
+
+fn width_of(css: &str) -> Option<crate::element_style::StyleDimension> {
+    Stylesheet::parse_with_errors(css)
+        .stylesheet
+        .get("a")
+        .and_then(|s| s.width)
+}
+
+#[test]
+fn a_calc_with_a_percentage_is_a_share_of_the_parent_plus_a_length() {
+    use crate::element_style::{PercentCalc, StyleDimension::Calc};
+
+    let calc = |percent, px| Some(Calc(PercentCalc { percent, px }));
+    assert_eq!(
+        width_of("#a { width: calc(100% - 40px); }"),
+        calc(1.0, -40.0)
+    );
+    assert_eq!(
+        width_of("#a { width: calc(50% / 2 + 10px); }"),
+        calc(0.25, 10.0)
+    );
+    assert_eq!(
+        width_of("#a { width: calc(2 * (50% - 10px)); }"),
+        calc(1.0, -20.0)
+    );
+    assert_eq!(
+        width_of("#a { width: calc(-(25% + 4px)); }"),
+        calc(-0.25, -4.0)
+    );
+    assert_eq!(
+        width_of("#a { width: calc((100% + 20px) / 2); }"),
+        calc(0.5, 10.0)
+    );
+    assert_eq!(
+        width_of("#a { width: calc(100% / 3); }"),
+        calc(1.0 / 3.0, 0.0)
+    );
+}
+
+#[test]
+fn a_calc_whose_percentage_cancels_is_a_length() {
+    use crate::element_style::StyleDimension::Length;
+
+    assert_eq!(
+        width_of("#a { width: calc(50% - 50% + 8px); }"),
+        Some(Length(8.0))
+    );
+}
+
+#[test]
+fn min_max_height_and_flex_basis_take_a_percentage_calc() {
+    use crate::element_style::{PercentCalc, StyleDimension::Calc};
+
+    let sheet = Stylesheet::parse(
+        "#a { height: calc(100% - 8px); min-width: calc(50% - 4px);
+             max-width: calc(100% - 16px); flex-basis: calc(25% + 2px); }",
+    )
+    .unwrap();
+    let a = sheet.get("a").unwrap();
+    let calc = |percent, px| Some(Calc(PercentCalc { percent, px }));
+    assert_eq!(a.height, calc(1.0, -8.0));
+    assert_eq!(a.min_width, calc(0.5, -4.0));
+    assert_eq!(a.max_width, calc(1.0, -16.0));
+    assert_eq!(a.flex_basis, calc(0.25, 2.0));
+}
+
+#[test]
+fn a_percentage_that_does_not_stay_linear_is_an_error() {
+    for value in [
+        "calc(min(50%, 300px))",
+        "calc(50% * 50%)",
+        "calc(100px / 50%)",
+        "calc(clamp(10px, 50%, 300px))",
+    ] {
+        let result = Stylesheet::parse_with_errors(&format!("#a {{ width: {value}; }}"));
+        assert_eq!(
+            result.stylesheet.get("a").and_then(|s| s.width),
+            None,
+            "{value}"
+        );
+        assert_eq!(result.errors.len(), 1, "{value}: {:?}", result.errors);
+    }
+}
+
+#[test]
+fn a_length_that_has_no_parent_size_does_not_take_a_percentage_calc() {
+    let css = "#a { padding: calc(100% / 3); } #b { margin: 0 calc(50% - 4px); }
+               #c { gap: calc(50% - 4px); } #d { border-width: calc(10% + 1px); }";
+    let result = Stylesheet::parse_with_errors(css);
+    for id in ["a", "b", "c", "d"] {
+        let style = result.stylesheet.get(id);
+        assert!(
+            style.is_none_or(|s| s.padding.is_none()
+                && s.margin.is_none()
+                && s.gap.is_none()
+                && s.border_width.is_none()),
+            "#{id} was applied"
+        );
+    }
+    assert_eq!(result.errors.len(), 4, "{:?}", result.errors);
+}

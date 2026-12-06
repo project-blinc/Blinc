@@ -1365,7 +1365,7 @@ A runner whose build does not read the size can call `RenderTree::resize_in_plac
 
 ## Calc Expressions & Math Functions
 
-Blinc supports CSS `calc()` with full arithmetic, standard CSS math functions, and shader-inspired extensions. Any property that accepts a numeric value can use `calc()`.
+Blinc supports CSS `calc()` with full arithmetic, standard CSS math functions, and shader-inspired extensions. Any property that accepts a numeric value can use `calc()`. A `%` inside it has limits, which [Percentage Values](#percentage-values) lists.
 
 ### Basic Arithmetic
 
@@ -1375,7 +1375,7 @@ Standard `+`, `-`, `*`, `/` with mixed units:
 #panel {
     width: calc(100% - 40px);
     padding: calc(2 * 8px);
-    margin: calc(100% / 3);
+    max-width: calc(100% / 3);
     height: calc(50vh - 20px);
 }
 ```
@@ -1481,12 +1481,24 @@ See the [Pointer Query](../advanced/pointer-query.md) chapter for the full list 
 
 ### Percentage Values
 
-`%` in calc resolves against the parent dimension (width for horizontal properties, height for vertical):
+A `%` in `calc()` is a share of the size of the parent: its width for `width`, `min-width`, `max-width` and `flex-basis`, and its height for `height`, `min-height` and `max-height`. The layout step resolves it, so the size follows the parent when the window is resized.
 
 ```css
 width: calc(50% - 20px);
-margin-left: calc(100% / 6);
+min-width: calc(25% + 8px);
+height: calc(100% - 8px);
 ```
+
+The expression must come to a share of the parent plus a length, such as `50% - 20px`. You can add and subtract, and you can multiply or divide by a plain number. A `%` inside `min()`, `max()` or `clamp()`, or a `%` multiplied by another `%`, does not come to that form:
+
+```css
+width: calc(min(50%, 300px));  /* error */
+width: calc(50% * 50%);        /* error */
+```
+
+`padding`, `margin`, `gap`, `top`, `right`, `bottom`, `left` and `border-width` take no percentage, with or without `calc()`, so a `calc()` with a `%` in them is an error too.
+
+Whenever there is an error the declaration drops and the parser reports it with the other parse errors, as [Error Handling](#error-handling) describes, and the rest of the rule still applies.
 
 ---
 

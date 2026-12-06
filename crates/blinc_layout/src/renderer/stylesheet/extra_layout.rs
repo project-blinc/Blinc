@@ -9,16 +9,8 @@ pub(crate) fn apply_extra_layout(
 ) {
     use crate::element_style::StyleDimension as D;
     use taffy::style::{Dimension, LengthPercentage, LengthPercentageAuto};
-    let size = |d: D| match d {
-        D::Length(px) => Dimension::length(px),
-        D::Percent(p) => Dimension::percent(p),
-        D::Auto => Dimension::auto(),
-    };
-    let limit = |d: D| match d {
-        D::Length(px) => LengthPercentageAuto::length(px),
-        D::Percent(p) => LengthPercentageAuto::percent(p),
-        D::Auto => LengthPercentageAuto::auto(),
-    };
+    let size = crate::calc_size::dimension;
+    let limit = crate::calc_size::limit;
     if let Some(d) = es.min_width {
         style.min_size.width = limit(d);
     }
