@@ -168,3 +168,62 @@ fn word_spacing_takes_normal_a_length_or_an_em() {
     assert_eq!(spacing("d"), None);
     assert_eq!(result.errors.len(), 1, "{:?}", result.errors);
 }
+
+#[test]
+fn a_calc_with_spaces_is_one_value_in_a_padding_shorthand() {
+    use crate::element_style::SpacingRect;
+
+    let css = "#a { padding: 0 calc(4px * 4); }
+               #b { padding: calc(2px * 4) 1px; }
+               #c { padding: calc(1px + 1px) calc(2px * 2) calc(3px * 1) calc(1px + 3px); }
+               #d { padding: 1px calc(2px * 3) 5px; }";
+    let result = Stylesheet::parse_with_errors(css);
+    assert!(result.errors.is_empty(), "{:?}", result.errors);
+    let padding = |id: &str| result.stylesheet.get(id).and_then(|s| s.padding);
+    assert_eq!(padding("a"), Some(SpacingRect::new(0.0, 16.0, 0.0, 16.0)));
+    assert_eq!(padding("b"), Some(SpacingRect::new(8.0, 1.0, 8.0, 1.0)));
+    assert_eq!(padding("c"), Some(SpacingRect::new(2.0, 4.0, 3.0, 4.0)));
+    assert_eq!(padding("d"), Some(SpacingRect::new(1.0, 6.0, 5.0, 6.0)));
+}
+
+#[test]
+fn a_calc_with_spaces_is_one_value_in_a_margin_shorthand() {
+    use crate::element_style::SpacingRect;
+
+    let css = "#a { margin: 0 calc(4px * 4); }
+               #b { margin: auto calc(2px * 2); }
+               #c { margin: calc(1px + 1px) auto calc(3px * 1) 1px; }";
+    let result = Stylesheet::parse_with_errors(css);
+    assert!(result.errors.is_empty(), "{:?}", result.errors);
+    let style = |id: &str| result.stylesheet.get(id).unwrap();
+    assert_eq!(
+        style("a").margin,
+        Some(SpacingRect::new(0.0, 16.0, 0.0, 16.0))
+    );
+    assert_eq!(
+        style("b").margin,
+        Some(SpacingRect::new(0.0, 4.0, 0.0, 4.0))
+    );
+    assert_eq!(style("b").margin_auto, [true, false, true, false]);
+    assert_eq!(
+        style("c").margin,
+        Some(SpacingRect::new(2.0, 0.0, 3.0, 1.0))
+    );
+    assert_eq!(style("c").margin_auto, [false, true, false, false]);
+}
+
+#[test]
+fn a_spacing_shorthand_with_a_bad_calc_or_too_many_values_is_dropped() {
+    let css = "#a { padding: 0 calc(4px *); }
+               #b { padding: 1px 2px 3px 4px 5px; }
+               #c { margin: 0 calc(4px * 4) 1px 2px 3px; }";
+    let result = Stylesheet::parse_with_errors(css);
+    for id in ["a", "b", "c"] {
+        let style = result.stylesheet.get(id);
+        assert!(
+            style.is_none_or(|s| s.padding.is_none() && s.margin.is_none()),
+            "#{id} was applied"
+        );
+    }
+    assert_eq!(result.errors.len(), 3, "{:?}", result.errors);
+}

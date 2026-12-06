@@ -231,40 +231,27 @@ pub(crate) fn parse_css_dimension(input: &str) -> Option<crate::element_style::S
 
 /// Parse a CSS spacing value (uniform or per-side)
 /// Supports: "10px", "10px 20px" (vert horiz), "10px 20px 30px 40px" (top right bottom left)
-/// Also supports `calc(...)` as a single uniform value.
+/// A value can be a `calc(...)`, which holds spaces and stays one value.
 pub(crate) fn parse_css_spacing(input: &str) -> Option<SpacingRect> {
-    let trimmed = input.trim();
-
-    // Handle calc() as a single uniform value (don't split on whitespace inside calc)
-    if trimmed.starts_with("calc(") {
-        let v = parse_css_px(trimmed)?;
-        return Some(SpacingRect::uniform(v));
-    }
-
-    let parts: Vec<&str> = trimmed.split_whitespace().collect();
-    match parts.len() {
-        1 => {
-            let v = parse_css_px(parts[0])?;
-            Some(SpacingRect::uniform(v))
+    let parts = crate::parser::util::split_whitespace_respecting_parens(input);
+    match parts.as_slice() {
+        [all] => Some(SpacingRect::uniform(parse_css_px(all)?)),
+        [vert, horiz] => Some(SpacingRect::xy(parse_css_px(horiz)?, parse_css_px(vert)?)),
+        [top, horiz, bottom] => {
+            let horiz = parse_css_px(horiz)?;
+            Some(SpacingRect::new(
+                parse_css_px(top)?,
+                horiz,
+                parse_css_px(bottom)?,
+                horiz,
+            ))
         }
-        2 => {
-            let vert = parse_css_px(parts[0])?;
-            let horiz = parse_css_px(parts[1])?;
-            Some(SpacingRect::xy(horiz, vert))
-        }
-        3 => {
-            let top = parse_css_px(parts[0])?;
-            let horiz = parse_css_px(parts[1])?;
-            let bottom = parse_css_px(parts[2])?;
-            Some(SpacingRect::new(top, horiz, bottom, horiz))
-        }
-        4 => {
-            let top = parse_css_px(parts[0])?;
-            let right = parse_css_px(parts[1])?;
-            let bottom = parse_css_px(parts[2])?;
-            let left = parse_css_px(parts[3])?;
-            Some(SpacingRect::new(top, right, bottom, left))
-        }
+        [top, right, bottom, left] => Some(SpacingRect::new(
+            parse_css_px(top)?,
+            parse_css_px(right)?,
+            parse_css_px(bottom)?,
+            parse_css_px(left)?,
+        )),
         _ => None,
     }
 }

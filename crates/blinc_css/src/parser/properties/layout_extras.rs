@@ -104,10 +104,11 @@ fn apply_padding(style: &mut ElementStyle, value: &str) -> bool {
 /// One to four margin values, each a length or `auto`, expanded as CSS does.
 fn apply_margin(style: &mut ElementStyle, value: &str) -> bool {
     let mut parsed = Vec::new();
-    for part in value.split_whitespace() {
+    // A `calc()` holds spaces and is one value.
+    for part in crate::parser::util::split_whitespace_respecting_parens(value) {
         if part.eq_ignore_ascii_case("auto") {
             parsed.push(None);
-        } else if let Some(px) = parse_css_px(part) {
+        } else if let Some(px) = parse_css_px(&part) {
             parsed.push(Some(px));
         } else {
             return false;

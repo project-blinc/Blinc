@@ -211,3 +211,21 @@ fn test_css_variables_nested_resolution() {
 // ========================================================================
 // State Modifier Tests (Pseudo-classes)
 // ========================================================================
+
+#[test]
+fn a_variable_inside_a_calc_in_a_spacing_shorthand_resolves() {
+    use crate::element_style::SpacingRect;
+
+    let css = ":root { --step: 4px; }
+               #a { padding: 0 calc(var(--step) * 4); }
+               #b { margin: calc(var(--step) * 2) 0; }";
+    let sheet = Stylesheet::parse(css).unwrap();
+    assert_eq!(
+        sheet.get("a").unwrap().padding,
+        Some(SpacingRect::new(0.0, 16.0, 0.0, 16.0))
+    );
+    assert_eq!(
+        sheet.get("b").unwrap().margin,
+        Some(SpacingRect::new(8.0, 0.0, 8.0, 0.0))
+    );
+}
