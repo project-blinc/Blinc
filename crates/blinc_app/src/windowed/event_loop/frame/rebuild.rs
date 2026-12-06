@@ -437,11 +437,10 @@ pub(super) fn check_rebuild(
             }
         }
 
-        // A frame that is resized lays the tree out when the build is merged in the next phase,
-        // whatever the merge finds. Laying it out here as well would do it twice, so only the
-        // rules for the properties written now are applied.
-        let layout_follows =
-            ws.resized && ws.needs_rebuild && !had_subtree_rebuild && !rebuilt_after_focus;
+        // A frame that is resized lays the tree out in the next phase, where the build is merged
+        // or the tree is sized in place, whatever it finds. Laying it out here as well would do it
+        // twice, so only the rules for the properties written now are applied.
+        let layout_follows = ws.resized && !had_subtree_rebuild && !rebuilt_after_focus;
         if needs_layout {
             if let Some(ref mut tree) = ws.render_tree {
                 tracing::debug!("Subtree rebuilds processed, recomputing layout");
@@ -638,6 +637,32 @@ where
             // composite under the glyphs of the string
             // it replaced.
             blinc_app.invalidate_render_cache_tagged("hot-reload");
+        }
+    }
+
+    // A resize with no build behind it: the app declared that its build ignores the size, so the
+    // tree is laid out for the new size as it stands. A flipped `@media` block builds, and so does
+    // an overlay or a toast on screen, because their layers are built against the size.
+    if ws.resized && !ws.needs_rebuild {
+        let (width, height) = (windowed_ctx.width, windowed_ctx.height);
+        let layered = windowed_ctx.overlay_manager.has_visible_overlays()
+            || blinc_layout::overlay_state::overlay_stack()
+                .lock()
+                .map_or(true, |stack| !stack.is_empty())
+            || blinc_layout::overlay_state::toast_tray()
+                .lock()
+                .map_or(true, |tray| !tray.is_empty());
+        match ws.render_tree {
+            Some(ref mut tree) if !layered => {
+                if tree.resize_in_place(width, height) {
+                    ws.resized = false;
+                    did_rebuild = true;
+                } else {
+                    ws.needs_relayout = true;
+                    ws.needs_rebuild = true;
+                }
+            }
+            _ => ws.needs_rebuild = true,
         }
     }
 

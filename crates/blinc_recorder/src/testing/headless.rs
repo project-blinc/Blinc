@@ -151,6 +151,8 @@ pub struct Headless {
     needs_rebuild: bool,
     /// The surface changed size since the last build; see [`Headless::resize`].
     resized: bool,
+    /// Whether a resize runs the build again; see [`Headless::rebuild_on_resize`].
+    rebuild_on_resize: bool,
     /// The scope each build runs in, as a runner holds it.
     build_scope: blinc_core::owner::BuildScope,
     pointer: (f32, f32),
@@ -308,6 +310,7 @@ impl Headless {
             now_ms: 0,
             needs_rebuild: false,
             resized: false,
+            rebuild_on_resize: true,
             build_scope: blinc_core::owner::BuildScope::new(),
             pointer: (-1.0, -1.0),
             frames: 0,
@@ -609,6 +612,9 @@ impl Headless {
             self.tree = None;
             self.needs_rebuild = true;
         }
+        if self.resized && !self.needs_rebuild {
+            self.resize_without_build();
+        }
         if !self.needs_rebuild {
             return;
         }
@@ -702,6 +708,37 @@ impl Headless {
         }
     }
 
+    /// A resize with no build behind it, as a window with `rebuild_on_resize` off does it. An
+    /// overlay or a toast on screen, or a flipped `@media` block, takes the build.
+    fn resize_without_build(&mut self) {
+        use blinc_layout::overlay_state::{overlay_stack, toast_tray};
+
+        let (w, h) = (self.ctx.width, self.ctx.height);
+        let layered = self.ctx.overlay_manager().has_visible_overlays()
+            || overlay_stack()
+                .lock()
+                .map_or(true, |stack| !stack.is_empty())
+            || toast_tray().lock().map_or(true, |tray| !tray.is_empty());
+        match self.tree.as_mut() {
+            Some(tree) if !layered => {
+                if tree.resize_in_place(w, h) {
+                    self.resized = false;
+                } else {
+                    self.tree = None;
+                    self.needs_rebuild = true;
+                }
+            }
+            _ => self.needs_rebuild = true,
+        }
+    }
+
+    /// Say whether a resize runs the build again, as `WindowConfig::rebuild_on_resize` does for a
+    /// window. Pass `false` only for a UI whose build does not read the size.
+    pub fn rebuild_on_resize(&mut self, rebuild: bool) -> &mut Self {
+        self.rebuild_on_resize = rebuild;
+        self
+    }
+
     /// Resize the surface to `logical_width` x `logical_height`, as a window does when it is
     /// resized: the build runs again at the new size and is merged into the tree that is there,
     /// which is laid out for it.
@@ -740,7 +777,7 @@ impl Headless {
             tree.clear_layout_bounds_storages();
         }
         self.app.invalidate_render_cache_tagged("window_resized");
-        self.needs_rebuild = true;
+        self.needs_rebuild |= self.rebuild_on_resize;
         self.resized = true;
         self.frame(0);
         self

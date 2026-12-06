@@ -1,8 +1,8 @@
 //! `@media` queries: a page that changes with the window width and never reads the width.
 //!
 //! The cards stack below 700 px, sit in a row from 700 px, and get more room from 1000 px. The
-//! label under the title shows which block applies. The build reads no size, so a resize inside
-//! one range only lays the page out again.
+//! label under the title shows which block applies. The build reads no size and the window says so
+//! with `rebuild_on_resize: false`, so a resize inside one range only lays the page out again.
 //!
 //! ```bash
 //! cargo run -p blinc_app_examples --example media_queries_demo --release
@@ -98,6 +98,7 @@ fn main() -> Result<()> {
         width: 800,
         height: 500,
         resizable: true,
+        rebuild_on_resize: false,
         ..Default::default()
     };
     WindowedApp::run(config, build_ui)

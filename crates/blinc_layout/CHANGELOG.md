@@ -5,6 +5,7 @@ All notable changes to `blinc_layout` will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- `RenderTree::resize_in_place` gives the tree a new window size and lays it out without a build, for a page whose build does not read the size. It returns `false` and changes nothing else when the size crosses an `@media` breakpoint, and the caller builds the tree again.
 - `RenderTree::set_viewport` gives the tree the size of the window, in logical pixels, and returns `true` when the `@media` blocks that match are not the ones that matched before. The tree reads its rules from the stylesheet resolved for that size, and `set_stylesheet` and `set_stylesheet_arc` resolve it. A caller that gets `true` must build the tree again, because the nodes still carry the old rules. The size can be set before or after the stylesheet. Until one is set, no `@media` block matches. `RenderTree::viewport` returns the size as an `Option<Viewport>`.
 
 ### Accessibility

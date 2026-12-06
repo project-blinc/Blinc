@@ -72,6 +72,7 @@ mod overlay_css_active;
 mod overlay_owners;
 mod plain_shader_parity;
 mod resize;
+mod resize_without_build;
 mod scroll_content_clip;
 mod scroll_momentum;
 mod scroll_paint_stale;

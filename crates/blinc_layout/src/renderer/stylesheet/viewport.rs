@@ -52,6 +52,22 @@ impl RenderTree {
         true
     }
 
+    /// Lays the tree out for a new window size without building it again.
+    ///
+    /// Only right for a page whose build does not read the size: the root takes the new size,
+    /// and the rest follows from CSS and layout. Returns `false`, and leaves the tree as it is,
+    /// when the size changes which `@media` blocks match. The caller then builds the tree again.
+    pub fn resize_in_place(&mut self, width: f32, height: f32) -> bool {
+        if self.set_viewport(width, height) {
+            return false;
+        }
+        self.resize_root(width, height);
+        self.compute_layout(width, height);
+        self.update_flip_bounds();
+        self.clamp_resting_scroll_offsets();
+        true
+    }
+
     /// The size the stylesheet is resolved for, if the tree was told one.
     pub fn viewport(&self) -> Option<Viewport> {
         self.viewport
@@ -180,6 +196,49 @@ mod tests {
         );
         assert!(tree.set_viewport(500.0, 500.0));
         assert_eq!(rules(&tree), 1);
+    }
+
+    /// A root of the size it was built for, with a child that fills it.
+    fn filled(width: f32, height: f32) -> RenderTree {
+        let page = div()
+            .w(width)
+            .h(height)
+            .child(div().id("fill").w_full().h_full());
+        let mut tree = RenderTree::from_element(&page);
+        tree.set_viewport(width, height);
+        tree.set_stylesheet(Stylesheet::parse(CSS).expect("css"));
+        tree.apply_all_stylesheet_styles();
+        tree.compute_layout(width, height);
+        tree
+    }
+
+    fn fill_size(tree: &RenderTree) -> (f32, f32) {
+        let b = tree
+            .get_absolute_bounds(tree.query_by_id("fill").expect("fill"))
+            .expect("bounds");
+        (b.width, b.height)
+    }
+
+    #[test]
+    fn resizing_in_place_lays_the_page_out_for_the_new_size() {
+        let mut tree = filled(500.0, 400.0);
+        assert_eq!(fill_size(&tree), (500.0, 400.0));
+        assert!(tree.resize_in_place(580.0, 450.0));
+        assert_eq!(fill_size(&tree), (580.0, 450.0));
+        assert!(tree.resize_in_place(520.0, 300.0));
+        assert_eq!(fill_size(&tree), (520.0, 300.0));
+    }
+
+    #[test]
+    fn resizing_in_place_stops_at_a_breakpoint_and_leaves_the_tree_alone() {
+        let mut tree = filled(500.0, 400.0);
+        assert!(!tree.resize_in_place(700.0, 400.0));
+        assert_eq!(
+            fill_size(&tree),
+            (500.0, 400.0),
+            "the page was not laid out"
+        );
+        assert_eq!(tree.viewport().map(|v| v.width), Some(700.0));
     }
 
     #[test]

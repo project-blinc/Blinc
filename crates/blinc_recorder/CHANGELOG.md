@@ -8,6 +8,7 @@
 
 ### Added
 
+- `Headless::rebuild_on_resize(false)` makes `Headless::resize` lay the page out without running the build, as a window with `WindowConfig::rebuild_on_resize` set to `false` does. A flipped `@media` block, an open overlay or a toast on screen still builds.
 - A headless session follows `@media` queries as a window does. `Headless::resize` builds a new tree when the new size flips a query, and a new tree takes the rules of its size.
 - `Headless::resize` resizes the surface as a window does: the build runs again at the new size and is merged into the tree that is there, which is laid out for it.
 - `BLINC_RECORD_WITHOUT_ANNOTATIONS=1` leaves the annotation out of `Headless::snapshot_with_overlay` frames, for recordings without a pointer.

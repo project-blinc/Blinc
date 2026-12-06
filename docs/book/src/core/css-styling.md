@@ -1285,7 +1285,7 @@ Control how images fill their container:
 }
 ```
 
-Without `@media`, a build reads `ctx.width` and chooses the layout in Rust, and every resize runs the build again. A page that uses `@media` does not have to read the width. The `media_queries_demo` example is a page like that:
+Without `@media`, the build (the function that returns the page) reads `ctx.width` and chooses the layout in Rust, and every resize runs the build again. A page that uses `@media` does not have to read the width, and its window can skip the build on a resize (see [Resizing](#resizing)). The `media_queries_demo` example is a page that uses `@media` and never reads the width:
 
 ```bash
 cargo run -p blinc_app_examples --example media_queries_demo --release
@@ -1298,7 +1298,7 @@ cargo run -p blinc_app_examples --example media_queries_demo --release
 Blinc supports these parts:
 
 - Media types: `all` and `screen` match. Any other type, such as `print`, never matches. `only` is accepted and does nothing.
-- Features: `width`, `height`, `aspect-ratio` and `orientation`. The first three also take `min-` and `max-`, as in `(min-width: 600px)`. Both include the bound they name.
+- Features: `width`, `height`, `aspect-ratio` and `orientation`. The first three also take `min-` and `max-`, as in `(min-width: 600px)`. `min-` and `max-` both include the bound they name, so `(min-width: 600px)` matches a width of exactly 600px.
 - Comparison syntax: `(width >= 600px)` and `(400px <= width <= 700px)`.
 - Logic: `and`, `or`, `not`, groups in parentheses, and a comma between queries, which means `or`.
 - Lengths in `px`, `em`, `rem`, `pt`, `pc`, `in`, `cm` and `mm`. One `em` or `rem` is 16px.
@@ -1317,11 +1317,27 @@ A block adds no weight to the rules in it. A rule in a block takes part in the c
 
 ### Resizing
 
-While the window stays between two breakpoints, no rule changes. When a resize crosses a breakpoint, the window builds the page again. Rules are applied to the nodes as they are built, so a rule that stops matching cannot be taken back in place. Scroll positions are kept.
+A breakpoint is a size where a query starts or stops matching. A resize is one of two cases:
+
+- The size crosses a breakpoint. The window builds the page again, with the rules of the new size. Rules are applied to the nodes as they are built, so a rule that stops matching cannot be taken back in place. Scroll positions are kept.
+- The size crosses no breakpoint. The window runs the build and merges the result into the page that is there.
+
+If the build does not read `ctx.width` or `ctx.height`, you can skip the build in the second case. Set `rebuild_on_resize` to `false` in the `WindowConfig` that you pass when you start the app:
+
+```rust
+let config = WindowConfig {
+    rebuild_on_resize: false,
+    ..Default::default()
+};
+```
+
+A resize that crosses no breakpoint then gives the root of the page the new size and lays the page out, with no build. Percent sizes, flex layout and `@media` carry the rest of the page. A part of the page that the build sized from `ctx.width` or `ctx.height` keeps the size it was built for, so set this option only for a build that does not read them. The build still runs while an overlay or a toast is on screen, because their layers are built for the size of the window.
 
 ### Embedding
 
 A runner that draws a `RenderTree` must call `RenderTree::set_viewport` with the size of its window before the tree styles itself. The window, the web runner, iOS and Android do. The call returns `true` when the blocks that match are not the ones that matched before. The runner then builds the tree again. Until a size is set, no `@media` block matches.
+
+A runner whose build does not read the size can call `RenderTree::resize_in_place(width, height)` instead of building. It returns `true` when it handled the resize: it set the size and laid the tree out. It returns `false` when the size crosses a breakpoint. It then records the new size and does not lay the tree out, and the runner builds the tree again. The result is the opposite of `set_viewport`, where `true` means that the runner builds.
 
 ### Limits
 

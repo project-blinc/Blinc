@@ -241,6 +241,7 @@ impl WindowedApp {
 
         let platform = DesktopPlatform::new().map_err(|e| BlincError::Platform(e.to_string()))?;
         let primary_transparent = config.transparent;
+        let primary_rebuild_on_resize = config.rebuild_on_resize;
         let primary_max_frame_latency = config.max_frame_latency.clamp(1, 3);
         // Snapshot the animation FPS policy before `config` moves into
         // the event loop. Reconcile the two paths:
@@ -570,6 +571,7 @@ impl WindowedApp {
             Arc::clone(&shared_motion_states),
         );
         ws.transparent = primary_transparent;
+        ws.rebuild_on_resize = primary_rebuild_on_resize;
         // Track primary window ID once known
         let mut primary_wid: Option<blinc_platform::WindowId> = None;
         // Secondary windows (opened via ctx.open_window())

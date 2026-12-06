@@ -458,7 +458,8 @@ where
                         config.width = width;
                         config.height = height;
                         surf.configure(blinc_app.device(), config);
-                        ws.needs_rebuild = true;
+                        // An app that declared its build ignores the size lays out without one.
+                        ws.needs_rebuild |= ws.rebuild_on_resize;
                         ws.resized = true;
                         ws.last_resized_at = Some(std::time::Instant::now());
                         // Resize invalidates every cached primitive
