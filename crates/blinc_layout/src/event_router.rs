@@ -497,17 +497,20 @@ impl EventRouter {
     /// want — `apply_stylesheet_state_styles` is itself
     /// order-insensitive.
     pub fn state_fingerprint(&self) -> u64 {
-        use std::collections::hash_map::DefaultHasher;
-        use std::hash::{Hash, Hasher};
+        use std::hash::{BuildHasher, Hash, Hasher};
+
+        // The fingerprint only compares one frame with the next inside one process, so a fixed
+        // seed is enough. It runs on every frame, so the hasher must be cheap.
+        const STATE: foldhash::quality::FixedState = foldhash::quality::FixedState::with_seed(0);
 
         let mut hovered_xor: u64 = 0;
         for n in self.hovered.iter() {
-            let mut h = DefaultHasher::new();
+            let mut h = STATE.build_hasher();
             n.hash(&mut h);
             hovered_xor ^= h.finish();
         }
 
-        let mut h = DefaultHasher::new();
+        let mut h = STATE.build_hasher();
         hovered_xor.hash(&mut h);
         match self.pressed_target {
             Some(s) => {
@@ -2628,5 +2631,31 @@ mod tests {
             let captured = events.borrow();
             assert!(captured.contains(&event_types::WINDOW_FOCUS));
         }
+    }
+
+    #[test]
+    fn state_fingerprint_follows_the_hovered_set_and_ignores_its_order() {
+        use crate::tree::StableNodeId;
+        let ids: Vec<StableNodeId> = (1..=5).map(StableNodeId::from_raw).collect();
+
+        let mut forward = EventRouter::new();
+        forward.hovered.extend(ids.iter().copied());
+        let mut backward = EventRouter::new();
+        backward.hovered.extend(ids.iter().rev().copied());
+        assert_eq!(forward.state_fingerprint(), backward.state_fingerprint());
+
+        let empty = EventRouter::new().state_fingerprint();
+        assert_ne!(forward.state_fingerprint(), empty);
+
+        backward.hovered.remove(&ids[2]);
+        assert_ne!(forward.state_fingerprint(), backward.state_fingerprint());
+
+        let mut pressed = EventRouter::new();
+        pressed.pressed_target = Some(ids[0]);
+        assert_ne!(pressed.state_fingerprint(), empty);
+
+        let mut keyboard = EventRouter::new();
+        keyboard.keyboard_focus = true;
+        assert_ne!(keyboard.state_fingerprint(), empty);
     }
 }

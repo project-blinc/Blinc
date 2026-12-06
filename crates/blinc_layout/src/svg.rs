@@ -12,8 +12,7 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::collections::hash_map::DefaultHasher;
-use std::hash::{Hash, Hasher};
+use std::hash::{BuildHasher, Hash, Hasher};
 use std::sync::Arc;
 
 use blinc_core::{Color, Shadow, Transform};
@@ -39,7 +38,9 @@ thread_local! {
 /// Intern an SVG source string: if the same content was seen before, return the
 /// cached `Arc<str>` and drop the input.  Otherwise store and return a new Arc.
 fn intern_svg_source(s: String) -> Arc<str> {
-    let mut hasher = DefaultHasher::new();
+    // The key only has to tell sources apart inside this process.
+    const STATE: foldhash::quality::FixedState = foldhash::quality::FixedState::with_seed(0);
+    let mut hasher = STATE.build_hasher();
     s.hash(&mut hasher);
     let hash = hasher.finish();
 
@@ -464,6 +465,16 @@ impl Svg {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_same_source_interns_to_one_string() {
+        let a = intern_svg_source("<svg><path d=\"M0 0\"/></svg>".into());
+        let b = intern_svg_source("<svg><path d=\"M0 0\"/></svg>".into());
+        let c = intern_svg_source("<svg><path d=\"M1 1\"/></svg>".into());
+        assert!(Arc::ptr_eq(&a, &b));
+        assert!(!Arc::ptr_eq(&a, &c));
+        assert_eq!(&*c, "<svg><path d=\"M1 1\"/></svg>");
+    }
 
     #[test]
     fn test_svg_builder() {

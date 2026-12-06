@@ -11,6 +11,7 @@ All notable changes to `blinc_layout` will be documented in this file.
 - The rich text editor moved to `blinc_cn` as `blinc_cn::components::rich_text_editor`, so that its toolbar can use the cn components. Its CSS rules moved to `CN_STYLES`.
 
 ### Changed
+- The pointer state fingerprint and the SVG source interning use the seeded `foldhash` hasher where they used SipHash. Each frame computes the fingerprint to see whether hover, press or focus changed. Each build of an `svg` element hashes its source to intern it.
 - An update hashes the render props of a `Div` from its fields. Before, it built a `RenderProps` for each element and hashed that. `ElementBuilder::as_div` is new and returns `None` by default. A `Div`, and a box around one, return it. On the cn demo, the hash step of a resize took about 6.1 ms and now takes about 5.2 ms.
 - An update compares element hashes, and they now use a seeded `foldhash` hasher where they used the standard SipHash. On the cn demo, the hash step of a resize took about 8.1 ms and now takes about 6.1 ms. `blinc_layout` now depends on `foldhash`.
 - When a list or branch updates its rows in place, the tree recomputes the stored hashes of the list's node and of each ancestor from the hashes of their children. Before, those hashes stayed as the last full build left them. When a later update found the list already in its new state, it walked down to the list and returned `LayoutChanged`. It now returns `NoChanges` if nothing else differs.
