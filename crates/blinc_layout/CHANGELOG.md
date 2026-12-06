@@ -4,6 +4,9 @@ All notable changes to `blinc_layout` will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- `RenderTree::set_viewport` gives the tree the size of the window, in logical pixels, and returns `true` when the `@media` blocks that match are not the ones that matched before. The tree reads its rules from the stylesheet resolved for that size, and `set_stylesheet` and `set_stylesheet_arc` resolve it. A caller that gets `true` must build the tree again, because the nodes still carry the old rules. The size can be set before or after the stylesheet. Until one is set, no `@media` block matches. `RenderTree::viewport` returns the size as an `Option<Viewport>`.
+
 ### Accessibility
 - Accessibility text selection preserves the anchor and caret, including backward selections. Text fields advertise editing actions when backed by an accessibility binding.
 

@@ -27,6 +27,7 @@
 //!   with `overflow: scroll`.
 //! - [`layout_scope`] — the layout pass limited to the nodes a frame's
 //!   property and region updates can change the matches of.
+//! - `viewport` — the size the sheet is resolved for, and so which `@media` blocks apply.
 //!
 //! `set_stylesheet` / `set_stylesheet_arc` / `stylesheet()` accessors
 //! stay in `renderer/mod.rs` next to the other small accessors on the
@@ -44,6 +45,7 @@ pub mod selectors;
 pub mod state;
 mod uniform_border;
 mod update_scope;
+mod viewport;
 
 pub(crate) use extra_layout::apply_extra_layout;
 pub(crate) use uniform_border::reset_uniform_border_sides;

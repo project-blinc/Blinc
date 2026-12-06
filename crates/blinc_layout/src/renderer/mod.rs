@@ -1134,6 +1134,13 @@ pub struct RenderTree {
     /// Optional stylesheet for automatic state modifier application
     /// When set, elements with IDs will automatically get :hover, :active, :focus, :disabled styles
     stylesheet: Option<Arc<Stylesheet>>,
+    /// The stylesheet as it was set. `stylesheet` is this sheet with the `@media` blocks that
+    /// match `viewport` put in, or this same sheet when none does.
+    authored_stylesheet: Option<Arc<Stylesheet>>,
+    /// The size the stylesheet is resolved for, in logical pixels.
+    viewport: Option<crate::css_parser::Viewport>,
+    /// For each `@media` block of `authored_stylesheet`, whether it matched at `viewport`.
+    media_matches: Vec<bool>,
     /// Pre-resolved CSS state-style cascade table — Phase 5 of the
     /// unified property channel ([[project-reactive-architecture-v2]]).
     ///
@@ -1414,6 +1421,9 @@ impl RenderTree {
             scroll_gesture: Default::default(),
             on_ready_callbacks: HashMap::new(),
             stylesheet: None,
+            authored_stylesheet: None,
+            viewport: None,
+            media_matches: Vec::new(),
             state_style_table: RefCell::new(crate::state_style_table::StateStyleTable::empty()),
             base_styles: HashMap::default(),
             props_replaced: Vec::new(),
@@ -3653,14 +3663,12 @@ impl RenderTree {
     /// tree.set_stylesheet(stylesheet);
     /// ```
     pub fn set_stylesheet(&mut self, stylesheet: Stylesheet) {
-        self.stylesheet = Some(Arc::new(stylesheet));
-        self.invalidate_mouse_move_pipeline_cache();
         // Phase 5.3 — populate the state-style table so subsequent
         // `apply_state_styles` calls consult the pre-resolved cascade
         // instead of walking the stylesheet's rule list per lookup.
         // `set_stylesheet` always allocates a fresh Arc, so we
-        // unconditionally rebuild.
-        self.rebuild_state_style_table();
+        // unconditionally rebuild; installing the sheet does that.
+        self.install_stylesheet(Arc::new(stylesheet));
     }
 
     /// Set a shared stylesheet reference.
@@ -3677,15 +3685,17 @@ impl RenderTree {
     /// fresh `Arc<Stylesheet>` on rebuild).
     pub fn set_stylesheet_arc(&mut self, stylesheet: Arc<Stylesheet>) {
         let same = self
-            .stylesheet
+            .authored_stylesheet
             .as_ref()
             .is_some_and(|cur| Arc::ptr_eq(cur, &stylesheet));
+        if same {
+            self.invalidate_mouse_move_pipeline_cache();
+        } else {
+            self.install_stylesheet(stylesheet);
+        }
         // Also update the global stylesheet for form widget CSS override resolution
-        crate::css_parser::set_active_stylesheet(Arc::clone(&stylesheet));
-        self.stylesheet = Some(stylesheet);
-        self.invalidate_mouse_move_pipeline_cache();
-        if !same {
-            self.rebuild_state_style_table();
+        if let Some(resolved) = &self.stylesheet {
+            crate::css_parser::set_active_stylesheet(Arc::clone(resolved));
         }
     }
 
