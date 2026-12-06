@@ -618,6 +618,17 @@ impl Headless {
             return;
         };
 
+        // A size that flips an `@media` query changes the rules, which a tree takes only by being
+        // built again.
+        if resized
+            && self
+                .tree
+                .as_mut()
+                .is_some_and(|tree| tree.set_viewport(self.ctx.width, self.ctx.height))
+        {
+            self.tree = None;
+        }
+
         // What the widgets create while building belongs to this build; a fresh tree disposes the
         // builds before it.
         let build_pass = self.build_scope.begin();
@@ -663,6 +674,7 @@ impl Headless {
             tree.set_animations(&self.ctx.animations);
             tree.set_scale_factor(self.ctx.scale_factor as f32);
             tree.set_css_anim_store(Arc::clone(&self.css_anim_store));
+            tree.set_viewport(w, h);
             if let Some(sheet) = &self.ctx.stylesheet {
                 tree.set_stylesheet_arc(sheet.clone());
             }

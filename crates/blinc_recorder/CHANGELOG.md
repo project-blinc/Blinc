@@ -8,6 +8,7 @@
 
 ### Added
 
+- A headless session follows `@media` queries as a window does. `Headless::resize` builds a new tree when the new size flips a query, and a new tree takes the rules of its size.
 - `Headless::resize` resizes the surface as a window does: the build runs again at the new size and is merged into the tree that is there, which is laid out for it.
 - `BLINC_RECORD_WITHOUT_ANNOTATIONS=1` leaves the annotation out of `Headless::snapshot_with_overlay` frames, for recordings without a pointer.
 - `Headless::key_with_modifiers` presses a key with Shift, Control, Alt and Command held as given.

@@ -65,6 +65,7 @@ mod hidden_content_culling;
 mod hover_follows_content;
 mod keyboard_nav;
 mod layout_widget_rules;
+mod media_queries;
 mod menubar_hover_scroll;
 mod nested_clips;
 mod overlay_css_active;

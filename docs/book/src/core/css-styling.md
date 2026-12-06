@@ -65,6 +65,7 @@ embedded release styles.
 - [CSS Variables](#css-variables)
 - [Theme Integration](#theme-integration)
 - [Form Styling](#form-styling)
+- [Media Queries](#media-queries)
 - [Length Units](#length-units)
 - [Error Handling](#error-handling)
 - [Scoped Style Macros](#scoped-style-macros)
@@ -1265,6 +1266,69 @@ Control how images fill their container:
 #link    { cursor: pointer; }       /* default | pointer | text | move | not-allowed | grab | ... */
 #blend   { mix-blend-mode: overlay; } /* normal | multiply | screen | overlay | ... */
 ```
+
+---
+
+## Media Queries
+
+`@media` applies rules while the window matches a query. A query tests the width and height of the window in logical pixels, which are CSS pixels. On a high-density screen one logical pixel covers more than one device pixel.
+
+```css
+.row { flex-direction: column; }
+
+@media (min-width: 700px) {
+    .row { flex-direction: row; }
+}
+
+@media (min-width: 1000px) and (orientation: landscape) {
+    .page { padding: 32px; }
+}
+```
+
+Without `@media`, a build reads `ctx.width` and chooses the layout in Rust, and every resize runs the build again. A page that uses `@media` does not have to read the width. The `media_queries_demo` example is a page like that:
+
+```bash
+cargo run -p blinc_app_examples --example media_queries_demo --release
+```
+
+`@media` works in any stylesheet Blinc parses, such as one passed to `ctx.add_css`.
+
+### Queries
+
+Blinc supports these parts:
+
+- Media types: `all` and `screen` match. Any other type, such as `print`, never matches. `only` is accepted and does nothing.
+- Features: `width`, `height`, `aspect-ratio` and `orientation`. The first three also take `min-` and `max-`, as in `(min-width: 600px)`. Both include the bound they name.
+- Comparison syntax: `(width >= 600px)` and `(400px <= width <= 700px)`.
+- Logic: `and`, `or`, `not`, groups in parentheses, and a comma between queries, which means `or`.
+- Lengths in `px`, `em`, `rem`, `pt`, `pc`, `in`, `cm` and `mm`. One `em` or `rem` is 16px.
+
+A query with a feature Blinc does not know, such as `(hover: hover)`, never matches. `not (hover: hover)` never matches either, because the answer for an unknown feature is neither true nor false. A query that does not parse gives a warning with the other parse diagnostics, and its block is dropped. The rest of the stylesheet stays.
+
+### Order
+
+A block adds no weight to the rules in it. A rule in a block takes part in the cascade like any other rule. When two rules have the same specificity, the one written later wins, whether or not either one is in a block.
+
+```css
+.card { padding: 8px; }
+@media (min-width: 700px) { .card { padding: 16px; } }
+.card { padding: 4px; }   /* wins at every width */
+```
+
+### Resizing
+
+While the window stays between two breakpoints, no rule changes. When a resize crosses a breakpoint, the window builds the page again. Rules are applied to the nodes as they are built, so a rule that stops matching cannot be taken back in place. Scroll positions are kept.
+
+### Embedding
+
+A runner that draws a `RenderTree` must call `RenderTree::set_viewport` with the size of its window before the tree styles itself. The window, the web runner, iOS and Android do. The call returns `true` when the blocks that match are not the ones that matched before. The runner then builds the tree again. Until a size is set, no `@media` block matches.
+
+### Limits
+
+- `@media` works at the top level of a stylesheet. An `@media` block inside another `@media` block, or inside `@layer`, is skipped with a warning.
+- `:root` variables inside a block are ignored.
+- Pointer-query rules, the ones that use `env(pointer-*)`, are not registered from inside a block.
+- A query on `hover`, `pointer`, `resolution` or a `prefers-*` feature never matches.
 
 ---
 

@@ -2673,6 +2673,7 @@ impl WebApp {
                 tree.set_scale_factor(self.ctx.scale_factor as f32);
                 tree.set_css_anim_store(Arc::clone(&self.css_anim_store));
 
+                tree.set_viewport(self.ctx.width, self.ctx.height);
                 if let Some(ref stylesheet) = self.ctx.stylesheet {
                     tree.set_stylesheet_arc(stylesheet.clone());
                 }

@@ -726,6 +726,11 @@ where
         // BUT: Skip incremental update during resize - do full rebuild instead
         // This ensures parent constraints properly propagate to all children
         if let Some(ref mut existing_tree) = ws.render_tree {
+            // A size that flips an `@media` query changes the rules, which a tree takes only
+            // by being built again.
+            if existing_tree.set_viewport(windowed_ctx.width, windowed_ctx.height) {
+                ws.needs_relayout = true;
+            }
             if ws.needs_relayout {
                 // Window resize: bypass incremental update, do full rebuild
                 // This ensures proper constraint propagation from parents to children
@@ -738,6 +743,7 @@ where
                 // Pass registry to from_element_with_registry so IDs are registered during build
                 let mut tree =
                     RenderTree::from_element_with_registry(&ui, Arc::clone(&element_registry));
+                tree.set_viewport(windowed_ctx.width, windowed_ctx.height);
 
                 // Set animation scheduler for scroll bounce springs
                 tree.set_animations(&windowed_ctx.animations);
@@ -858,6 +864,7 @@ where
             // No existing tree - create new with shared registry
             let mut tree =
                 RenderTree::from_element_with_registry(&ui, Arc::clone(&element_registry));
+            tree.set_viewport(windowed_ctx.width, windowed_ctx.height);
 
             // Set animation scheduler for scroll bounce springs
             tree.set_animations(&windowed_ctx.animations);

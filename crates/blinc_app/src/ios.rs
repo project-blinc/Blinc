@@ -675,6 +675,7 @@ impl IOSRenderContext {
                 self.windowed_ctx.element_registry().clone(),
             );
             tree.set_scale_factor(self.windowed_ctx.scale_factor as f32);
+            tree.set_viewport(self.windowed_ctx.width, self.windowed_ctx.height);
             if let Some(ref stylesheet) = self.windowed_ctx.stylesheet {
                 tree.set_stylesheet_arc(stylesheet.clone());
             }
@@ -691,6 +692,7 @@ impl IOSRenderContext {
                 self.windowed_ctx.element_registry().clone(),
             );
             tree.set_scale_factor(self.windowed_ctx.scale_factor as f32);
+            tree.set_viewport(self.windowed_ctx.width, self.windowed_ctx.height);
             if let Some(ref stylesheet) = self.windowed_ctx.stylesheet {
                 tree.set_stylesheet_arc(stylesheet.clone());
             }
