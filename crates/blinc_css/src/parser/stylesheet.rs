@@ -47,6 +47,24 @@ pub struct Stylesheet {
     hover_participants: std::collections::HashSet<String>,
     /// `complex_rules` filed by the key of each rule's subject; see [`RuleIndex`].
     rule_index: RuleIndexCell,
+    /// The `@media` blocks of the sheet, with the rules around them, in source order. The maps
+    /// and lists above hold the rules outside the blocks only. `None` for a sheet without one.
+    media: Option<Arc<MediaPlan>>,
+}
+
+/// A stylesheet with `@media` blocks, cut at the blocks. Resolved for a viewport, it is the
+/// rules outside the blocks and the rules of the blocks that match, in the order they were
+/// written.
+#[derive(Clone, Debug)]
+struct MediaPlan {
+    segments: Vec<MediaSegment>,
+}
+
+#[derive(Clone, Debug)]
+enum MediaSegment {
+    /// Rules outside any block.
+    Rules(Stylesheet),
+    Media(MediaQueryList, Stylesheet),
 }
 
 /// The index over a stylesheet's complex rules, made the first time it is asked for and dropped
@@ -194,6 +212,125 @@ impl Stylesheet {
         Self::default()
     }
 
+    /// The sheet a parse produced.
+    fn from_parsed(parsed: ParsedStylesheet) -> Self {
+        let ParsedStylesheet {
+            rules,
+            complex_rules,
+            variables,
+            keyframes,
+            media,
+        } = parsed;
+        let plan = (!media.is_empty()).then(|| {
+            let mut segments = Vec::with_capacity(media.len() * 2 + 1);
+            let (mut rules_from, mut complex_from) = (0, 0);
+            for block in media {
+                segments.push(MediaSegment::Rules(Self::from_rules(
+                    rules[rules_from..block.rules_before].to_vec(),
+                    complex_rules[complex_from..block.complex_before].to_vec(),
+                    Vec::new(),
+                )));
+                segments.push(MediaSegment::Media(
+                    block.query,
+                    Self::from_rules(block.rules, block.complex_rules, block.keyframes),
+                ));
+                rules_from = block.rules_before;
+                complex_from = block.complex_before;
+            }
+            segments.push(MediaSegment::Rules(Self::from_rules(
+                rules[rules_from..].to_vec(),
+                complex_rules[complex_from..].to_vec(),
+                Vec::new(),
+            )));
+            Arc::new(MediaPlan { segments })
+        });
+        let mut stylesheet = Self::from_rules(rules, complex_rules, keyframes);
+        stylesheet.variables = variables;
+        stylesheet.media = plan;
+        stylesheet
+    }
+
+    fn from_rules(
+        rules: Vec<(String, ElementStyle)>,
+        complex_rules: Vec<(ComplexSelector, ElementStyle)>,
+        keyframes: Vec<CssKeyframes>,
+    ) -> Self {
+        let mut stylesheet = Stylesheet::new();
+        for (id, style) in rules {
+            let merged = stylesheet
+                .styles
+                .get(&id)
+                .map_or_else(|| style.clone(), |earlier| earlier.merge(&style));
+            stylesheet.styles.insert(id, merged);
+        }
+        stylesheet.complex_rules = complex_rules;
+        stylesheet.index_class_styles();
+        stylesheet.index_hover_participants();
+        for keyframes in keyframes {
+            stylesheet
+                .keyframes
+                .insert(keyframes.name.clone(), keyframes);
+        }
+        stylesheet
+    }
+
+    /// Whether the sheet has an `@media` block. The rules inside a block are not in the rules
+    /// this sheet answers with: they come in through [`Self::resolve_media`].
+    pub fn has_media_queries(&self) -> bool {
+        self.media.is_some()
+    }
+
+    /// For each `@media` block in source order, whether its query matches `viewport`. Two
+    /// viewports with the same answer resolve to the same rules.
+    pub fn media_matches(&self, viewport: Viewport) -> Vec<bool> {
+        let Some(plan) = &self.media else {
+            return Vec::new();
+        };
+        plan.segments
+            .iter()
+            .filter_map(|segment| match segment {
+                MediaSegment::Media(query, _) => Some(query.matches(viewport)),
+                MediaSegment::Rules(_) => None,
+            })
+            .collect()
+    }
+
+    /// The sheet with the rules of the `@media` blocks that `matches` marks, as
+    /// [`Self::media_matches`] gives it, put among the rules outside the blocks where they were
+    /// written. `None` when no block matches: the sheet's own rules are the answer.
+    pub fn resolve_media(&self, matches: &[bool]) -> Option<Stylesheet> {
+        let plan = self.media.as_ref()?;
+        if !matches.iter().any(|&on| on) {
+            return None;
+        }
+        let mut resolved = Stylesheet {
+            variables: self.variables.clone(),
+            keyframes: self.keyframes.clone(),
+            ..Stylesheet::default()
+        };
+        let mut block = 0;
+        for segment in &plan.segments {
+            match segment {
+                MediaSegment::Rules(rules) => resolved.merge(rules.clone()),
+                MediaSegment::Media(_, rules) => {
+                    if matches.get(block).copied().unwrap_or(false) {
+                        resolved.merge(rules.clone());
+                    }
+                    block += 1;
+                }
+            }
+        }
+        Some(resolved)
+    }
+
+    /// The segments a merge keeps: the sheet's own plan, or the sheet itself as one run of rules.
+    fn media_segments(&self) -> Vec<MediaSegment> {
+        match &self.media {
+            Some(plan) => plan.segments.clone(),
+            None => vec![MediaSegment::Rules(self.clone())],
+        }
+    }
+
     /// Parse CSS text into a stylesheet with full error collection
     ///
     /// This is the recommended method for parsing CSS as it collects all
@@ -234,23 +371,7 @@ impl Stylesheet {
                     });
                 }
 
-                let mut stylesheet = Stylesheet::new();
-                stylesheet.variables = parsed.variables;
-                for (id, style) in parsed.rules {
-                    let merged = stylesheet
-                        .styles
-                        .get(&id)
-                        .map_or_else(|| style.clone(), |earlier| earlier.merge(&style));
-                    stylesheet.styles.insert(id, merged);
-                }
-                stylesheet.complex_rules = parsed.complex_rules;
-                stylesheet.index_class_styles();
-                stylesheet.index_hover_participants();
-                for keyframes in parsed.keyframes {
-                    stylesheet
-                        .keyframes
-                        .insert(keyframes.name.clone(), keyframes);
-                }
+                let stylesheet = Stylesheet::from_parsed(parsed);
 
                 CssParseResult { stylesheet, errors }
             }
@@ -313,23 +434,7 @@ impl Stylesheet {
                     });
                 }
 
-                let mut stylesheet = Stylesheet::new();
-                stylesheet.variables = parsed.variables;
-                for (id, style) in parsed.rules {
-                    let merged = stylesheet
-                        .styles
-                        .get(&id)
-                        .map_or_else(|| style.clone(), |earlier| earlier.merge(&style));
-                    stylesheet.styles.insert(id, merged);
-                }
-                stylesheet.complex_rules = parsed.complex_rules;
-                stylesheet.index_class_styles();
-                stylesheet.index_hover_participants();
-                for keyframes in parsed.keyframes {
-                    stylesheet
-                        .keyframes
-                        .insert(keyframes.name.clone(), keyframes);
-                }
+                let stylesheet = Stylesheet::from_parsed(parsed);
 
                 CssParseResult { stylesheet, errors }
             }
@@ -569,7 +674,7 @@ impl Stylesheet {
 
     /// Check if the stylesheet is empty
     pub fn is_empty(&self) -> bool {
-        self.styles.is_empty() && self.complex_rules.is_empty()
+        self.styles.is_empty() && self.complex_rules.is_empty() && self.media.is_none()
     }
 
     /// Get all complex selector rules
@@ -818,6 +923,11 @@ impl Stylesheet {
     /// This follows CSS cascade rules: styles from `other` override matching
     /// styles in `self`. Variables and keyframes are also merged.
     pub fn merge(&mut self, mut other: Stylesheet) {
+        let media = (self.media.is_some() || other.media.is_some()).then(|| {
+            let mut segments = self.media_segments();
+            segments.extend(other.media_segments());
+            Arc::new(MediaPlan { segments })
+        });
         let offset = self
             .styles
             .values()
@@ -865,6 +975,7 @@ impl Stylesheet {
         // to reason about whether an `id:hover` key in one stylesheet
         // got cascade-overridden by an `id` key in the other.
         self.index_hover_participants();
+        self.media = media;
     }
 
     /// Marks every class rule as a component's own, so it sits below the
@@ -879,6 +990,14 @@ impl Stylesheet {
         }
         for (_, style) in self.complex_rules.iter_mut() {
             style.mark_component();
+        }
+        if let Some(plan) = self.media.take() {
+            let mut plan = Arc::unwrap_or_clone(plan);
+            for segment in &mut plan.segments {
+                let (MediaSegment::Rules(rules) | MediaSegment::Media(_, rules)) = segment;
+                *rules = std::mem::take(rules).into_component();
+            }
+            self.media = Some(Arc::new(plan));
         }
         self
     }

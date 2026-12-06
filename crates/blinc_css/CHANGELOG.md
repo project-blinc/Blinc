@@ -9,6 +9,8 @@
 - Breaking: the sides of `SpacingRect` are `Option<f32>`, and `None` means that the style does not declare that side. `uniform`, `xy` and `new` set all four. `SpacingRect::merge` and `SpacingRect::sides` are new.
 
 ### Added
+- A stylesheet takes `@media` blocks. A query tests the width, height, aspect ratio or orientation of the window. It takes `min-` and `max-` forms, range syntax such as `(400px <= width <= 700px)`, and `and`, `or`, `not` and commas. `MediaQueryList` parses a query and `Viewport` is the size it is tested against.
+- The rules in an `@media` block are not in the sheet until `Stylesheet::resolve_media` puts them in, in the order they were written among the rules around the block. `Stylesheet::has_media_queries` and `Stylesheet::media_matches` support it, and `Stylesheet::merge` and `Stylesheet::into_component` keep the blocks. A query that does not parse is skipped with a warning, and so is a block inside another block or inside `@layer`.
 - `Stylesheet::reads_ancestor_position` tells whether any rule depends on where an ancestor of its subject sits among that ancestor's siblings. `layout_reads_ancestor_position` does the same for layout rules only.
 - `liquid-glass()` takes `aberration()` and `bevel()`, and the properties `glass-aberration`, `glass-bevel` and `glass-curvature` set the rim of liquid glass on their own.
 - `GlassMaterial` gains `aberration` and `bevel`, and `ElementStyle` gains `glass_aberration`, `glass_bevel` and `glass_inset`. Exhaustive struct literals need the fields.

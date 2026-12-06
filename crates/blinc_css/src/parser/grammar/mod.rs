@@ -199,6 +199,20 @@ pub(crate) struct ParsedStylesheet {
     pub(crate) complex_rules: Vec<(ComplexSelector, ElementStyle)>,
     pub(crate) variables: HashMap<String, String>,
     pub(crate) keyframes: Vec<CssKeyframes>,
+    /// The `@media` blocks, in source order. Their rules are not in `rules` or `complex_rules`.
+    pub(crate) media: Vec<ParsedMedia>,
+}
+
+/// One `@media` block.
+pub(crate) struct ParsedMedia {
+    pub(crate) query: MediaQueryList,
+    /// How many simple and complex rules of the sheet were written before the block, which
+    /// places it among them.
+    pub(crate) rules_before: usize,
+    pub(crate) complex_before: usize,
+    pub(crate) rules: Vec<(String, ElementStyle)>,
+    pub(crate) complex_rules: Vec<(ComplexSelector, ElementStyle)>,
+    pub(crate) keyframes: Vec<CssKeyframes>,
 }
 
 /// Parse an entire stylesheet with error collection
@@ -319,6 +333,7 @@ fn parse_stylesheet_resolved<'a>(
     let mut complex_rules = Vec::new();
     let mut parsed_variables = variables.clone();
     let mut parsed_keyframes = Vec::new();
+    let mut parsed_media = Vec::new();
     let mut remaining = input;
 
     loop {
@@ -372,10 +387,57 @@ fn parse_stylesheet_resolved<'a>(
                     style.mark_important_component();
                     style.offset_important_order(offset);
                 }
+                if !layered.media.is_empty() {
+                    let (line, column, _) = calculate_position(css, trimmed);
+                    errors.push(ParseError::new(
+                        Severity::Warning,
+                        "`@media` inside `@layer` is not supported; the block is skipped"
+                            .to_string(),
+                        line,
+                        column,
+                    ));
+                }
                 rules.extend(layered.rules);
                 complex_rules.extend(layered.complex_rules);
                 parsed_variables.extend(layered.variables);
                 parsed_keyframes.extend(layered.keyframes);
+            }
+            remaining = rest;
+            continue;
+        }
+
+        // `@media <query> { ... }`: the rules inside apply while the query matches.
+        if let Some((prelude, inner, rest)) = media_block(trimmed) {
+            let (line, column, _) = calculate_position(css, trimmed);
+            match MediaQueryList::parse(prelude) {
+                Ok(query) => {
+                    if let Ok((_, block)) = parse_stylesheet_resolved(inner, errors, variables) {
+                        if !block.media.is_empty() {
+                            errors.push(ParseError::new(
+                                Severity::Warning,
+                                "`@media` inside `@media` is not supported; the inner block is \
+                                 skipped"
+                                    .to_string(),
+                                line,
+                                column,
+                            ));
+                        }
+                        parsed_media.push(ParsedMedia {
+                            query,
+                            rules_before: rules.len(),
+                            complex_before: complex_rules.len(),
+                            rules: block.rules,
+                            complex_rules: block.complex_rules,
+                            keyframes: block.keyframes,
+                        });
+                    }
+                }
+                Err(e) => errors.push(ParseError::new(
+                    Severity::Warning,
+                    format!("`@media` block skipped: {e}"),
+                    line,
+                    column,
+                )),
             }
             remaining = rest;
             continue;
@@ -463,8 +525,41 @@ fn parse_stylesheet_resolved<'a>(
             complex_rules,
             variables: parsed_variables,
             keyframes: parsed_keyframes,
+            media: parsed_media,
         },
     ))
+}
+
+/// Splits `@media <query> { body } rest` into `(query, body, rest)`. `None` if the input does
+/// not start with `@media`, or the braces do not balance.
+fn media_block(input: &str) -> Option<(&str, &str, &str)> {
+    let after = input.strip_prefix("@media")?;
+    if !after.starts_with(|c: char| c.is_whitespace() || c == '(') {
+        return None;
+    }
+    let open = after.find('{')?;
+    if after[..open].contains(';') {
+        return None;
+    }
+    let mut depth = 0usize;
+    for (i, ch) in after[open..].char_indices() {
+        match ch {
+            '{' => depth += 1,
+            '}' => {
+                depth -= 1;
+                if depth == 0 {
+                    let close = open + i;
+                    return Some((
+                        after[..open].trim(),
+                        &after[open + 1..close],
+                        &after[close + 1..],
+                    ));
+                }
+            }
+            _ => {}
+        }
+    }
+    None
 }
 
 /// Splits `@layer name { body } rest` into `(body, rest)`. A block-less
