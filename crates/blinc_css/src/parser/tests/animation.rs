@@ -265,7 +265,7 @@ mod viewport_units {
 
     #[test]
     fn vh_and_vw_resolve() {
-        with_viewport(1000.0, 800.0);
+        let _window = with_viewport(1000.0, 800.0);
         assert_eq!(parse_css_px("100vh"), Some(800.0));
         assert_eq!(parse_css_px("50vw"), Some(500.0));
         assert_eq!(parse_css_px("25vh"), Some(200.0));
@@ -273,7 +273,7 @@ mod viewport_units {
 
     #[test]
     fn px_and_unitless_still_work() {
-        with_viewport(1000.0, 800.0);
+        let _window = with_viewport(1000.0, 800.0);
         assert_eq!(parse_css_px("12px"), Some(12.0));
         assert_eq!(parse_css_px("12"), Some(12.0));
     }

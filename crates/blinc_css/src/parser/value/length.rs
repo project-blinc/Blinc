@@ -23,9 +23,14 @@ use crate::units::Length;
 /// - `px` - pixels (e.g., "16px")
 /// - `sp` - spacing units, 4px grid (e.g., "4sp" = 16px)
 /// - `%` - percentage (e.g., "50%")
+/// - `vw`, `vh` - a share of the window, fixed in pixels now (e.g., "2vw"); `None` with no window
 /// - unitless - treated as pixels for backwards compatibility
 pub(crate) fn parse_css_length(input: &str) -> Option<Length> {
     let input = input.trim();
+
+    if let Some(px) = viewport_length_px(input) {
+        return Some(Length::Px(px));
+    }
 
     // Try percentage first
     if let Some(pct_str) = input.strip_suffix('%') {
@@ -128,13 +133,19 @@ pub(crate) fn parse_css_px(input: &str) -> Option<f32> {
         return px_str.trim().parse::<f32>().ok();
     }
 
-    // Viewport units. The calc module already knows how to evaluate
-    // these; they just never reached it, because this parser only
-    // understood px. Without a live viewport (styles parsed before the
-    // window exists) there is no sane answer, so fall through to None
-    // rather than silently resolving against zero.
+    if let Some(px) = viewport_length_px(trimmed) {
+        return Some(px);
+    }
+
+    // Unitless number = px
+    trimmed.parse::<f32>().ok()
+}
+
+/// A bare `vw` or `vh` length in pixels, against the window as it is now. `None` when the
+/// text is not one, and when no window size is set, because a share of nothing has no value.
+fn viewport_length_px(input: &str) -> Option<f32> {
     for suffix in ["vh", "vw"] {
-        if let Some(num) = trimmed.strip_suffix(suffix) {
+        if let Some(num) = input.strip_suffix(suffix) {
             let value = num.trim().parse::<f32>().ok()?;
             let ctx = viewport_calc_context();
             if !viewport_is_set(&ctx) {
@@ -144,9 +155,7 @@ pub(crate) fn parse_css_px(input: &str) -> Option<f32> {
             return Some(unit.to_pixels(value, &ctx));
         }
     }
-
-    // Unitless number = px
-    trimmed.parse::<f32>().ok()
+    None
 }
 
 /// Whether the context holds a window size. Without one, a viewport unit has no value.

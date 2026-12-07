@@ -1395,7 +1395,7 @@ A `vw` or `vh` length is a share of the window size. For example, `1vw` is 1% of
 
 These properties change when you resize the window: `width`, `height`, `min-width`, `max-width`, `min-height`, `max-height`, `flex-basis`, `padding`, `margin`, `gap`, `top`, `right`, `bottom` and `left`. Blinc lays the page out again after a resize, and the length takes the new window size. You can use these lengths in a style sheet that Blinc reads before the window exists.
 
-In other properties, such as `border-width`, Blinc computes the length once, when it reads the style sheet, with the window size at that time. A resize does not change it. If the window does not exist yet, there is no size to use. Blinc then drops the declaration and reports an error.
+In other properties, such as `font-size`, `border-radius`, `letter-spacing` and `border-width`, Blinc computes the length once, when it reads the style sheet, with the window size at that time. A resize does not change it. If the window does not exist yet, there is no size to use. Blinc then drops the declaration and reports an error.
 
 Multiply unitless values by a unit literal to produce a dimension:
 

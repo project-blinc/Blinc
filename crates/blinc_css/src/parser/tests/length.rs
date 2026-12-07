@@ -612,7 +612,7 @@ fn a_percentage_in_a_math_function_is_an_error_where_a_length_has_no_parent_size
 #[test]
 fn a_viewport_length_in_a_size_waits_for_the_window_the_page_is_laid_out_in() {
     // No window exists when the sheet is parsed, and the sheet still parses.
-    super::with_viewport(0.0, 0.0);
+    let window = super::with_viewport(0.0, 0.0);
 
     let css = |value: &str| format!("#a {{ width: {value}; }}");
     let at = |value: &str, basis, window| width_in(&css(value), basis, window);
@@ -640,7 +640,7 @@ fn a_viewport_length_in_a_size_waits_for_the_window_the_page_is_laid_out_in() {
     assert_eq!(at("calc(100% - 10vh)", 500.0, (1000.0, 800.0)), Some(420.0));
 
     // A window that exists at parse time changes nothing: the value follows the layout window.
-    super::with_viewport(1000.0, 800.0);
+    window.set(1000.0, 800.0);
     assert_eq!(at("50vw", 0.0, (500.0, 800.0)), Some(250.0));
 
     // `dvh` and `svw` are not units here, as before.
@@ -652,7 +652,7 @@ fn a_viewport_length_in_a_size_waits_for_the_window_the_page_is_laid_out_in() {
 fn a_viewport_length_in_spacing_follows_the_window_too() {
     use crate::element_style::SideLength;
 
-    super::with_viewport(0.0, 0.0);
+    let _window = super::with_viewport(0.0, 0.0);
     let sheet = Stylesheet::parse(
         "#a { padding: 5vw; margin: 0 calc(2vw + 4px); gap: max(8px, 1vh); top: 10vh; }",
     )
@@ -678,7 +678,7 @@ fn a_viewport_length_in_spacing_follows_the_window_too() {
 
 #[test]
 fn a_viewport_length_elsewhere_is_fixed_at_parse_time_and_needs_the_window() {
-    super::with_viewport(0.0, 0.0);
+    let window = super::with_viewport(0.0, 0.0);
 
     assert_eq!(parse_css_px("calc(100vw - 300px)"), None);
     assert_eq!(parse_css_px("max(10px, 5vh)"), None);
@@ -696,7 +696,7 @@ fn a_viewport_length_elsewhere_is_fixed_at_parse_time_and_needs_the_window() {
     assert_eq!(sheet.errors.len(), 2, "{:?}", sheet.errors);
     assert_eq!(sheet.stylesheet.get("a").and_then(|s| s.font_size), None);
 
-    super::with_viewport(1000.0, 800.0);
+    window.set(1000.0, 800.0);
     let sheet = Stylesheet::parse_with_errors("#a { font-size: calc(2vw); border-width: 1vh; }");
     assert!(sheet.errors.is_empty(), "{:?}", sheet.errors);
     let a = sheet.stylesheet.get("a").unwrap();
@@ -709,4 +709,44 @@ fn a_viewport_length_elsewhere_is_fixed_at_parse_time_and_needs_the_window() {
         try_parse_calc("calc(2vw)"),
         CalcParseResult::Static(v) if v == 20.0
     ));
+}
+
+#[test]
+fn a_bare_viewport_length_in_a_text_or_corner_property_is_fixed_when_the_sheet_is_read() {
+    let css = "#a { font-size: 2vw; line-height: 1vh; letter-spacing: 1vw; word-spacing: 0.5vh; \
+               border-radius: 2vw; stroke-width: 1vh; text-decoration-thickness: 0.5vh; }\
+               #b { border-radius: 1vw 2vh; border-top-left-radius: 3vw; box-shadow: 1vw 2vh 4px black; }";
+
+    let window = super::with_viewport(1000.0, 800.0);
+    let sheet = Stylesheet::parse_with_errors(css);
+    assert!(sheet.errors.is_empty(), "{:?}", sheet.errors);
+    let a = sheet.stylesheet.get("a").unwrap();
+    assert_eq!(a.font_size, Some(20.0));
+    assert_eq!(a.line_height, Some(8.0));
+    assert_eq!(a.letter_spacing, Some(10.0));
+    assert_eq!(a.word_spacing, Some(4.0));
+    assert_eq!(a.corner_radius.map(|r| r.top_left), Some(20.0));
+    assert_eq!(a.stroke_width, Some(8.0));
+    assert_eq!(a.text_decoration_thickness, Some(4.0));
+    let b = sheet.stylesheet.get("b").unwrap();
+    let radius = b.corner_radius.unwrap();
+    assert_eq!((radius.top_left, radius.top_right), (10.0, 16.0));
+    assert_eq!(b.corner_radius_longhands[0], Some(30.0));
+    assert_eq!((b.shadow[0].offset_x, b.shadow[0].offset_y), (10.0, 16.0));
+
+    // With no window, each declaration is an error and sets nothing.
+    window.set(0.0, 0.0);
+    let sheet = Stylesheet::parse_with_errors(css);
+    assert_eq!(sheet.errors.len(), 10, "{:?}", sheet.errors);
+    let a = sheet.stylesheet.get("a").and_then(|a| a.font_size);
+    assert_eq!(a, None);
+
+    // The units are `vw` and `vh`, and the number must parse.
+    assert_eq!(parse_css_length("2vw"), None);
+    assert_eq!(parse_css_length("2vmin"), None);
+    assert_eq!(parse_css_length("vw"), None);
+    window.set(1000.0, 800.0);
+    assert!(matches!(parse_css_length(" 2vw "), Some(Length::Px(v)) if v == 20.0));
+    assert_eq!(parse_css_length("2vmin"), None);
+    assert_eq!(parse_css_length("vw"), None);
 }
