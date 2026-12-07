@@ -553,8 +553,8 @@ impl RenderTree {
                 StylePosition::Sticky => {
                     props.is_fixed = false;
                     props.is_sticky = true;
-                    props.sticky_top = style.top;
-                    props.sticky_bottom = style.bottom;
+                    props.sticky_top = style.top.and_then(|v| v.px());
+                    props.sticky_bottom = style.bottom.and_then(|v| v.px());
                 }
                 _ => {
                     props.is_fixed = false;
@@ -674,8 +674,8 @@ impl RenderTree {
         }
         if let Some(g) = es.gap {
             taffy_style.gap = taffy::geometry::Size {
-                width: LengthPercentage::length(g),
-                height: LengthPercentage::length(g),
+                width: crate::calc_size::length_percentage(g),
+                height: crate::calc_size::length_percentage(g),
             };
         }
         apply_extra_layout(es, taffy_style);
@@ -757,16 +757,16 @@ impl RenderTree {
             };
         }
         if let Some(v) = es.top {
-            taffy_style.inset.top = LengthPercentageAuto::length(v);
+            taffy_style.inset.top = crate::calc_size::length_percentage_auto(v);
         }
         if let Some(v) = es.right {
-            taffy_style.inset.right = LengthPercentageAuto::length(v);
+            taffy_style.inset.right = crate::calc_size::length_percentage_auto(v);
         }
         if let Some(v) = es.bottom {
-            taffy_style.inset.bottom = LengthPercentageAuto::length(v);
+            taffy_style.inset.bottom = crate::calc_size::length_percentage_auto(v);
         }
         if let Some(v) = es.left {
-            taffy_style.inset.left = LengthPercentageAuto::length(v);
+            taffy_style.inset.left = crate::calc_size::length_percentage_auto(v);
         }
         if let Some(display) = es.display {
             use crate::element_style::StyleDisplay;

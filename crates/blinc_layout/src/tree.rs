@@ -190,6 +190,9 @@ fn resolve_length(length: LengthPercentage, basis: Option<f32>) -> f32 {
     match length.expand() {
         taffy::style::ExpandedLengthPercentage::Length(v) => v,
         taffy::style::ExpandedLengthPercentage::Percent(p) => basis.map_or(0.0, |b| p * b),
+        taffy::style::ExpandedLengthPercentage::Calc(handle) => {
+            basis.map_or(0.0, |b| crate::calc_size::resolve(handle, b))
+        }
         _ => 0.0,
     }
 }

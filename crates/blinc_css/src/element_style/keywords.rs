@@ -67,29 +67,73 @@ pub enum ScrollbarWidth {
 // Layout Style Types
 // ============================================================================
 
-/// Padding or margin in pixels, per side. A side that is `None` is not
+/// A length for one side of padding, margin or an inset, or for a gap: pixels, or a share of the
+/// parent plus pixels. A percentage is a share with no pixels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum SideLength {
+    /// Pixels
+    Px(f32),
+    /// A percentage, or a `calc()` that holds one, such as `calc(100% - 8px)`
+    Calc(PercentCalc),
+}
+
+impl SideLength {
+    /// A share of the parent (0.0-1.0).
+    pub fn percent(share: f32) -> Self {
+        Self::Calc(PercentCalc {
+            percent: share,
+            px: 0.0,
+        })
+    }
+
+    /// The pixels, if this is a plain length.
+    pub fn px(self) -> Option<f32> {
+        match self {
+            Self::Px(px) => Some(px),
+            Self::Calc(_) => None,
+        }
+    }
+}
+
+impl From<f32> for SideLength {
+    fn from(px: f32) -> Self {
+        Self::Px(px)
+    }
+}
+
+/// Padding or margin per side. A side that is `None` is not
 /// declared by this style, so the cascade leaves it to the styles below.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct SpacingRect {
-    pub top: Option<f32>,
-    pub right: Option<f32>,
-    pub bottom: Option<f32>,
-    pub left: Option<f32>,
+    pub top: Option<SideLength>,
+    pub right: Option<SideLength>,
+    pub bottom: Option<SideLength>,
+    pub left: Option<SideLength>,
 }
 
 impl SpacingRect {
-    /// All sides equal
+    /// All sides equal, in pixels
     pub fn uniform(px: f32) -> Self {
         Self::new(px, px, px, px)
     }
 
-    /// Horizontal and vertical
+    /// Horizontal and vertical, in pixels
     pub fn xy(x: f32, y: f32) -> Self {
         Self::new(y, x, y, x)
     }
 
-    /// Individual sides
+    /// Individual sides, in pixels
     pub fn new(top: f32, right: f32, bottom: f32, left: f32) -> Self {
+        Self::of(
+            SideLength::Px(top),
+            SideLength::Px(right),
+            SideLength::Px(bottom),
+            SideLength::Px(left),
+        )
+    }
+
+    /// Individual sides, each pixels or a share of the parent
+    pub fn of(top: SideLength, right: SideLength, bottom: SideLength, left: SideLength) -> Self {
         Self {
             top: Some(top),
             right: Some(right),
@@ -109,7 +153,7 @@ impl SpacingRect {
     }
 
     /// The sides as top, right, bottom, left
-    pub fn sides(self) -> [Option<f32>; 4] {
+    pub fn sides(self) -> [Option<SideLength>; 4] {
         [self.top, self.right, self.bottom, self.left]
     }
 }

@@ -1562,6 +1562,9 @@ fn hash_length_percentage(lp: &taffy::LengthPercentage, hasher: &mut impl Hasher
     if let L::Length(v) | L::Percent(v) = l {
         hash_f32(v, hasher);
     }
+    if let L::Calc(handle) = l {
+        (handle as usize).hash(hasher);
+    }
 }
 
 fn hash_length_percentage_auto(lpa: &taffy::LengthPercentageAuto, hasher: &mut impl Hasher) {

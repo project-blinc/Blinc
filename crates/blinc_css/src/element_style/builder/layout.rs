@@ -235,7 +235,7 @@ impl ElementStyle {
 
     /// Set uniform gap between children in pixels
     pub fn gap(mut self, px: f32) -> Self {
-        self.gap = Some(px);
+        self.gap = Some(SideLength::Px(px));
         self
     }
 
@@ -317,34 +317,35 @@ impl ElementStyle {
 
     /// Set top inset in pixels
     pub fn top(mut self, px: f32) -> Self {
-        self.top = Some(px);
+        self.top = Some(SideLength::Px(px));
         self
     }
 
     /// Set right inset in pixels
     pub fn right(mut self, px: f32) -> Self {
-        self.right = Some(px);
+        self.right = Some(SideLength::Px(px));
         self
     }
 
     /// Set bottom inset in pixels
     pub fn bottom(mut self, px: f32) -> Self {
-        self.bottom = Some(px);
+        self.bottom = Some(SideLength::Px(px));
         self
     }
 
     /// Set left inset in pixels
     pub fn left(mut self, px: f32) -> Self {
-        self.left = Some(px);
+        self.left = Some(SideLength::Px(px));
         self
     }
 
     /// Set inset for all sides
     pub fn inset(mut self, px: f32) -> Self {
-        self.top = Some(px);
-        self.right = Some(px);
-        self.bottom = Some(px);
-        self.left = Some(px);
+        let side = SideLength::Px(px);
+        self.top = Some(side);
+        self.right = Some(side);
+        self.bottom = Some(side);
+        self.left = Some(side);
         self
     }
 

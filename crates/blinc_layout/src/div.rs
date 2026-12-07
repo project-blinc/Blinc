@@ -1519,8 +1519,8 @@ impl Div {
         // Layout: spacing
         if let Some(gap) = style.gap {
             self.style.gap = taffy::Size {
-                width: LengthPercentage::length(gap),
-                height: LengthPercentage::length(gap),
+                width: crate::calc_size::length_percentage(gap),
+                height: crate::calc_size::length_percentage(gap),
             };
         }
         crate::renderer::stylesheet::apply_extra_layout(style, &mut self.style);

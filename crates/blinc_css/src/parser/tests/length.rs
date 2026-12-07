@@ -153,7 +153,7 @@ fn test_calc_in_gap() {
     let css = "#a { gap: calc(4 * 3); }";
     let result = Stylesheet::parse_with_errors(css);
     let style = result.stylesheet.get("a").unwrap();
-    assert_eq!(style.gap, Some(12.0));
+    assert_eq!(style.gap, Some(crate::element_style::SideLength::Px(12.0)));
 }
 
 #[test]
@@ -312,19 +312,85 @@ fn a_percentage_that_does_not_stay_linear_is_an_error() {
 }
 
 #[test]
-fn a_length_that_has_no_parent_size_does_not_take_a_percentage_calc() {
-    let css = "#a { padding: calc(100% / 3); } #b { margin: 0 calc(50% - 4px); }
-               #c { gap: calc(50% - 4px); } #d { border-width: calc(10% + 1px); }";
+fn padding_margin_gap_and_insets_take_a_percentage_or_a_calc_with_one() {
+    use crate::element_style::{PercentCalc, SideLength, SideLength::Px, SpacingRect};
+
+    let share = SideLength::percent;
+    let calc = |percent, px| SideLength::Calc(PercentCalc { percent, px });
+    let css = "#a { padding: 10%; }
+               #b { margin: 0 5%; }
+               #c { gap: 2%; }
+               #d { row-gap: calc(10% - 4px); column-gap: 3px; }
+               #e { top: 50%; left: calc(100% - 8px); right: 4px; bottom: 25%; }
+               #f { inset: 10%; }
+               #g { padding-left: 5%; margin-top: calc(50% + 2px); }
+               #h { padding: 0 calc(50% - 4px); }
+               #i { margin: auto 10%; }";
     let result = Stylesheet::parse_with_errors(css);
-    for id in ["a", "b", "c", "d"] {
+    assert!(result.errors.is_empty(), "{:?}", result.errors);
+    let style = |id: &str| result.stylesheet.get(id).unwrap();
+
+    assert_eq!(
+        style("a").padding,
+        Some(SpacingRect::of(
+            share(0.1),
+            share(0.1),
+            share(0.1),
+            share(0.1)
+        ))
+    );
+    assert_eq!(
+        style("b").margin,
+        Some(SpacingRect::of(Px(0.0), share(0.05), Px(0.0), share(0.05)))
+    );
+    assert_eq!(style("c").gap, Some(share(0.02)));
+    assert_eq!(style("d").row_gap, Some(calc(0.1, -4.0)));
+    assert_eq!(style("d").column_gap, Some(Px(3.0)));
+    let e = style("e");
+    assert_eq!(
+        (e.top, e.left, e.right, e.bottom),
+        (
+            Some(share(0.5)),
+            Some(calc(1.0, -8.0)),
+            Some(Px(4.0)),
+            Some(share(0.25))
+        )
+    );
+    let f = style("f");
+    assert_eq!([f.top, f.right, f.bottom, f.left], [Some(share(0.1)); 4]);
+    let g = style("g");
+    assert_eq!(g.padding.unwrap().left, Some(share(0.05)));
+    assert_eq!(g.margin.unwrap().top, Some(calc(0.5, 2.0)));
+    assert_eq!(
+        style("h").padding,
+        Some(SpacingRect::of(
+            Px(0.0),
+            calc(0.5, -4.0),
+            Px(0.0),
+            calc(0.5, -4.0)
+        ))
+    );
+    assert_eq!(style("i").margin.unwrap().right, Some(share(0.1)));
+    assert_eq!(style("i").margin_auto, [true, false, true, false]);
+}
+
+#[test]
+fn a_percentage_that_has_no_parent_size_or_stays_nonlinear_is_still_an_error() {
+    let css = "#a { border-width: calc(10% + 1px); }
+               #b { padding: calc(min(10%, 4px)); }
+               #c { top: calc(50% * 50%); }
+               #d { gap: auto; }
+               #e { padding: auto; }";
+    let result = Stylesheet::parse_with_errors(css);
+    for id in ["a", "b", "c", "d", "e"] {
         let style = result.stylesheet.get(id);
         assert!(
             style.is_none_or(|s| s.padding.is_none()
-                && s.margin.is_none()
                 && s.gap.is_none()
+                && s.top.is_none()
                 && s.border_width.is_none()),
             "#{id} was applied"
         );
     }
-    assert_eq!(result.errors.len(), 4, "{:?}", result.errors);
+    assert_eq!(result.errors.len(), 5, "{:?}", result.errors);
 }

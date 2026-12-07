@@ -740,34 +740,6 @@ pub(crate) fn apply_property(style: &mut ElementStyle, name: &str, value: &str) 
             "sticky" => style.position = Some(StylePosition::Sticky),
             _ => {}
         },
-        "top" => {
-            if let Some(px) = parse_css_px(value) {
-                style.top = Some(px);
-            }
-        }
-        "right" => {
-            if let Some(px) = parse_css_px(value) {
-                style.right = Some(px);
-            }
-        }
-        "bottom" => {
-            if let Some(px) = parse_css_px(value) {
-                style.bottom = Some(px);
-            }
-        }
-        "left" => {
-            if let Some(px) = parse_css_px(value) {
-                style.left = Some(px);
-            }
-        }
-        "inset" => {
-            if let Some(px) = parse_css_px(value) {
-                style.top = Some(px);
-                style.right = Some(px);
-                style.bottom = Some(px);
-                style.left = Some(px);
-            }
-        }
         "object-fit" => match value.trim() {
             "cover" => style.object_fit = Some(0),
             "contain" => style.object_fit = Some(1),

@@ -406,10 +406,10 @@ fn test_css_macro_position_inset() {
         z-index: 5;
     };
     assert_eq!(s.position, Some(StylePosition::Absolute));
-    assert_eq!(s.top, Some(10.0));
-    assert_eq!(s.right, Some(20.0));
-    assert_eq!(s.bottom, Some(30.0));
-    assert_eq!(s.left, Some(40.0));
+    assert_eq!(s.top, Some(SideLength::Px(10.0)));
+    assert_eq!(s.right, Some(SideLength::Px(20.0)));
+    assert_eq!(s.bottom, Some(SideLength::Px(30.0)));
+    assert_eq!(s.left, Some(SideLength::Px(40.0)));
     assert_eq!(s.z_index, Some(5));
 }
 
@@ -423,10 +423,10 @@ fn test_style_macro_position_inset() {
     };
     assert_eq!(s.position, Some(StylePosition::Relative));
     // inset overrides top
-    assert_eq!(s.top, Some(0.0));
-    assert_eq!(s.right, Some(0.0));
-    assert_eq!(s.bottom, Some(0.0));
-    assert_eq!(s.left, Some(0.0));
+    assert_eq!(s.top, Some(SideLength::Px(0.0)));
+    assert_eq!(s.right, Some(SideLength::Px(0.0)));
+    assert_eq!(s.bottom, Some(SideLength::Px(0.0)));
+    assert_eq!(s.left, Some(SideLength::Px(0.0)));
     assert_eq!(s.z_index, Some(10));
 }
 
@@ -638,10 +638,10 @@ fn test_css_macro_inset() {
     let s = css_style! {
         inset: 10.0;
     };
-    assert_eq!(s.top, Some(10.0));
-    assert_eq!(s.right, Some(10.0));
-    assert_eq!(s.bottom, Some(10.0));
-    assert_eq!(s.left, Some(10.0));
+    assert_eq!(s.top, Some(SideLength::Px(10.0)));
+    assert_eq!(s.right, Some(SideLength::Px(10.0)));
+    assert_eq!(s.bottom, Some(SideLength::Px(10.0)));
+    assert_eq!(s.left, Some(SideLength::Px(10.0)));
 }
 
 #[test]
@@ -801,7 +801,10 @@ fn three_value_spacing_shorthand_is_top_horizontal_bottom() {
         .get_class("x")
         .and_then(|s| s.padding)
         .expect("padding");
-    assert_eq!(p.sides(), [Some(8.0), Some(12.0), Some(4.0), Some(12.0)]);
+    assert_eq!(
+        p.sides(),
+        [8.0, 12.0, 4.0, 12.0].map(|px| Some(SideLength::Px(px)))
+    );
 }
 
 #[test]

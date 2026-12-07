@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Changed
+- Breaking: the sides of `SpacingRect` and the fields `ElementStyle::gap`, `row_gap`, `column_gap`, `top`, `right`, `bottom` and `left` are `Option<SideLength>`, which is pixels or a share of the parent plus pixels, where they were `Option<f32>`. `SpacingRect::uniform`, `xy` and `new` still take pixels, `SpacingRect::of` takes sides, and `SideLength::px` gives the pixels of a plain length. The builder methods that take pixels are unchanged.
 - `ElementStyle` gains `word_spacing`. Exhaustive struct literals need the field.
 - `ElementStyle` gains `corner_radius_longhands`, the corners that a longhand sets. Exhaustive struct literals need the field. `ElementStyle::corner_radius_over` and `declared_corners` read it together with `corner_radius`.
 - `ElementStyle` gains `skew_in_transform`, which says that `transform` already holds the skew, as a parsed `transform` does. Exhaustive struct literals need the field.
@@ -24,7 +25,8 @@
 - `ElementStyle::inset_shadow`, `inset_shadow_stack` and `shadow_inner` set inset shadows, and `shadow_none` clears them.
 
 ### Fixed
-- A `calc()` that holds a percentage, such as `width: calc(100% - 40px)`, is a share of the parent plus a length. It was a length with the percentage taken as 0. `StyleDimension::Calc` holds it, and a `calc()` with a percentage in `padding`, `margin`, `gap`, an inset or `border-width` is an error, where it was 0 px. `calc()` in `width` and `height` reads viewport units against the window, as the other lengths do. A percentage under `min()`, `max()` or `clamp()` is an error.
+- A `calc()` that holds a percentage, such as `width: calc(100% - 40px)`, is a share of the parent plus a length. It was a length with the percentage taken as 0. `StyleDimension::Calc` holds it. A `calc()` with a percentage in `border-width` is an error, where it was 0 px, and so is a percentage under `min()`, `max()` or `clamp()`. `calc()` in `width` and `height` reads viewport units against the window, as the other lengths do.
+- `padding`, `margin`, `gap`, `row-gap`, `column-gap`, `top`, `right`, `bottom`, `left` and `inset` take a percentage, or a `calc()` with one. They were pixels only, and rejected `padding: 5%` and `top: 50%`.
 - A `padding` or `margin` with two to four values keeps a `calc()` that holds spaces as one value. `padding: 0 calc(4px * 4)` set no padding, and `margin` with such a value was reported as invalid.
 - `word-spacing` is read, as `normal`, a length or an `em`.
 - `border-top-left-radius`, `border-top-right-radius`, `border-bottom-right-radius` and `border-bottom-left-radius` set their corner. They were reported as unknown properties, and left an empty border side behind.

@@ -30,12 +30,15 @@ pub(crate) fn apply_extra_layout(
         style.flex_basis = size(d);
     }
     if let Some(padding) = es.padding {
-        let [top, right, bottom, left] = padding.sides().map(|v| v.map(LengthPercentage::length));
+        let [top, right, bottom, left] = padding
+            .sides()
+            .map(|v| v.map(crate::calc_size::length_percentage));
         set_sides(&mut style.padding, top, right, bottom, left);
     }
     if let Some(margin) = es.margin {
-        let [top, right, bottom, left] =
-            margin.sides().map(|v| v.map(LengthPercentageAuto::length));
+        let [top, right, bottom, left] = margin
+            .sides()
+            .map(|v| v.map(crate::calc_size::length_percentage_auto));
         set_sides(&mut style.margin, top, right, bottom, left);
     }
     if es.margin_auto[0] {
@@ -51,10 +54,10 @@ pub(crate) fn apply_extra_layout(
         style.margin.left = LengthPercentageAuto::auto();
     }
     if let Some(gap) = es.row_gap {
-        style.gap.height = LengthPercentage::length(gap);
+        style.gap.height = crate::calc_size::length_percentage(gap);
     }
     if let Some(gap) = es.column_gap {
-        style.gap.width = LengthPercentage::length(gap);
+        style.gap.width = crate::calc_size::length_percentage(gap);
     }
     apply_grid(es, style);
 }

@@ -1,8 +1,8 @@
 //! Layout declarations shared by both parsers: min and max sizes, padding and
 //! margin with their longhands, `flex-basis`, and the per-axis gaps.
 
-use crate::element_style::{ElementStyle, SpacingRect, StyleDimension};
-use crate::parser::value::{parse_css_dimension, parse_css_px, parse_css_spacing};
+use crate::element_style::{ElementStyle, SideLength, SpacingRect, StyleDimension};
+use crate::parser::value::{parse_css_dimension, parse_css_side, parse_css_spacing};
 
 /// Applies the declaration if `name` is one of these. `None` if it is not;
 /// otherwise whether the value parsed.
@@ -42,13 +42,18 @@ pub(crate) fn apply_layout_extra(
             Some(ratio.is_some())
         }
         "flex-basis" => Some(set_size(&mut style.flex_basis, value)),
-        "row-gap" => Some(set_px(&mut style.row_gap, value)),
-        "column-gap" => Some(set_px(&mut style.column_gap, value)),
+        "row-gap" => Some(set_side(&mut style.row_gap, value)),
+        "column-gap" => Some(set_side(&mut style.column_gap, value)),
+        "top" => Some(set_side(&mut style.top, value)),
+        "right" => Some(set_side(&mut style.right, value)),
+        "bottom" => Some(set_side(&mut style.bottom, value)),
+        "left" => Some(set_side(&mut style.left, value)),
+        "inset" => Some(apply_inset(style, value)),
         "padding" => Some(apply_padding(style, value)),
-        "padding-top" => Some(set_px(&mut padding_mut(style).top, value)),
-        "padding-right" => Some(set_px(&mut padding_mut(style).right, value)),
-        "padding-bottom" => Some(set_px(&mut padding_mut(style).bottom, value)),
-        "padding-left" => Some(set_px(&mut padding_mut(style).left, value)),
+        "padding-top" => Some(set_side(&mut padding_mut(style).top, value)),
+        "padding-right" => Some(set_side(&mut padding_mut(style).right, value)),
+        "padding-bottom" => Some(set_side(&mut padding_mut(style).bottom, value)),
+        "padding-left" => Some(set_side(&mut padding_mut(style).left, value)),
         "margin" => Some(apply_margin(style, value)),
         "margin-top" => Some(apply_margin_side(style, 0, value)),
         "margin-right" => Some(apply_margin_side(style, 1, value)),
@@ -75,10 +80,24 @@ fn set_size(slot: &mut Option<StyleDimension>, value: &str) -> bool {
     }
 }
 
-fn set_px(slot: &mut Option<f32>, value: &str) -> bool {
-    match parse_css_px(value) {
-        Some(px) => {
-            *slot = Some(px);
+fn set_side(slot: &mut Option<SideLength>, value: &str) -> bool {
+    match parse_css_side(value) {
+        Some(side) => {
+            *slot = Some(side);
+            true
+        }
+        None => false,
+    }
+}
+
+/// `inset` sets all four sides to one length.
+fn apply_inset(style: &mut ElementStyle, value: &str) -> bool {
+    match parse_css_side(value) {
+        Some(side) => {
+            style.top = Some(side);
+            style.right = Some(side);
+            style.bottom = Some(side);
+            style.left = Some(side);
             true
         }
         None => false,
@@ -108,8 +127,8 @@ fn apply_margin(style: &mut ElementStyle, value: &str) -> bool {
     for part in crate::parser::util::split_whitespace_respecting_parens(value) {
         if part.eq_ignore_ascii_case("auto") {
             parsed.push(None);
-        } else if let Some(px) = parse_css_px(&part) {
-            parsed.push(Some(px));
+        } else if let Some(side) = parse_css_side(&part) {
+            parsed.push(Some(side));
         } else {
             return false;
         }
@@ -122,11 +141,13 @@ fn apply_margin(style: &mut ElementStyle, value: &str) -> bool {
         _ => return false,
     };
     let sides = [top, right, bottom, left];
-    style.margin = Some(SpacingRect::new(
-        top.unwrap_or(0.0),
-        right.unwrap_or(0.0),
-        bottom.unwrap_or(0.0),
-        left.unwrap_or(0.0),
+    // An `auto` side has a pixel value of 0 and is flagged in `margin_auto`.
+    let zero = SideLength::Px(0.0);
+    style.margin = Some(SpacingRect::of(
+        top.unwrap_or(zero),
+        right.unwrap_or(zero),
+        bottom.unwrap_or(zero),
+        left.unwrap_or(zero),
     ));
     style.margin_auto = [
         sides[0].is_none(),
@@ -139,20 +160,20 @@ fn apply_margin(style: &mut ElementStyle, value: &str) -> bool {
 
 fn apply_margin_side(style: &mut ElementStyle, side: usize, value: &str) -> bool {
     let auto = value.trim().eq_ignore_ascii_case("auto");
-    let px = if auto {
-        0.0
+    let length = if auto {
+        SideLength::Px(0.0)
     } else {
-        match parse_css_px(value) {
-            Some(px) => px,
+        match parse_css_side(value) {
+            Some(length) => length,
             None => return false,
         }
     };
     let m = style.margin.get_or_insert_with(SpacingRect::default);
     match side {
-        0 => m.top = Some(px),
-        1 => m.right = Some(px),
-        2 => m.bottom = Some(px),
-        _ => m.left = Some(px),
+        0 => m.top = Some(length),
+        1 => m.right = Some(length),
+        2 => m.bottom = Some(length),
+        _ => m.left = Some(length),
     }
     style.margin_auto[side] = auto;
     true
