@@ -112,6 +112,9 @@ pub(crate) fn parse_css_px(input: &str) -> Option<f32> {
                 return None;
             }
             let ctx = viewport_calc_context();
+            if expr.uses_viewport_units() && !viewport_is_set(&ctx) {
+                return None;
+            }
             // A calc over viewport units is only "dynamic" for want of a
             // viewport; with one in hand it evaluates like any other.
             if !expr.is_dynamic() || ctx.viewport_height > 0.0 {
@@ -134,7 +137,7 @@ pub(crate) fn parse_css_px(input: &str) -> Option<f32> {
         if let Some(num) = trimmed.strip_suffix(suffix) {
             let value = num.trim().parse::<f32>().ok()?;
             let ctx = viewport_calc_context();
-            if ctx.viewport_width <= 0.0 || ctx.viewport_height <= 0.0 {
+            if !viewport_is_set(&ctx) {
                 return None;
             }
             let unit = crate::calc::CalcUnit::parse(suffix)?;
@@ -144,6 +147,11 @@ pub(crate) fn parse_css_px(input: &str) -> Option<f32> {
 
     // Unitless number = px
     trimmed.parse::<f32>().ok()
+}
+
+/// Whether the context holds a window size. Without one, a viewport unit has no value.
+fn viewport_is_set(ctx: &crate::calc::CalcContext) -> bool {
+    ctx.viewport_width > 0.0 && ctx.viewport_height > 0.0
 }
 
 /// `CalcContext` seeded with the live viewport, so viewport-relative
@@ -225,6 +233,9 @@ pub(crate) fn parse_css_dimension(input: &str) -> Option<crate::element_style::S
             return None;
         }
         let ctx = viewport_calc_context();
+        if expr.uses_viewport_units() && !viewport_is_set(&ctx) {
+            return None;
+        }
         return Some(match expr.linear_in_percent(&ctx) {
             Some((0.0, px)) => StyleDimension::Length(px),
             Some((percent, px)) => {
@@ -322,11 +333,14 @@ pub(crate) fn try_parse_calc(value: &str) -> CalcParseResult {
         if expr.is_dynamic() {
             return CalcParseResult::Dynamic(expr);
         } else if !expr.has_percentage() {
-            let ctx = crate::calc::CalcContext::default();
-            return CalcParseResult::Static(expr.eval(&ctx));
+            let ctx = viewport_calc_context();
+            if !expr.uses_viewport_units() || viewport_is_set(&ctx) {
+                return CalcParseResult::Static(expr.eval(&ctx));
+            }
         }
-        // A percentage needs a parent size that these properties do not have. The value falls
-        // through to the normal parse, which does not take a calc() and rejects it.
+        // A percentage needs a parent size that these properties do not have, and a viewport
+        // unit needs a window size that may not exist yet. The value falls through to the
+        // normal parse, which does not take a calc() and rejects it.
     }
     CalcParseResult::NotCalc
 }

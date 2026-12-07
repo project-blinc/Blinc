@@ -1391,6 +1391,8 @@ rotate: calc(45deg + 0.25turn);
 transition-duration: calc(200ms + 0.1s);
 ```
 
+A `vw` or `vh` length is a share of the window size, and `1vw` is 1% of the window width. If you parse a style sheet before the window exists, there is no size to use. A value with `vw` or `vh` is then an error, in `calc()` and outside it.
+
 Multiply unitless values by a unit literal to produce a dimension:
 
 ```css
@@ -1405,11 +1407,11 @@ rotate: calc(env(pointer-x) * 25deg);
 
 | Function | Syntax | Description |
 | --- | --- | --- |
-| `min` | `min(a, b)` | Smaller of two values |
-| `max` | `max(a, b)` | Larger of two values |
+| `min` | `min(a, b, ...)` | Smallest of one or more values |
+| `max` | `max(a, b, ...)` | Largest of one or more values |
 | `clamp` | `clamp(min, val, max)` | Constrain value to range |
 
-You can use a math function directly as a property value, or inside `calc()`. `min()` and `max()` take two values, where CSS allows more. If the `min` of `clamp()` is above its `max`, the `min` wins, as in CSS.
+You can use a math function directly as a property value, or inside `calc()`. If the `min` of `clamp()` is above its `max`, the `min` wins, as in CSS.
 
 ```css
 #card {

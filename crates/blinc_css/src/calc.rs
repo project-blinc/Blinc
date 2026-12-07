@@ -348,6 +348,38 @@ impl CalcExpr {
         }
     }
 
+    /// Returns true if this expression has a `vw` or `vh` length.
+    pub fn uses_viewport_units(&self) -> bool {
+        match self {
+            Self::Dimension(_, unit) => matches!(unit, CalcUnit::Vw | CalcUnit::Vh),
+            Self::Literal(_) | Self::Percentage(_) | Self::Var(_) | Self::EnvVar(_) => false,
+            Self::Add(a, b)
+            | Self::Sub(a, b)
+            | Self::Mul(a, b)
+            | Self::Div(a, b)
+            | Self::Min(a, b)
+            | Self::Max(a, b)
+            | Self::Step(a, b) => a.uses_viewport_units() || b.uses_viewport_units(),
+            Self::Neg(a) => a.uses_viewport_units(),
+            Self::Clamp(a, b, c) | Self::Mix(a, b, c) | Self::Smoothstep(a, b, c) => {
+                a.uses_viewport_units() || b.uses_viewport_units() || c.uses_viewport_units()
+            }
+            Self::Remap {
+                val,
+                in_lo,
+                in_hi,
+                out_lo,
+                out_hi,
+            } => {
+                val.uses_viewport_units()
+                    || in_lo.uses_viewport_units()
+                    || in_hi.uses_viewport_units()
+                    || out_lo.uses_viewport_units()
+                    || out_hi.uses_viewport_units()
+            }
+        }
+    }
+
     /// The expression as `percent * basis + px`, if it has that form.
     ///
     /// Sums, differences, negation, and products and quotients with a constant factor keep the
@@ -880,9 +912,11 @@ fn parse_function_call<'a>(name: &str, tokens: &'a [Token]) -> ParseResult<'a> {
             }
         }
 
+        // One or more arguments, folded left into nested binary nodes
+        "min" => parse_list_func(tokens, |a, b| CalcExpr::Min(Box::new(a), Box::new(b))),
+        "max" => parse_list_func(tokens, |a, b| CalcExpr::Max(Box::new(a), Box::new(b))),
+
         // 2-argument functions
-        "min" => parse_two_arg_func(tokens, |a, b| CalcExpr::Min(Box::new(a), Box::new(b))),
-        "max" => parse_two_arg_func(tokens, |a, b| CalcExpr::Max(Box::new(a), Box::new(b))),
         "step" => parse_two_arg_func(tokens, |a, b| CalcExpr::Step(Box::new(a), Box::new(b))),
 
         // 3-argument functions
@@ -930,6 +964,23 @@ fn parse_function_call<'a>(name: &str, tokens: &'a [Token]) -> ParseResult<'a> {
 fn expect_comma(tokens: &[Token]) -> Option<&[Token]> {
     if matches!(tokens.first(), Some(Token::Comma)) {
         Some(&tokens[1..])
+    } else {
+        None
+    }
+}
+
+fn parse_list_func(
+    tokens: &[Token],
+    fold: impl Fn(CalcExpr, CalcExpr) -> CalcExpr,
+) -> ParseResult<'_> {
+    let (mut acc, mut rest) = parse_additive(tokens)?;
+    while matches!(rest.first(), Some(Token::Comma)) {
+        let (next, after) = parse_additive(&rest[1..])?;
+        acc = fold(acc, next);
+        rest = after;
+    }
+    if matches!(rest.first(), Some(Token::RParen)) {
+        Some((acc, &rest[1..]))
     } else {
         None
     }
@@ -1133,6 +1184,50 @@ mod tests {
     fn test_max() {
         let expr = parse_calc("max(100, 50)").unwrap();
         assert_eq!(expr.eval(&ctx()), 100.0);
+    }
+
+    #[test]
+    fn min_and_max_take_one_or_more_values() {
+        let c = ctx();
+        let v = |src: &str| parse_calc(src).unwrap_or_else(|| panic!("{src}")).eval(&c);
+        assert_eq!(v("min(30)"), 30.0);
+        assert_eq!(v("max(30)"), 30.0);
+        assert_eq!(v("min(30, 10, 20)"), 10.0);
+        assert_eq!(v("max(10, 30, 20)"), 30.0);
+        assert_eq!(v("min(50, 40, 30, 20, 10)"), 10.0);
+        assert_eq!(v("max(10, 20, 30, 40, 50)"), 50.0);
+        assert_eq!(v("min(10 + 30, 5 * 6, 100 / 2)"), 30.0);
+    }
+
+    #[test]
+    fn a_min_or_max_with_no_value_or_a_stray_comma_does_not_parse() {
+        for src in [
+            "min()",
+            "max()",
+            "min(1,)",
+            "max(,1)",
+            "min(1,,2)",
+            "max(1, 2,)",
+        ] {
+            assert!(parse_calc(src).is_none(), "{src}");
+        }
+    }
+
+    #[test]
+    fn a_percentage_in_a_list_of_values_follows_the_same_rules() {
+        assert!(
+            parse_calc("min(50%, 300px, 80%)")
+                .unwrap()
+                .percentage_use_is_valid()
+        );
+        assert!(
+            !parse_calc("max(10px, 20px, 50% * 50%)")
+                .unwrap()
+                .percentage_use_is_valid()
+        );
+        let e = parse_calc("min(50%, 300px, 200px)").unwrap();
+        assert_eq!(e.eval_with(&ctx(), 1000.0), 200.0);
+        assert_eq!(e.eval_with(&ctx(), 100.0), 50.0);
     }
 
     #[test]

@@ -434,6 +434,35 @@ fn min_max_and_clamp_with_a_percentage_wait_for_the_parent_size() {
 }
 
 #[test]
+fn min_and_max_take_a_list_of_values_with_or_without_a_percentage() {
+    assert_eq!(
+        width_at("#a { width: min(10px, 20px, 30px); }", 0.0),
+        Some(10.0)
+    );
+    assert_eq!(
+        width_at("#a { width: max(10px, 20px, 30px); }", 0.0),
+        Some(30.0)
+    );
+    assert_eq!(width_at("#a { width: max(5px); }", 0.0), Some(5.0));
+
+    let min = "#a { width: min(50%, 300px, 80%); }";
+    assert_eq!(width_at(min, 400.0), Some(200.0));
+    assert_eq!(width_at(min, 1000.0), Some(300.0));
+
+    let max = "#a { width: max(100px, 10%, 5%); }";
+    assert_eq!(width_at(max, 500.0), Some(100.0));
+    assert_eq!(width_at(max, 2000.0), Some(200.0));
+
+    for css in [
+        "#a { width: min(); }",
+        "#a { width: max(10px,); }",
+        "#a { width: min(10px, 50% * 50%, 5px); }",
+    ] {
+        assert_eq!(width_of(css), None, "{css}");
+    }
+}
+
+#[test]
 fn a_function_inside_a_calc_and_a_calc_inside_a_function_take_a_percentage() {
     assert_eq!(
         width_at("#a { width: calc(min(50%, 300px) - 8px); }", 1000.0),
@@ -570,4 +599,64 @@ fn a_percentage_in_a_math_function_is_an_error_where_a_length_has_no_parent_size
         None
     );
     assert_eq!(result.errors.len(), 1, "{:?}", result.errors);
+}
+
+#[test]
+fn a_calc_over_viewport_units_has_no_value_before_the_window_exists() {
+    super::with_viewport(0.0, 0.0);
+
+    for css in [
+        "#a { width: calc(100vw - 300px); }",
+        "#a { width: min(10px, 5vw); }",
+        "#a { width: clamp(100px, 50vh, 400px); }",
+        "#a { width: min(50%, 10vw); }",
+        "#a { width: calc(100% - 2vh); }",
+    ] {
+        let result = Stylesheet::parse_with_errors(css);
+        assert_eq!(result.errors.len(), 1, "{css}: {:?}", result.errors);
+        assert_eq!(width_of(css), None, "{css}");
+    }
+    assert_eq!(parse_css_px("calc(100vw - 300px)"), None);
+    assert_eq!(parse_css_px("max(10px, 5vh)"), None);
+    assert_eq!(parse_length_value("max(10px, 5vh)"), None);
+    assert!(matches!(
+        try_parse_calc("calc(2vw)"),
+        CalcParseResult::NotCalc
+    ));
+
+    // A value with no viewport unit does not wait for a window.
+    assert_eq!(parse_css_px("calc(100px - 40px)"), Some(60.0));
+    assert!(width_of("#a { width: calc(100% - 40px); }").is_some());
+}
+
+#[test]
+fn a_calc_over_viewport_units_resolves_against_the_window_once_it_exists() {
+    use crate::element_style::StyleDimension::Length;
+
+    super::with_viewport(1000.0, 800.0);
+
+    assert_eq!(
+        width_of("#a { width: calc(100vw - 300px); }"),
+        Some(Length(700.0))
+    );
+    assert_eq!(
+        width_of("#a { width: min(10px, 5vw); }"),
+        Some(Length(10.0))
+    );
+    assert_eq!(
+        width_of("#a { width: clamp(100px, 50vh, 600px); }"),
+        Some(Length(400.0))
+    );
+    assert_eq!(parse_css_px("calc(50vh - 20px)"), Some(380.0));
+    assert_eq!(parse_css_px("max(10px, 5vh)"), Some(40.0));
+    assert_eq!(parse_length_value("max(10px, 5vh)"), Some(40.0));
+    assert!(matches!(
+        try_parse_calc("calc(2vw)"),
+        CalcParseResult::Static(v) if v == 20.0
+    ));
+
+    // The viewport share is fixed when the value is made, and the percentage waits for layout.
+    let share = "#a { width: min(50%, 10vw); }";
+    assert_eq!(width_at(share, 400.0), Some(100.0));
+    assert_eq!(width_at(share, 100.0), Some(50.0));
 }
