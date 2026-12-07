@@ -81,7 +81,7 @@ impl Node {
         }
     }
 
-    fn measure(&mut self, inputs: LayoutInput) -> LayoutOutput {
+    fn measure(&mut self, inputs: LayoutInput, viewport: (f32, f32)) -> LayoutOutput {
         // A baseline the builder reported wins; a node with only a measure context derives one
         // from it.
         let baseline = self.reported_baseline.or_else(|| {
@@ -92,7 +92,13 @@ impl Node {
                     .get_or_insert_with(|| context_baseline(ctx)),
             )
         });
-        text_measure_function(inputs, self.context.as_mut(), &self.style, baseline)
+        text_measure_function(
+            inputs,
+            self.context.as_mut(),
+            &self.style,
+            baseline,
+            viewport,
+        )
     }
 
     fn note_asked(&mut self, input: LayoutInput, output: LayoutOutput, replayable: bool) {
@@ -153,6 +159,8 @@ pub(super) fn same_answer(
 /// The tree as taffy's algorithms see it.
 pub(super) struct Pass<'a> {
     pub nodes: &'a mut Nodes,
+    /// The size of the window, as (width, height), for the lengths that follow it.
+    pub viewport: (f32, f32),
 }
 
 impl Pass<'_> {
@@ -176,7 +184,10 @@ impl Pass<'_> {
                     (Display::FlowRoot, true) => compute_block_layout(tree, id, inputs, None),
                     (Display::Flex, true) => compute_flexbox_layout(tree, id, inputs),
                     (Display::Grid, true) => compute_grid_layout(tree, id, inputs),
-                    (_, false) => tree.nodes[lid(id)].measure(inputs),
+                    (_, false) => {
+                        let viewport = tree.viewport;
+                        tree.nodes[lid(id)].measure(inputs, viewport)
+                    }
                 }
             })
         };
@@ -234,7 +245,7 @@ impl LayoutPartialTree for Pass<'_> {
     }
 
     fn resolve_calc_value(&self, val: *const (), basis: f32) -> f32 {
-        crate::calc_size::resolve(val, basis)
+        crate::calc_size::resolve(val, basis, self.viewport)
     }
 
     #[inline]

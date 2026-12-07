@@ -937,22 +937,35 @@ fn percent_calcs_compare_by_form_and_expressions_by_identity() {
 }
 
 #[test]
-fn an_expression_keeps_the_units_it_was_made_with() {
+fn an_expression_keeps_its_font_units_and_takes_the_window_when_it_is_resolved() {
     use crate::calc::{CalcContext, parse_calc};
     use crate::element_style::{PercentCalc, PercentExpr};
 
-    let in_window = |viewport_width| {
+    let with_font = |font_size, source: &str| {
         let ctx = CalcContext {
-            viewport_width,
-            viewport_height: 600.0,
+            font_size,
             ..CalcContext::default()
         };
-        PercentCalc::Expr(PercentExpr::intern(
-            parse_calc("min(50%, 10vw)").unwrap(),
-            &ctx,
-        ))
+        PercentCalc::Expr(PercentExpr::intern(parse_calc(source).unwrap(), &ctx))
     };
-    assert_ne!(in_window(800.0), in_window(2000.0));
-    assert_eq!(in_window(800.0).resolve(1000.0), 80.0);
-    assert_eq!(in_window(2000.0).resolve(1000.0), 200.0);
+    assert_ne!(
+        with_font(16.0, "min(50%, 2em)"),
+        with_font(20.0, "min(50%, 2em)")
+    );
+    assert_eq!(
+        with_font(16.0, "min(50%, 2em)").resolve(1000.0, (0.0, 0.0)),
+        32.0
+    );
+    assert_eq!(
+        with_font(20.0, "min(50%, 2em)").resolve(1000.0, (0.0, 0.0)),
+        40.0
+    );
+
+    let by_window = with_font(16.0, "min(50%, 10vw)");
+    assert_eq!(by_window, with_font(16.0, "min(50%, 10vw)"));
+    assert_eq!(by_window.resolve(1000.0, (800.0, 600.0)), 80.0);
+    assert_eq!(by_window.resolve(1000.0, (2000.0, 600.0)), 200.0);
+    assert!(by_window.uses_viewport());
+    assert!(!with_font(16.0, "min(50%, 10px)").uses_viewport());
+    assert!(!PercentCalc::linear(0.5, 4.0).uses_viewport());
 }

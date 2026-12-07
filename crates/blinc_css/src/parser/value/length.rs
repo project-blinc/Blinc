@@ -226,15 +226,16 @@ pub(crate) fn parse_css_dimension(input: &str) -> Option<crate::element_style::S
     use crate::element_style::StyleDimension;
     let trimmed = input.trim();
 
-    // A calc() is a length, or a size that depends on the parent when it holds a percentage.
+    // A calc() is a length, or a size that depends on the parent when it holds a percentage, or
+    // on the window when it holds a viewport unit.
     if is_math_expression(trimmed) {
         let expr = crate::calc::parse_calc(trimmed)?;
         if expr.is_dynamic() || !expr.percentage_use_is_valid() {
             return None;
         }
-        let ctx = viewport_calc_context();
-        if expr.uses_viewport_units() && !viewport_is_set(&ctx) {
-            return None;
+        let ctx = crate::calc::CalcContext::default();
+        if expr.uses_viewport_units() {
+            return Some(viewport_dimension(expr, &ctx));
         }
         return Some(match expr.linear_in_percent(&ctx) {
             Some((0.0, px)) => StyleDimension::Length(px),
@@ -248,6 +249,13 @@ pub(crate) fn parse_css_dimension(input: &str) -> Option<crate::element_style::S
         });
     }
 
+    if let Some(expr) = bare_viewport_length(trimmed) {
+        return Some(viewport_dimension(
+            expr,
+            &crate::calc::CalcContext::default(),
+        ));
+    }
+
     match trimmed.to_lowercase().as_str() {
         "auto" | "fit-content" | "max-content" => Some(StyleDimension::Auto),
         _ => {
@@ -259,6 +267,25 @@ pub(crate) fn parse_css_dimension(input: &str) -> Option<crate::element_style::S
             }
         }
     }
+}
+
+/// A size that follows the window: the layout step gives it the window size.
+fn viewport_dimension(
+    expr: crate::calc::CalcExpr,
+    ctx: &crate::calc::CalcContext,
+) -> crate::element_style::StyleDimension {
+    use crate::element_style::{PercentCalc, PercentExpr, StyleDimension};
+
+    StyleDimension::Calc(PercentCalc::Expr(PercentExpr::intern(expr, ctx)))
+}
+
+/// `50vw` or `10vh` as an expression.
+fn bare_viewport_length(input: &str) -> Option<crate::calc::CalcExpr> {
+    ["vh", "vw"].into_iter().find_map(|suffix| {
+        let value = input.strip_suffix(suffix)?.trim().parse::<f32>().ok()?;
+        let unit = crate::calc::CalcUnit::parse(suffix)?;
+        Some(crate::calc::CalcExpr::Dimension(value, unit))
+    })
 }
 
 /// Parse one side of padding, margin or an inset, or a gap: a length, a percentage, or a `calc()`

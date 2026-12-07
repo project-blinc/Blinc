@@ -405,16 +405,24 @@ fn a_percentage_that_has_no_parent_size_or_has_no_valid_form_is_still_an_error()
     assert_eq!(result.errors.len(), 5, "{:?}", result.errors);
 }
 
-/// The length of a width at a parent size, or `None` when it is not one.
-fn width_at(css: &str, basis: f32) -> Option<f32> {
+/// The window that `width_at` and the other helpers lay out in.
+const WINDOW: (f32, f32) = (1000.0, 800.0);
+
+/// The length of a width at a parent size in a window, or `None` when it is not one.
+fn width_in(css: &str, basis: f32, window: (f32, f32)) -> Option<f32> {
     use crate::element_style::StyleDimension;
 
     match width_of(css)? {
-        StyleDimension::Calc(c) => Some(c.resolve(basis)),
+        StyleDimension::Calc(c) => Some(c.resolve(basis, window)),
         StyleDimension::Length(px) => Some(px),
         StyleDimension::Percent(share) => Some(share * basis),
         StyleDimension::Auto => None,
     }
+}
+
+/// The length of a width at a parent size, in the window `WINDOW`.
+fn width_at(css: &str, basis: f32) -> Option<f32> {
+    width_in(css, basis, WINDOW)
 }
 
 #[test]
@@ -540,7 +548,7 @@ fn padding_margin_gap_and_insets_take_min_max_and_clamp_with_a_percentage() {
     .unwrap();
     let a = sheet.get("a").unwrap();
     let at = |side: Option<SideLength>, basis| match side {
-        Some(SideLength::Calc(c)) => Some(c.resolve(basis)),
+        Some(SideLength::Calc(c)) => Some(c.resolve(basis, WINDOW)),
         Some(SideLength::Px(px)) => Some(px),
         None => None,
     };
@@ -602,20 +610,76 @@ fn a_percentage_in_a_math_function_is_an_error_where_a_length_has_no_parent_size
 }
 
 #[test]
-fn a_calc_over_viewport_units_has_no_value_before_the_window_exists() {
+fn a_viewport_length_in_a_size_waits_for_the_window_the_page_is_laid_out_in() {
+    // No window exists when the sheet is parsed, and the sheet still parses.
     super::with_viewport(0.0, 0.0);
 
-    for css in [
-        "#a { width: calc(100vw - 300px); }",
-        "#a { width: min(10px, 5vw); }",
-        "#a { width: clamp(100px, 50vh, 400px); }",
-        "#a { width: min(50%, 10vw); }",
-        "#a { width: calc(100% - 2vh); }",
-    ] {
-        let result = Stylesheet::parse_with_errors(css);
-        assert_eq!(result.errors.len(), 1, "{css}: {:?}", result.errors);
-        assert_eq!(width_of(css), None, "{css}");
-    }
+    let css = |value: &str| format!("#a {{ width: {value}; }}");
+    let at = |value: &str, basis, window| width_in(&css(value), basis, window);
+
+    assert_eq!(at("calc(100vw - 300px)", 0.0, (1000.0, 800.0)), Some(700.0));
+    assert_eq!(at("calc(100vw - 300px)", 0.0, (500.0, 800.0)), Some(200.0));
+    assert_eq!(at("50vw", 0.0, (1000.0, 800.0)), Some(500.0));
+    assert_eq!(at("25vh", 0.0, (1000.0, 800.0)), Some(200.0));
+    assert_eq!(at("25vh", 0.0, (1000.0, 400.0)), Some(100.0));
+    assert_eq!(at("min(10px, 5vw)", 0.0, (1000.0, 800.0)), Some(10.0));
+    assert_eq!(at("min(10px, 5vw)", 0.0, (100.0, 800.0)), Some(5.0));
+    assert_eq!(
+        at("clamp(100px, 50vh, 600px)", 0.0, (1000.0, 1200.0)),
+        Some(600.0)
+    );
+    assert_eq!(
+        at("clamp(100px, 50vh, 600px)", 0.0, (1000.0, 100.0)),
+        Some(100.0)
+    );
+
+    // With a percentage, the parent size and the window size both come from layout.
+    assert_eq!(at("min(50%, 10vw)", 400.0, (1000.0, 800.0)), Some(100.0));
+    assert_eq!(at("min(50%, 10vw)", 100.0, (1000.0, 800.0)), Some(50.0));
+    assert_eq!(at("min(50%, 10vw)", 400.0, (500.0, 800.0)), Some(50.0));
+    assert_eq!(at("calc(100% - 10vh)", 500.0, (1000.0, 800.0)), Some(420.0));
+
+    // A window that exists at parse time changes nothing: the value follows the layout window.
+    super::with_viewport(1000.0, 800.0);
+    assert_eq!(at("50vw", 0.0, (500.0, 800.0)), Some(250.0));
+
+    // `dvh` and `svw` are not units here, as before.
+    assert_eq!(width_of(&css("10dvh")), None);
+    assert_eq!(width_of(&css("10svw")), None);
+}
+
+#[test]
+fn a_viewport_length_in_spacing_follows_the_window_too() {
+    use crate::element_style::SideLength;
+
+    super::with_viewport(0.0, 0.0);
+    let sheet = Stylesheet::parse(
+        "#a { padding: 5vw; margin: 0 calc(2vw + 4px); gap: max(8px, 1vh); top: 10vh; }",
+    )
+    .unwrap();
+    let a = sheet.get("a").unwrap();
+    let at = |side: Option<SideLength>, window| match side {
+        Some(SideLength::Calc(c)) => Some(c.resolve(0.0, window)),
+        Some(SideLength::Px(px)) => Some(px),
+        None => None,
+    };
+    let (wide, narrow) = ((1000.0, 800.0), (500.0, 400.0));
+    let padding = a.padding.unwrap();
+    assert_eq!(at(padding.left, wide), Some(50.0));
+    assert_eq!(at(padding.left, narrow), Some(25.0));
+    let margin = a.margin.unwrap();
+    assert_eq!(at(margin.top, wide), Some(0.0));
+    assert_eq!(at(margin.right, wide), Some(24.0));
+    assert_eq!(at(margin.right, narrow), Some(14.0));
+    assert_eq!(at(a.gap, wide), Some(8.0));
+    assert_eq!(at(a.top, wide), Some(80.0));
+    assert_eq!(at(a.top, narrow), Some(40.0));
+}
+
+#[test]
+fn a_viewport_length_elsewhere_is_fixed_at_parse_time_and_needs_the_window() {
+    super::with_viewport(0.0, 0.0);
+
     assert_eq!(parse_css_px("calc(100vw - 300px)"), None);
     assert_eq!(parse_css_px("max(10px, 5vh)"), None);
     assert_eq!(parse_length_value("max(10px, 5vh)"), None);
@@ -626,27 +690,18 @@ fn a_calc_over_viewport_units_has_no_value_before_the_window_exists() {
 
     // A value with no viewport unit does not wait for a window.
     assert_eq!(parse_css_px("calc(100px - 40px)"), Some(60.0));
-    assert!(width_of("#a { width: calc(100% - 40px); }").is_some());
-}
 
-#[test]
-fn a_calc_over_viewport_units_resolves_against_the_window_once_it_exists() {
-    use crate::element_style::StyleDimension::Length;
+    // Other properties read the window when the sheet is parsed.
+    let sheet = Stylesheet::parse_with_errors("#a { font-size: calc(2vw); border-width: 1vh; }");
+    assert_eq!(sheet.errors.len(), 2, "{:?}", sheet.errors);
+    assert_eq!(sheet.stylesheet.get("a").and_then(|s| s.font_size), None);
 
     super::with_viewport(1000.0, 800.0);
-
-    assert_eq!(
-        width_of("#a { width: calc(100vw - 300px); }"),
-        Some(Length(700.0))
-    );
-    assert_eq!(
-        width_of("#a { width: min(10px, 5vw); }"),
-        Some(Length(10.0))
-    );
-    assert_eq!(
-        width_of("#a { width: clamp(100px, 50vh, 600px); }"),
-        Some(Length(400.0))
-    );
+    let sheet = Stylesheet::parse_with_errors("#a { font-size: calc(2vw); border-width: 1vh; }");
+    assert!(sheet.errors.is_empty(), "{:?}", sheet.errors);
+    let a = sheet.stylesheet.get("a").unwrap();
+    assert_eq!(a.font_size, Some(20.0));
+    assert_eq!(a.border_width, Some(8.0));
     assert_eq!(parse_css_px("calc(50vh - 20px)"), Some(380.0));
     assert_eq!(parse_css_px("max(10px, 5vh)"), Some(40.0));
     assert_eq!(parse_length_value("max(10px, 5vh)"), Some(40.0));
@@ -654,9 +709,4 @@ fn a_calc_over_viewport_units_resolves_against_the_window_once_it_exists() {
         try_parse_calc("calc(2vw)"),
         CalcParseResult::Static(v) if v == 20.0
     ));
-
-    // The viewport share is fixed when the value is made, and the percentage waits for layout.
-    let share = "#a { width: min(50%, 10vw); }";
-    assert_eq!(width_at(share, 400.0), Some(100.0));
-    assert_eq!(width_at(share, 100.0), Some(50.0));
 }

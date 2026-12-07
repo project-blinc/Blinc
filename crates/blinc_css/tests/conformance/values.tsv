@@ -29,8 +29,8 @@ width	10px	ok	ok
 width	50%	ok	ok	
 width	2em	reject	ok	blinc gap; edadd7d steps 1-2
 width	1.5rem	reject	ok	blinc gap; edadd7d steps 1-2
-width	10vw	reject	ok	blinc gap; edadd7d steps 1-2
-width	10vh	reject	ok	blinc gap; edadd7d steps 1-2
+width	10vw	ok	ok	
+width	10vh	ok	ok	
 width	10vmin	reject	ok	blinc gap; edadd7d steps 1-2
 width	10vmax	reject	ok	blinc gap; edadd7d steps 1-2
 width	10ch	reject	reject	
@@ -42,9 +42,9 @@ width	max-content	ok	reject	abi gap; edadd7d step 3
 width	min-content	reject	reject	
 width	calc(100% - 10px)	ok	ok	
 width	calc(2 * (1px + 3px))	ok	ok	
-width	min(10px, 5vw)	reject	ok	blinc gap; edadd7d steps 1-2
-width	max(10px, 5vw)	reject	ok	blinc gap; edadd7d steps 1-2
-width	clamp(10px, 5vw, 100px)	reject	ok	blinc gap; edadd7d steps 1-2
+width	min(10px, 5vw)	ok	ok	
+width	max(10px, 5vw)	ok	ok	
+width	clamp(10px, 5vw, 100px)	ok	ok	
 width	calc(100% / 3)	ok	ok	
 width	10dvh	reject	reject	
 width	10svw	reject	reject	

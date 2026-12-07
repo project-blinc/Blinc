@@ -165,6 +165,7 @@ fn text_measure_function(
     node_context: Option<&mut TextMeasureContext>,
     style: &Style,
     content_baseline: Option<f32>,
+    viewport: (f32, f32),
 ) -> LayoutOutput {
     let mut output = compute_leaf_layout(
         inputs,
@@ -177,8 +178,8 @@ fn text_measure_function(
 
     if let Some(baseline) = content_baseline {
         // taffy measures a baseline from the border-box top.
-        let lead_in = resolve_length(style.border.top, inputs.parent_size.width)
-            + resolve_length(style.padding.top, inputs.parent_size.width);
+        let lead_in = resolve_length(style.border.top, inputs.parent_size.width, viewport)
+            + resolve_length(style.padding.top, inputs.parent_size.width, viewport);
         output.baselines = Baselines::from_first(Some(lead_in + baseline));
     }
     output
@@ -186,12 +187,12 @@ fn text_measure_function(
 
 /// A border or padding length in pixels. A percentage resolves against
 /// the parent's width, as CSS specifies.
-fn resolve_length(length: LengthPercentage, basis: Option<f32>) -> f32 {
+fn resolve_length(length: LengthPercentage, basis: Option<f32>, viewport: (f32, f32)) -> f32 {
     match length.expand() {
         taffy::style::ExpandedLengthPercentage::Length(v) => v,
         taffy::style::ExpandedLengthPercentage::Percent(p) => basis.map_or(0.0, |b| p * b),
         taffy::style::ExpandedLengthPercentage::Calc(handle) => {
-            basis.map_or(0.0, |b| crate::calc_size::resolve(handle, b))
+            basis.map_or(0.0, |b| crate::calc_size::resolve(handle, b, viewport))
         }
         _ => 0.0,
     }
@@ -312,6 +313,21 @@ pub struct LayoutTree {
     changed: Vec<LayoutNodeId>,
     /// Counts layouts, to mark the nodes one lays out again.
     relayout_stamp: u32,
+    /// The size of the window the tree is laid out for, as (width, height): the space of the last
+    /// layout. A length in `vw` or `vh` resolves against it.
+    viewport: (f32, f32),
+    /// Whether any style the tree holds has a length that follows the window size. Such a node
+    /// lays out differently after a resize even when its parent's size is the same.
+    follows_viewport: bool,
+}
+
+/// The window size a layout in `space` is for. A side that is not definite keeps `before`.
+fn viewport_of(space: Size<AvailableSpace>, before: (f32, f32)) -> (f32, f32) {
+    let side = |space: AvailableSpace, before: f32| match space {
+        AvailableSpace::Definite(px) => px,
+        _ => before,
+    };
+    (side(space.width, before.0), side(space.height, before.1))
 }
 
 impl LayoutTree {
@@ -324,6 +340,8 @@ impl LayoutTree {
             laid_out: None,
             changed: Vec::new(),
             relayout_stamp: 0,
+            viewport: (0.0, 0.0),
+            follows_viewport: false,
         }
     }
 
@@ -344,6 +362,7 @@ impl LayoutTree {
     /// Create a new layout node with the given style
     pub fn create_node(&mut self, style: Style) -> LayoutNodeId {
         self.epoch = self.epoch.wrapping_add(1);
+        self.note_window_lengths(&style);
         self.nodes.insert(store::Node::new(style, None))
     }
 
@@ -353,6 +372,7 @@ impl LayoutTree {
     /// width during layout, enabling proper multi-line height calculation.
     pub fn create_text_node(&mut self, style: Style, context: TextMeasureContext) -> LayoutNodeId {
         self.epoch = self.epoch.wrapping_add(1);
+        self.note_window_lengths(&style);
         self.nodes.insert(store::Node::new(style, Some(context)))
     }
 
@@ -384,8 +404,14 @@ impl LayoutTree {
         self.nodes.get(id).and_then(|node| node.context.as_ref())
     }
 
+    /// Remember that the tree holds a length that follows the window size.
+    fn note_window_lengths(&mut self, style: &Style) {
+        self.follows_viewport |= crate::calc_size::style_follows_window(style);
+    }
+
     /// Set the style for a node
     pub fn set_style(&mut self, id: LayoutNodeId, style: Style) {
+        self.note_window_lengths(&style);
         let Some(node) = self.nodes.get_mut(id) else {
             return;
         };
@@ -443,6 +469,14 @@ impl LayoutTree {
         let same = self.laid_out == Some((root, available_space));
         if same && self.changed.is_empty() && !self.nodes[root].cache.is_empty() {
             return;
+        }
+        let viewport = viewport_of(available_space, self.viewport);
+        if viewport != self.viewport {
+            self.viewport = viewport;
+            if self.follows_viewport {
+                // A node whose parent keeps its size would answer from its cache.
+                self.clear_all_caches();
+            }
         }
         self.epoch = self.epoch.wrapping_add(1);
         self.laid_out = Some((root, available_space));
@@ -732,5 +766,92 @@ impl Drop for LayoutTree {
 impl Default for LayoutTree {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod viewport_tests {
+    use super::*;
+
+    #[test]
+    fn the_window_of_a_layout_is_its_space_and_an_open_side_keeps_the_last() {
+        let space = |width, height| Size { width, height };
+        let definite = AvailableSpace::Definite;
+        assert_eq!(
+            viewport_of(space(definite(800.0), definite(600.0)), (1.0, 2.0)),
+            (800.0, 600.0)
+        );
+        assert_eq!(
+            viewport_of(
+                space(AvailableSpace::MaxContent, definite(600.0)),
+                (1.0, 2.0)
+            ),
+            (1.0, 600.0)
+        );
+        assert_eq!(
+            viewport_of(
+                space(definite(800.0), AvailableSpace::MinContent),
+                (1.0, 2.0)
+            ),
+            (800.0, 2.0)
+        );
+    }
+
+    #[test]
+    fn a_node_laid_out_again_on_its_own_keeps_the_window_of_the_last_layout() {
+        use taffy::style::Dimension;
+
+        let sheet = crate::css_parser::Stylesheet::parse(".b { width: 50vw; }").unwrap();
+        let mut node = Style::default();
+        crate::renderer::RenderTree::apply_element_style_to_taffy(
+            &mut node,
+            sheet.get_class("b").unwrap(),
+        );
+        node.size.height = Dimension::length(20.0);
+        let fixed = |width, height| Style {
+            size: Size {
+                width: Dimension::length(width),
+                height: Dimension::length(height),
+            },
+            ..Style::default()
+        };
+
+        let mut tree = LayoutTree::new();
+        let root = tree.create_node(fixed(500.0, 300.0));
+        let parent = tree.create_node(fixed(400.0, 100.0));
+        let leaf = tree.create_node(node.clone());
+        tree.add_child(root, parent);
+        tree.add_child(parent, leaf);
+        let space = Size {
+            width: AvailableSpace::Definite(500.0),
+            height: AvailableSpace::Definite(300.0),
+        };
+        tree.compute_layout(root, space);
+        assert_eq!(tree.get_layout(leaf).unwrap().size.width, 250.0);
+
+        // The parent keeps its size, so only the leaf is asked again.
+        node.size.height = Dimension::length(30.0);
+        tree.set_style(leaf, node);
+        tree.compute_layout(root, space);
+        let laid = tree.get_layout(leaf).unwrap();
+        assert_eq!((laid.size.width, laid.size.height), (250.0, 30.0));
+    }
+
+    #[test]
+    fn a_padding_in_vw_above_a_text_baseline_takes_the_window() {
+        let sheet = crate::css_parser::Stylesheet::parse(".t { padding-top: 10vw; }").unwrap();
+        let mut style = Style::default();
+        crate::renderer::RenderTree::apply_element_style_to_taffy(
+            &mut style,
+            sheet.get_class("t").unwrap(),
+        );
+        assert_eq!(
+            resolve_length(style.padding.top, Some(400.0), (500.0, 300.0)),
+            50.0
+        );
+        assert_eq!(
+            resolve_length(style.padding.top, Some(400.0), (200.0, 300.0)),
+            20.0
+        );
     }
 }

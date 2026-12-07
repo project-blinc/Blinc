@@ -1,14 +1,16 @@
-//! Sizes that depend on the parent, such as `calc(100% - 40px)` or `min(50%, 300px)`.
+//! Sizes that depend on the parent or on the window, such as `calc(100% - 40px)`,
+//! `min(50%, 300px)` or `calc(100vw - 300px)`.
 //!
 //! Taffy takes such a size as a handle that it passes back, with the size of the parent, to the
-//! tree that is laying out. Each distinct value is allocated once and lives as long as the
+//! tree that is laying out. The tree adds the size of the window. Each distinct value is allocated once and lives as long as the
 //! process, so a handle is valid in any copy of any style, and two equal values have equal
 //! handles.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
-use taffy::style::{Dimension, LengthPercentage, LengthPercentageAuto};
+use taffy::style::{CompactLength, Dimension, LengthPercentage, LengthPercentageAuto, Style};
 
 use crate::element_style::{PercentCalc, SideLength, StyleDimension};
 
@@ -25,7 +27,14 @@ enum Key {
 
 static CALCS: Mutex<Option<HashMap<Key, &'static Interned>>> = Mutex::new(None);
 
+/// Whether any handle that follows the window size exists. While none does, no style is searched
+/// for one.
+static VIEWPORT_HANDLES: AtomicBool = AtomicBool::new(false);
+
 fn handle(calc: PercentCalc) -> *const () {
+    if calc.uses_viewport() {
+        VIEWPORT_HANDLES.store(true, Ordering::Relaxed);
+    }
     let mut guard = CALCS.lock().unwrap_or_else(|e| e.into_inner());
     let calcs = guard.get_or_insert_with(HashMap::new);
     let key = match calc {
@@ -38,14 +47,58 @@ fn handle(calc: PercentCalc) -> *const () {
     std::ptr::from_ref(interned).cast()
 }
 
-/// The length of the size `handle` stands for, in a parent of size `basis`.
+/// The length of the size `handle` stands for, in a parent of size `basis` and a window of size
+/// `viewport`, as (width, height).
 ///
 /// `handle` must come from this module: the styles of a tree hold no other calc handle.
-pub(crate) fn resolve(handle: *const (), basis: f32) -> f32 {
+pub(crate) fn resolve(handle: *const (), basis: f32, viewport: (f32, f32)) -> f32 {
     // SAFETY: `handle` points to an `Interned` that `handle()` leaked, so it is valid and
     // aligned for the rest of the process.
     let interned = unsafe { &*handle.cast::<Interned>() };
-    interned.0.resolve(basis)
+    interned.0.resolve(basis, viewport)
+}
+
+/// Whether a length is a handle for a size that follows the window.
+fn follows_window(length: CompactLength) -> bool {
+    // SAFETY: as in `resolve`, a calc handle in a style comes from `handle()`.
+    length.is_calc()
+        && unsafe { &*length.calc_value().cast::<Interned>() }
+            .0
+            .uses_viewport()
+}
+
+/// Whether any length of `style` follows the window size, so that the style lays out differently
+/// when the window is resized.
+pub(crate) fn style_follows_window(style: &Style) -> bool {
+    if !VIEWPORT_HANDLES.load(Ordering::Relaxed) {
+        return false;
+    }
+    let dimensions = [style.size.width, style.size.height, style.flex_basis];
+    let with_auto = [
+        style.min_size.width,
+        style.min_size.height,
+        style.max_size.width,
+        style.max_size.height,
+        style.margin.left,
+        style.margin.right,
+        style.margin.top,
+        style.margin.bottom,
+        style.inset.left,
+        style.inset.right,
+        style.inset.top,
+        style.inset.bottom,
+    ];
+    let plain = [
+        style.padding.left,
+        style.padding.right,
+        style.padding.top,
+        style.padding.bottom,
+        style.gap.width,
+        style.gap.height,
+    ];
+    dimensions.iter().any(|d| follows_window(d.into_raw()))
+        || with_auto.iter().any(|d| follows_window(d.into_raw()))
+        || plain.iter().any(|d| follows_window(d.into_raw()))
 }
 
 /// The taffy size for a CSS dimension.
@@ -103,8 +156,8 @@ mod tests {
         let a = handle(calc(1.0, -40.0));
         assert_eq!(a, handle(calc(1.0, -40.0)));
         assert_ne!(a, handle(calc(1.0, -41.0)));
-        assert_eq!(resolve(a, 500.0), 460.0);
-        assert_eq!(resolve(handle(calc(0.25, 2.0)), 400.0), 102.0);
+        assert_eq!(resolve(a, 500.0, (0.0, 0.0)), 460.0);
+        assert_eq!(resolve(handle(calc(0.25, 2.0)), 400.0, (0.0, 0.0)), 102.0);
     }
 
     #[test]
@@ -496,8 +549,8 @@ mod tests {
         assert_ne!(a, handle(width_calc("min(50%, 301px)")));
         assert_ne!(a, handle(calc(0.5, 300.0)));
         assert_eq!(a as usize & 0b111, 0);
-        assert_eq!(resolve(a, 400.0), 200.0);
-        assert_eq!(resolve(a, 1000.0), 300.0);
+        assert_eq!(resolve(a, 400.0, (0.0, 0.0)), 200.0);
+        assert_eq!(resolve(a, 1000.0, (0.0, 0.0)), 300.0);
     }
 
     #[test]
@@ -679,5 +732,163 @@ mod tests {
         assert_ne!(result, UpdateResult::NoChanges);
         tree.compute_layout(500.0, 300.0);
         assert_eq!(position_of(&tree, "child"), (6.0, 6.0));
+    }
+
+    #[test]
+    fn a_width_in_vw_and_a_height_in_vh_follow_the_window() {
+        // The sheet is parsed here with no window set, and the lengths wait for the layout.
+        let mut tree = laid_out(
+            ".box { width: 50vw; height: calc(50vh - 10px); }",
+            500.0,
+            300.0,
+        );
+        assert_eq!(size_of(&tree), (250.0, 140.0));
+        assert!(tree.resize_in_place(300.0, 200.0));
+        assert_eq!(size_of(&tree), (150.0, 90.0));
+        assert!(tree.resize_in_place(800.0, 600.0));
+        assert_eq!(size_of(&tree), (400.0, 290.0));
+    }
+
+    /// A page whose box sits in a parent of a fixed size, which a resize does not change.
+    fn fixed_parent(css: &str, w: f32, h: f32) -> RenderTree {
+        let page = div().w(w).h(h).child(
+            div()
+                .w(400.0)
+                .h(100.0)
+                .child(div().id("box").class("box").h(20.0)),
+        );
+        let mut tree = RenderTree::from_element(&page);
+        tree.set_stylesheet(Stylesheet::parse(css).expect("css"));
+        tree.apply_all_stylesheet_styles();
+        tree.compute_layout(w, h);
+        tree
+    }
+
+    #[test]
+    fn a_node_whose_parent_keeps_its_size_still_follows_the_window() {
+        let mut tree = fixed_parent(".box { width: 50vw; }", 500.0, 300.0);
+        assert_eq!(size_of(&tree).0, 250.0);
+        assert!(tree.resize_in_place(300.0, 300.0));
+        assert_eq!(size_of(&tree).0, 150.0);
+    }
+
+    #[test]
+    fn a_layout_for_another_size_gives_the_window_to_the_lengths_too() {
+        let mut tree = fixed_parent(".box { width: 50vw; }", 500.0, 300.0);
+        assert_eq!(size_of(&tree).0, 250.0);
+        // The root is not resized: only the space the layout is for changes.
+        tree.compute_layout(300.0, 300.0);
+        assert_eq!(size_of(&tree).0, 150.0);
+        tree.compute_layout(500.0, 300.0);
+        assert_eq!(size_of(&tree).0, 250.0);
+    }
+
+    #[test]
+    fn min_and_max_width_in_vw_follow_the_window() {
+        let mut tree = laid_out(".box { width: 100%; max-width: 40vw; }", 500.0, 300.0);
+        assert_eq!(size_of(&tree).0, 200.0);
+        assert!(tree.resize_in_place(300.0, 300.0));
+        assert_eq!(size_of(&tree).0, 120.0);
+
+        let mut tree = laid_out(".box { width: 10px; min-width: 40vw; }", 500.0, 300.0);
+        assert_eq!(size_of(&tree).0, 200.0);
+        assert!(tree.resize_in_place(300.0, 300.0));
+        assert_eq!(size_of(&tree).0, 120.0);
+    }
+
+    #[test]
+    fn padding_margin_and_gap_in_vw_follow_the_window() {
+        let mut tree = boxed(".box { padding: 5vw; }", 500.0, 300.0);
+        assert_eq!(position_of(&tree, "child"), (25.0, 25.0));
+        assert!(tree.resize_in_place(300.0, 300.0));
+        assert_eq!(position_of(&tree, "child"), (15.0, 15.0));
+
+        let mut tree = boxed(
+            ".box { margin-left: 10vw; margin-top: 10vh; }",
+            500.0,
+            300.0,
+        );
+        assert_eq!(position_of(&tree, "child"), (50.0, 30.0));
+        assert!(tree.resize_in_place(300.0, 200.0));
+        assert_eq!(position_of(&tree, "child"), (30.0, 20.0));
+
+        let mut tree = boxed(".box { display: flex; gap: 10vw; }", 500.0, 300.0);
+        assert_eq!(position_of(&tree, "second").0, 10.0 + 50.0);
+        assert!(tree.resize_in_place(300.0, 300.0));
+        assert_eq!(position_of(&tree, "second").0, 10.0 + 30.0);
+    }
+
+    #[test]
+    fn an_inset_in_vh_moves_a_positioned_box_with_the_window() {
+        let css = ".box { position: absolute; left: 10vw; top: 10vh; width: 20px; }";
+        let mut tree = laid_out(css, 500.0, 300.0);
+        let b = tree
+            .get_absolute_bounds(tree.query_by_id("box").unwrap())
+            .unwrap();
+        assert_eq!((b.x, b.y), (50.0, 30.0));
+        assert!(tree.resize_in_place(300.0, 200.0));
+        let b = tree
+            .get_absolute_bounds(tree.query_by_id("box").unwrap())
+            .unwrap();
+        assert_eq!((b.x, b.y), (30.0, 20.0));
+    }
+
+    #[test]
+    fn a_percentage_and_a_window_length_in_one_expression_take_both_sizes() {
+        let mut tree = laid_out(".box { width: min(50%, 20vw); }", 500.0, 300.0);
+        assert_eq!(size_of(&tree).0, 100.0);
+        assert!(tree.resize_in_place(300.0, 300.0));
+        assert_eq!(size_of(&tree).0, 60.0);
+        assert!(tree.resize_in_place(100.0, 300.0));
+        assert_eq!(size_of(&tree).0, 20.0);
+    }
+
+    #[test]
+    fn a_style_follows_the_window_when_one_of_its_lengths_does() {
+        let follows = |declaration: &str| {
+            let sheet = Stylesheet::parse(&format!(".x {{ {declaration} }}")).expect("css");
+            let mut style = taffy::Style::default();
+            RenderTree::apply_element_style_to_taffy(&mut style, sheet.get_class("x").unwrap());
+            style_follows_window(&style)
+        };
+        for property in [
+            "width",
+            "height",
+            "min-width",
+            "min-height",
+            "max-width",
+            "max-height",
+            "flex-basis",
+            "margin-left",
+            "margin-right",
+            "margin-top",
+            "margin-bottom",
+            "padding-left",
+            "padding-right",
+            "padding-top",
+            "padding-bottom",
+            "top",
+            "right",
+            "bottom",
+            "left",
+            "gap",
+            "row-gap",
+            "column-gap",
+        ] {
+            assert!(
+                follows(&format!("{property}: calc(2vw + 1px);")),
+                "{property}"
+            );
+        }
+        for declaration in [
+            "width: 50%;",
+            "padding: 4px;",
+            "width: min(50%, 300px);",
+            "gap: max(2px, 3%);",
+            "margin: calc(100% - 4px) 0;",
+        ] {
+            assert!(!follows(declaration), "{declaration}");
+        }
+        assert!(!style_follows_window(&taffy::Style::default()));
     }
 }

@@ -224,9 +224,9 @@ pub enum StylePosition {
     Sticky,
 }
 
-/// A length that is a share of the parent combined with other values, as a `calc()` or a math
-/// function that holds a percentage comes to. The parent size is the basis, known when the page
-/// is laid out.
+/// A length that depends on the size of the parent or of the window, as a `calc()` or a math
+/// function that holds a percentage, a `vw` or a `vh` comes to. The layout step knows both
+/// sizes: the parent size is the basis, and the window size is the viewport.
 #[derive(Clone, Copy, Debug)]
 pub enum PercentCalc {
     /// `percent * basis + px`, such as `calc(100% - 40px)`
@@ -236,7 +236,8 @@ pub enum PercentCalc {
         /// The fixed part, in pixels
         px: f32,
     },
-    /// Any other use of a percentage that CSS allows, such as `min(50%, 300px)`
+    /// Any other use of a percentage that CSS allows, such as `min(50%, 300px)`, and any length
+    /// in `vw` or `vh`, such as `calc(100vw - 300px)`
     Expr(&'static PercentExpr),
 }
 
@@ -246,11 +247,20 @@ impl PercentCalc {
         Self::Linear { percent, px }
     }
 
-    /// The length for a parent of size `basis`.
-    pub fn resolve(self, basis: f32) -> f32 {
+    /// The length for a parent of size `basis` in a window of size `viewport`, as (width,
+    /// height).
+    pub fn resolve(self, basis: f32, viewport: (f32, f32)) -> f32 {
         match self {
             Self::Linear { percent, px } => percent * basis + px,
-            Self::Expr(expr) => expr.eval(basis),
+            Self::Expr(expr) => expr.eval(basis, viewport),
+        }
+    }
+
+    /// Whether the length changes with the window size.
+    pub fn uses_viewport(self) -> bool {
+        match self {
+            Self::Linear { .. } => false,
+            Self::Expr(expr) => expr.uses_viewport(),
         }
     }
 }
@@ -268,12 +278,14 @@ impl PartialEq for PercentCalc {
     }
 }
 
-/// An expression with a percentage that `percent * basis + px` cannot hold. Viewport and font
-/// units are fixed when it is made, and the percentage is left for the layout step.
+/// An expression that `percent * basis + px` cannot hold. Font units are fixed when it is made.
+/// The percentage and the viewport units are left for the layout step.
 #[derive(Debug)]
 pub struct PercentExpr {
     expr: CalcExpr,
-    ctx: CalcContext,
+    font_size: f32,
+    root_font_size: f32,
+    uses_viewport: bool,
 }
 
 type ExprTable = HashMap<String, &'static PercentExpr>;
@@ -281,33 +293,43 @@ type ExprTable = HashMap<String, &'static PercentExpr>;
 static EXPRS: Mutex<Option<ExprTable>> = Mutex::new(None);
 
 impl PercentExpr {
-    /// The one allocation for this expression and the units in `ctx`. It lives as long as the
-    /// process, so equal expressions give the same reference.
+    /// The one allocation for this expression and the font units in `ctx`. It lives as long as
+    /// the process, so equal expressions give the same reference.
     pub fn intern(expr: CalcExpr, ctx: &CalcContext) -> &'static PercentExpr {
-        let ctx = CalcContext {
-            viewport_width: ctx.viewport_width,
-            viewport_height: ctx.viewport_height,
-            font_size: ctx.font_size,
-            root_font_size: ctx.root_font_size,
-            ..CalcContext::default()
-        };
         let key = format!(
-            "{expr:?}|{}|{}|{}|{}",
-            ctx.viewport_width.to_bits(),
-            ctx.viewport_height.to_bits(),
+            "{expr:?}|{}|{}",
             ctx.font_size.to_bits(),
             ctx.root_font_size.to_bits()
         );
         let mut guard = EXPRS.lock().unwrap_or_else(|e| e.into_inner());
         let table = guard.get_or_insert_with(HashMap::new);
-        table
-            .entry(key)
-            .or_insert_with(|| Box::leak(Box::new(PercentExpr { expr, ctx })))
+        table.entry(key).or_insert_with(|| {
+            Box::leak(Box::new(PercentExpr {
+                uses_viewport: expr.uses_viewport_units(),
+                expr,
+                font_size: ctx.font_size,
+                root_font_size: ctx.root_font_size,
+            }))
+        })
     }
 
-    /// The length for a parent of size `basis`.
-    pub fn eval(&self, basis: f32) -> f32 {
-        self.expr.eval_with(&self.ctx, basis)
+    /// The length for a parent of size `basis` in a window of size `viewport`, as (width,
+    /// height).
+    pub fn eval(&self, basis: f32, viewport: (f32, f32)) -> f32 {
+        let ctx = CalcContext {
+            parent_size: basis,
+            viewport_width: viewport.0,
+            viewport_height: viewport.1,
+            font_size: self.font_size,
+            root_font_size: self.root_font_size,
+            ..CalcContext::default()
+        };
+        self.expr.eval_with(&ctx, basis)
+    }
+
+    /// Whether the length changes with the window size.
+    pub fn uses_viewport(&self) -> bool {
+        self.uses_viewport
     }
 }
 

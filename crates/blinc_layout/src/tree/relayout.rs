@@ -174,6 +174,7 @@ impl LayoutTree {
         let asked = std::mem::take(&mut node.asked);
         let mut pass = Pass {
             nodes: &mut self.nodes,
+            viewport: self.viewport,
         };
         let mut overflow = None;
         let same = asked.iter().all(|(input, old)| {
@@ -194,6 +195,7 @@ impl LayoutTree {
     pub(super) fn layout_from(&mut self, root: LayoutNodeId, space: Size<AvailableSpace>) {
         let mut pass = Pass {
             nodes: &mut self.nodes,
+            viewport: self.viewport,
         };
         compute_root_layout(&mut pass, tid(root), space);
         round_subtree(&mut self.nodes, root, (0.0, 0.0));
@@ -213,6 +215,14 @@ impl LayoutTree {
         round_subtree(&mut self.nodes, id, (x, y));
     }
 
+    /// Clear the cache of every node, so the next layout asks everything afresh.
+    pub(super) fn clear_all_caches(&mut self) {
+        let ids: Vec<LayoutNodeId> = self.nodes.keys().collect();
+        for id in ids {
+            clear_cache(&mut self.nodes, id);
+        }
+    }
+
     /// Lay the tree out from scratch and log every node whose layout differs from the one the
     /// last layout left. The number of nodes that differ.
     pub fn check_from_scratch(&mut self, root: LayoutNodeId, space: Size<AvailableSpace>) -> usize {
@@ -225,10 +235,7 @@ impl LayoutTree {
             before.push((id, node.layout));
             stack.extend(node.children.iter().copied());
         }
-        let ids: Vec<LayoutNodeId> = self.nodes.keys().collect();
-        for id in ids {
-            clear_cache(&mut self.nodes, id);
-        }
+        self.clear_all_caches();
         self.layout_from(root, space);
         let mut differ = 0;
         for (id, old) in before {
