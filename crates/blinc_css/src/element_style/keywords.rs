@@ -3,6 +3,11 @@
 //! One enum per CSS property whose value comes from a fixed set of
 //! keywords, plus `SpacingRect` for the four-sided shorthands.
 
+use std::collections::HashMap;
+use std::sync::Mutex;
+
+use crate::calc::{CalcContext, CalcExpr};
+
 /// Text decoration line types
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TextDecoration {
@@ -80,10 +85,7 @@ pub enum SideLength {
 impl SideLength {
     /// A share of the parent (0.0-1.0).
     pub fn percent(share: f32) -> Self {
-        Self::Calc(PercentCalc {
-            percent: share,
-            px: 0.0,
-        })
+        Self::Calc(PercentCalc::linear(share, 0.0))
     }
 
     /// The pixels, if this is a plain length.
@@ -222,20 +224,90 @@ pub enum StylePosition {
     Sticky,
 }
 
-/// A length of the form `percent * basis + px`, which is what a `calc()` that holds a percentage
-/// comes to. The basis is the size of the parent, known when the page is laid out.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct PercentCalc {
-    /// The share of the basis (0.0-1.0)
-    pub percent: f32,
-    /// The fixed part, in pixels
-    pub px: f32,
+/// A length that is a share of the parent combined with other values, as a `calc()` or a math
+/// function that holds a percentage comes to. The parent size is the basis, known when the page
+/// is laid out.
+#[derive(Clone, Copy, Debug)]
+pub enum PercentCalc {
+    /// `percent * basis + px`, such as `calc(100% - 40px)`
+    Linear {
+        /// The share of the basis (0.0-1.0)
+        percent: f32,
+        /// The fixed part, in pixels
+        px: f32,
+    },
+    /// Any other use of a percentage that CSS allows, such as `min(50%, 300px)`
+    Expr(&'static PercentExpr),
 }
 
 impl PercentCalc {
+    /// `percent * basis + px`.
+    pub fn linear(percent: f32, px: f32) -> Self {
+        Self::Linear { percent, px }
+    }
+
     /// The length for a parent of size `basis`.
     pub fn resolve(self, basis: f32) -> f32 {
-        self.percent * basis + self.px
+        match self {
+            Self::Linear { percent, px } => percent * basis + px,
+            Self::Expr(expr) => expr.eval(basis),
+        }
+    }
+}
+
+impl PartialEq for PercentCalc {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Linear { percent: a, px: b }, Self::Linear { percent: c, px: d }) => {
+                a == c && b == d
+            }
+            // Equal expressions share one allocation.
+            (Self::Expr(a), Self::Expr(b)) => std::ptr::eq(*a, *b),
+            _ => false,
+        }
+    }
+}
+
+/// An expression with a percentage that `percent * basis + px` cannot hold. Viewport and font
+/// units are fixed when it is made, and the percentage is left for the layout step.
+#[derive(Debug)]
+pub struct PercentExpr {
+    expr: CalcExpr,
+    ctx: CalcContext,
+}
+
+type ExprTable = HashMap<String, &'static PercentExpr>;
+
+static EXPRS: Mutex<Option<ExprTable>> = Mutex::new(None);
+
+impl PercentExpr {
+    /// The one allocation for this expression and the units in `ctx`. It lives as long as the
+    /// process, so equal expressions give the same reference.
+    pub fn intern(expr: CalcExpr, ctx: &CalcContext) -> &'static PercentExpr {
+        let ctx = CalcContext {
+            viewport_width: ctx.viewport_width,
+            viewport_height: ctx.viewport_height,
+            font_size: ctx.font_size,
+            root_font_size: ctx.root_font_size,
+            ..CalcContext::default()
+        };
+        let key = format!(
+            "{expr:?}|{}|{}|{}|{}",
+            ctx.viewport_width.to_bits(),
+            ctx.viewport_height.to_bits(),
+            ctx.font_size.to_bits(),
+            ctx.root_font_size.to_bits()
+        );
+        let mut guard = EXPRS.lock().unwrap_or_else(|e| e.into_inner());
+        let table = guard.get_or_insert_with(HashMap::new);
+        table
+            .entry(key)
+            .or_insert_with(|| Box::leak(Box::new(PercentExpr { expr, ctx })))
+    }
+
+    /// The length for a parent of size `basis`.
+    pub fn eval(&self, basis: f32) -> f32 {
+        self.expr.eval_with(&self.ctx, basis)
     }
 }
 

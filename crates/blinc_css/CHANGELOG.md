@@ -25,7 +25,10 @@
 - `ElementStyle::inset_shadow`, `inset_shadow_stack` and `shadow_inner` set inset shadows, and `shadow_none` clears them.
 
 ### Fixed
-- A `calc()` that holds a percentage, such as `width: calc(100% - 40px)`, is a share of the parent plus a length. It was a length with the percentage taken as 0. `StyleDimension::Calc` holds it. A `calc()` with a percentage in `border-width` is an error, where it was 0 px, and so is a percentage under `min()`, `max()` or `clamp()`. `calc()` in `width` and `height` reads viewport units against the window, as the other lengths do.
+- A `calc()` that holds a percentage, such as `width: calc(100% - 40px)`, is a size that depends on the parent. It was a length with the percentage taken as 0. `StyleDimension::Calc` holds it as a `PercentCalc`: `Linear` for a share of the parent plus pixels, and `Expr` for a percentage under `min`, `max` or `clamp`. A `calc()` with a percentage in `border-width` is an error, where it was 0 px. `calc()` in `width` and `height` reads viewport units against the window, as the other lengths do.
+- `min()`, `max()` and `clamp()` are values wherever `calc()` is, with a percentage or without one, so `width: clamp(200px, 50%, 600px)`, `padding: max(8px, 2%)` and `font-size: max(14px, 1rem)` parse. They were reported as invalid unless they sat inside `calc()`, and a percentage under them was an error. A percentage that multiplies or divides by another percentage, or sits in `mix()`, `smoothstep()`, `step()` or `remap()`, is still an error.
+- `font-size`, `line-height`, `stroke-width` and the other properties that read a plain length take `calc()` and the math functions. They took neither.
+- `clamp()` whose lower bound is above its upper bound gives the lower bound, as in CSS. It panicked.
 - `padding`, `margin`, `gap`, `row-gap`, `column-gap`, `top`, `right`, `bottom`, `left` and `inset` take a percentage, or a `calc()` with one. They were pixels only, and rejected `padding: 5%` and `top: 50%`.
 - A `padding` or `margin` with two to four values keeps a `calc()` that holds spaces as one value. `padding: 0 calc(4px * 4)` set no padding, and `margin` with such a value was reported as invalid.
 - `word-spacing` is read, as `normal`, a length or an `em`.

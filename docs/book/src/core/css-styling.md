@@ -1409,13 +1409,17 @@ rotate: calc(env(pointer-x) * 25deg);
 | `max` | `max(a, b)` | Larger of two values |
 | `clamp` | `clamp(min, val, max)` | Constrain value to range |
 
+You can use a math function directly as a property value, or inside `calc()`. `min()` and `max()` take two values, where CSS allows more. If the `min` of `clamp()` is above its `max`, the `min` wins, as in CSS.
+
 ```css
 #card {
     width: clamp(200px, 50%, 600px);
-    font-size: min(2em, 24px);
+    font-size: max(14px, 1rem);
     padding: max(8px, 2%);
 }
 ```
+
+A `%` inside these functions means what it means elsewhere: the property decides which size it is a share of, as [Percentage Values](#percentage-values) describes.
 
 ### Blinc Extension Functions
 
@@ -1487,7 +1491,7 @@ A percentage is a share of another size, and `calc()` can add a length to it. Th
 - `height`, `min-height` and `max-height`: the height of the parent.
 - `flex-basis`: the size of the parent along the flex direction, which is its width for a row and its height for a column.
 - `padding` and `margin`, on every side including top and bottom: the width of the parent, as in CSS.
-- `left` and `right`: the width of the parent. `top` and `bottom`: its height.
+- `left` and `right`: the width of the parent. `top` and `bottom`: its height. A sticky element is an exception, described at the end of this section.
 - `column-gap`: the content width of the container that sets the gap, which is its width without padding. `row-gap`: its content height. `gap` sets both.
 
 Blinc works out a percentage each time it lays out the page. For example, a box with `width: 50%` stays half as wide as its parent when the window is resized.
@@ -1500,7 +1504,7 @@ A percentage in `row-gap` is a share of the height of the container. Give the co
     padding: 5%;
     margin-left: calc(10% + 4px);
     display: flex;
-    gap: 2%;
+    column-gap: 2%;
 }
 
 .card {
@@ -1514,26 +1518,37 @@ A percentage in `row-gap` is a share of the height of the container. Give the co
 }
 ```
 
-A `calc()` with a percentage must add up to one percentage and one length, such as `50% - 20px` or `50% - 1rem`. A part can be zero, so `50% + 10%` is valid: it is 60% and 0px. You can add and subtract, and you can multiply or divide by a number that has no unit.
-
-Blinc reports an error for a `%` inside `min()`, `max()` or `clamp()`, and for a `%` multiplied by another `%`:
+A `calc()` or a math function can hold a percentage in the ways CSS allows. You can add and subtract, and you can multiply or divide by a number that has no unit. You can also choose between values with `min()`, `max()` and `clamp()`. These all work:
 
 ```css
-width: calc(min(50%, 300px));  /* error */
-width: calc(50% * 50%);        /* error */
+width: calc(100% - 40px);
+width: min(50%, 300px);
+width: clamp(200px, 50%, 600px);
+padding: max(8px, 2%);
 ```
 
-Blinc reads a `calc()` as one percentage plus one length, so it cannot take a `%` inside `min()`, `max()` or `clamp()`, which browsers accept. CSS also rejects a `%` multiplied by a `%`. A `min()`, `max()` or `clamp()` used on its own, with no `calc()` around it, is an error too. To limit a percentage width, put the percentage on `width` and the limit on `max-width`: `width: 50%` with `max-width: 300px`.
+Blinc reports an error in these cases:
+
+- A `%` multiplies or divides by another `%`.
+- A `%` is inside one of Blinc's own functions: `mix()`, `smoothstep()`, `step()` or `remap()`. [Blinc Extension Functions](#blinc-extension-functions) describes them.
+- A `%` is in the same `calc()` as an [`env()`](../advanced/pointer-query.md) pointer variable.
+
+For example:
+
+```css
+width: calc(50% * 50%);        /* error */
+width: calc(100px / 50%);      /* error */
+width: calc(mix(0, 1, 50%) * 100px);  /* error */
+```
 
 An error drops the declaration. `Stylesheet::parse_with_errors` returns it in its list of errors, as [Error Handling](#error-handling) describes, and the rest of the rule still applies.
 
 `border-width` takes no percentage, as in CSS, so a `%` in it is an error too.
 
-Three more cases report no error:
+A percentage has no effect, and gives no error, in these two places:
 
-- Keyframes and transitions animate pixel lengths only. A percentage in a keyframe is left out of the animation, so the animation does not change that side.
-- On a `position: sticky` element, `top` is a distance in pixels from the top of the scroll container. The element scrolls until it reaches that distance and then stays there. A percentage in `top` sets no distance, so the element scrolls away like any other element.
-- On a `position: sticky` element, `bottom`, `left` and `right` have no effect, with any value.
+- Keyframes and transitions animate pixel lengths only. A percentage in a keyframe is not animated.
+- On a `position: sticky` element, `top` is a distance in pixels from the top of the scroll container. The element scrolls until it reaches that distance and then stays there. A percentage in `top` sets no distance, so the element scrolls away like any other. `bottom`, `left` and `right` have no effect, with any value.
 
 ---
 

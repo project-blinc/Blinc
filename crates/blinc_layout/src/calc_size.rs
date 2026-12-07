@@ -1,4 +1,4 @@
-//! Sizes that are a share of the parent plus a length, such as `calc(100% - 40px)`.
+//! Sizes that depend on the parent, such as `calc(100% - 40px)` or `min(50%, 300px)`.
 //!
 //! Taffy takes such a size as a handle that it passes back, with the size of the parent, to the
 //! tree that is laying out. Each distinct value is allocated once and lives as long as the
@@ -16,12 +16,22 @@ use crate::element_style::{PercentCalc, SideLength, StyleDimension};
 #[repr(align(8))]
 struct Interned(PercentCalc);
 
-static CALCS: Mutex<Option<HashMap<(u32, u32), &'static Interned>>> = Mutex::new(None);
+/// What makes two calcs the same handle: the bits of a linear one, the address of an expression.
+#[derive(PartialEq, Eq, Hash)]
+enum Key {
+    Linear(u32, u32),
+    Expr(usize),
+}
+
+static CALCS: Mutex<Option<HashMap<Key, &'static Interned>>> = Mutex::new(None);
 
 fn handle(calc: PercentCalc) -> *const () {
     let mut guard = CALCS.lock().unwrap_or_else(|e| e.into_inner());
     let calcs = guard.get_or_insert_with(HashMap::new);
-    let key = (calc.percent.to_bits(), calc.px.to_bits());
+    let key = match calc {
+        PercentCalc::Linear { percent, px } => Key::Linear(percent.to_bits(), px.to_bits()),
+        PercentCalc::Expr(expr) => Key::Expr(std::ptr::from_ref(expr) as usize),
+    };
     let interned = *calcs
         .entry(key)
         .or_insert_with(|| Box::leak(Box::new(Interned(calc))));
@@ -52,7 +62,9 @@ pub(crate) fn dimension(d: StyleDimension) -> Dimension {
 pub(crate) fn length_percentage(side: SideLength) -> LengthPercentage {
     match side {
         SideLength::Px(px) => LengthPercentage::length(px),
-        SideLength::Calc(c) if c.px == 0.0 => LengthPercentage::percent(c.percent),
+        SideLength::Calc(PercentCalc::Linear { percent, px: 0.0 }) => {
+            LengthPercentage::percent(percent)
+        }
         SideLength::Calc(c) => LengthPercentage::calc(handle(c)),
     }
 }
@@ -61,7 +73,9 @@ pub(crate) fn length_percentage(side: SideLength) -> LengthPercentage {
 pub(crate) fn length_percentage_auto(side: SideLength) -> LengthPercentageAuto {
     match side {
         SideLength::Px(px) => LengthPercentageAuto::length(px),
-        SideLength::Calc(c) if c.px == 0.0 => LengthPercentageAuto::percent(c.percent),
+        SideLength::Calc(PercentCalc::Linear { percent, px: 0.0 }) => {
+            LengthPercentageAuto::percent(percent)
+        }
         SideLength::Calc(c) => LengthPercentageAuto::calc(handle(c)),
     }
 }
@@ -81,7 +95,7 @@ mod tests {
     use super::*;
 
     fn calc(percent: f32, px: f32) -> PercentCalc {
-        PercentCalc { percent, px }
+        PercentCalc::linear(percent, px)
     }
 
     #[test]
@@ -463,5 +477,207 @@ mod tests {
         let c = dimension(StyleDimension::Calc(calc(1.0, -40.0)));
         assert_eq!(c, dimension(StyleDimension::Calc(calc(1.0, -40.0))));
         assert_ne!(c, Dimension::length(0.0));
+    }
+
+    /// The calc that a width declaration comes to.
+    fn width_calc(value: &str) -> PercentCalc {
+        let sheet = Stylesheet::parse(&format!("#a {{ width: {value}; }}")).expect("css");
+        match sheet.get("a").and_then(|s| s.width) {
+            Some(StyleDimension::Calc(c)) => c,
+            other => panic!("{value}: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn an_expression_has_one_handle_however_often_it_is_parsed() {
+        let a = handle(width_calc("min(50%, 300px)"));
+        assert_eq!(a, handle(width_calc("min(50%, 300px)")));
+        assert_eq!(a, handle(width_calc("calc(min(50%, 300px))")));
+        assert_ne!(a, handle(width_calc("min(50%, 301px)")));
+        assert_ne!(a, handle(calc(0.5, 300.0)));
+        assert_eq!(a as usize & 0b111, 0);
+        assert_eq!(resolve(a, 400.0), 200.0);
+        assert_eq!(resolve(a, 1000.0), 300.0);
+    }
+
+    #[test]
+    fn a_width_with_min_stops_at_the_length_and_follows_the_parent() {
+        let mut tree = laid_out(".box { width: min(50%, 300px); }", 500.0, 300.0);
+        assert_eq!(size_of(&tree).0, 250.0);
+        assert!(tree.resize_in_place(1000.0, 300.0));
+        assert_eq!(size_of(&tree).0, 300.0);
+        assert!(tree.resize_in_place(400.0, 300.0));
+        assert_eq!(size_of(&tree).0, 200.0);
+    }
+
+    #[test]
+    fn clamp_bounds_a_width_on_both_sides() {
+        let css = ".box { width: clamp(200px, 50%, 600px); }";
+        assert_eq!(size_of(&laid_out(css, 300.0, 300.0)).0, 200.0);
+        assert_eq!(size_of(&laid_out(css, 600.0, 300.0)).0, 300.0);
+        assert_eq!(size_of(&laid_out(css, 2000.0, 300.0)).0, 600.0);
+    }
+
+    #[test]
+    fn a_full_width_box_with_a_cap_is_one_declaration() {
+        let css = ".box { width: min(100%, 600px); }";
+        assert_eq!(size_of(&laid_out(css, 900.0, 300.0)).0, 600.0);
+        assert_eq!(size_of(&laid_out(css, 500.0, 300.0)).0, 500.0);
+    }
+
+    #[test]
+    fn a_height_takes_min_max_and_clamp_too() {
+        let tree = laid_out(".box { height: max(10px, 20%); }", 500.0, 300.0);
+        assert_eq!(size_of(&tree).1, 60.0);
+    }
+
+    #[test]
+    fn min_and_max_width_take_min_max_and_clamp() {
+        let capped = laid_out(
+            ".box { width: 100%; max-width: min(50%, 300px); }",
+            1000.0,
+            300.0,
+        );
+        assert_eq!(size_of(&capped).0, 300.0);
+        let floored = laid_out(
+            ".box { width: 10px; min-width: max(30%, 100px); }",
+            500.0,
+            300.0,
+        );
+        assert_eq!(size_of(&floored).0, 150.0);
+    }
+
+    #[test]
+    fn padding_and_margin_take_min_max_and_clamp() {
+        let css = ".box { padding: max(8px, 2%); }";
+        assert_eq!(
+            position_of(&boxed(css, 500.0, 300.0), "child"),
+            (10.0, 10.0)
+        );
+        assert_eq!(position_of(&boxed(css, 200.0, 300.0), "child"), (8.0, 8.0));
+        let css = ".box { margin-left: min(10%, 20px); }";
+        assert_eq!(position_of(&boxed(css, 500.0, 300.0), "box").0, 20.0);
+        assert_eq!(position_of(&boxed(css, 100.0, 300.0), "box").0, 10.0);
+    }
+
+    #[test]
+    fn gaps_take_min_max_and_clamp() {
+        let between = |css: &str, w: f32| {
+            let tree = boxed(css, w, 300.0);
+            position_of(&tree, "second").0 - position_of(&tree, "child").0
+        };
+        let css =
+            ".box { display: flex; flex-direction: row; width: 100%; gap: clamp(4px, 2%, 12px); }";
+        assert_eq!(between(css, 500.0), 20.0);
+        assert_eq!(between(css, 1000.0), 22.0);
+        assert_eq!(between(css, 100.0), 14.0);
+
+        let tree = boxed(
+            ".box { display: flex; flex-direction: column; height: 100%; row-gap: max(4px, 10%); }",
+            500.0,
+            300.0,
+        );
+        assert_eq!(
+            position_of(&tree, "second").1 - position_of(&tree, "child").1,
+            40.0
+        );
+    }
+
+    #[test]
+    fn insets_take_min_max_and_clamp() {
+        let tree = boxed(
+            ".box { position: absolute; top: max(2px, 5%); left: min(100%, 120px); }",
+            500.0,
+            300.0,
+        );
+        assert_eq!(position_of(&tree, "box"), (120.0, 15.0));
+    }
+
+    #[test]
+    fn flex_basis_takes_min_max_and_clamp() {
+        let page = div().w(500.0).h(300.0).child(
+            div()
+                .id("box")
+                .class("box")
+                .w_full()
+                .h_full()
+                .child(div().id("child").class("item")),
+        );
+        let mut tree = RenderTree::from_element(&page);
+        tree.set_stylesheet(
+            Stylesheet::parse(
+                ".box { display: flex; flex-direction: row; }
+                 .item { flex-basis: min(50%, 120px); flex-grow: 0; flex-shrink: 0; }",
+            )
+            .expect("css"),
+        );
+        tree.apply_all_stylesheet_styles();
+        tree.compute_layout(500.0, 300.0);
+        let b = tree
+            .get_absolute_bounds(tree.query_by_id("child").unwrap())
+            .unwrap();
+        assert_eq!(b.width, 120.0);
+    }
+
+    #[test]
+    fn a_state_style_maps_an_expression_to_taffy_as_the_base_style_does() {
+        use taffy::style::{LengthPercentage as Lp, LengthPercentageAuto as Lpa};
+
+        let sheet = Stylesheet::parse(
+            ".x { gap: max(4px, 1%); top: min(10%, 5px); padding-top: clamp(1px, 2%, 9px);
+                 margin-left: max(2px, 3%); }",
+        )
+        .expect("css");
+        let es = sheet.get_class("x").expect("rule");
+        let mut style = taffy::Style::default();
+        RenderTree::apply_element_style_to_taffy(&mut style, es);
+        let gap = Lp::calc(handle(width_calc("max(4px, 1%)")));
+        assert_eq!((style.gap.width, style.gap.height), (gap, gap));
+        assert_eq!(
+            style.inset.top,
+            Lpa::calc(handle(width_calc("min(10%, 5px)")))
+        );
+        assert_eq!(
+            style.padding.top,
+            Lp::calc(handle(width_calc("clamp(1px, 2%, 9px)")))
+        );
+        assert_eq!(
+            style.margin.left,
+            Lpa::calc(handle(width_calc("max(2px, 3%)")))
+        );
+    }
+
+    /// A page whose box takes the padding and gap of a stylesheet through `set_style`.
+    fn styled_by_expression(declarations: &str) -> crate::div::Div {
+        let sheet = Stylesheet::parse(&format!("#a {{ {declarations} }}")).expect("css");
+        let style = sheet.get("a").expect("rule").clone();
+        let mut boxed = div()
+            .id("box")
+            .w(400.0)
+            .flex_row()
+            .child(div().id("child").w(10.0).h(10.0))
+            .child(div().id("second").w(10.0).h(10.0));
+        boxed.set_style(&style);
+        div().w(500.0).h(300.0).child(boxed)
+    }
+
+    #[test]
+    fn a_div_styled_with_an_expression_takes_it_and_a_changed_one_is_a_change() {
+        use crate::UpdateResult;
+
+        let mut tree = RenderTree::from_element(&styled_by_expression(
+            "padding: min(10%, 4px); gap: max(2px, 25%);",
+        ));
+        tree.compute_layout(500.0, 300.0);
+        assert_eq!(position_of(&tree, "child"), (4.0, 4.0));
+        // The gap is a quarter of the content width, which is 400 less the padding.
+        assert_eq!(position_of(&tree, "second").0, 4.0 + 10.0 + 98.0);
+
+        let result = tree.incremental_update(&styled_by_expression(
+            "padding: min(10%, 6px); gap: max(2px, 25%);",
+        ));
+        assert_ne!(result, UpdateResult::NoChanges);
+        tree.compute_layout(500.0, 300.0);
+        assert_eq!(position_of(&tree, "child"), (6.0, 6.0));
     }
 }

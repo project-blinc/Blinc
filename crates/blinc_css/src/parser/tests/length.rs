@@ -239,7 +239,7 @@ fn width_of(css: &str) -> Option<crate::element_style::StyleDimension> {
 fn a_calc_with_a_percentage_is_a_share_of_the_parent_plus_a_length() {
     use crate::element_style::{PercentCalc, StyleDimension::Calc};
 
-    let calc = |percent, px| Some(Calc(PercentCalc { percent, px }));
+    let calc = |percent, px| Some(Calc(PercentCalc::linear(percent, px)));
     assert_eq!(
         width_of("#a { width: calc(100% - 40px); }"),
         calc(1.0, -40.0)
@@ -286,7 +286,7 @@ fn min_max_height_and_flex_basis_take_a_percentage_calc() {
     )
     .unwrap();
     let a = sheet.get("a").unwrap();
-    let calc = |percent, px| Some(Calc(PercentCalc { percent, px }));
+    let calc = |percent, px| Some(Calc(PercentCalc::linear(percent, px)));
     assert_eq!(a.height, calc(1.0, -8.0));
     assert_eq!(a.min_width, calc(0.5, -4.0));
     assert_eq!(a.max_width, calc(1.0, -16.0));
@@ -294,12 +294,22 @@ fn min_max_height_and_flex_basis_take_a_percentage_calc() {
 }
 
 #[test]
-fn a_percentage_that_does_not_stay_linear_is_an_error() {
+fn a_percentage_that_css_does_not_allow_is_an_error() {
     for value in [
-        "calc(min(50%, 300px))",
         "calc(50% * 50%)",
         "calc(100px / 50%)",
-        "calc(clamp(10px, 50%, 300px))",
+        "calc(min(50% * 50%, 300px))",
+        "calc(max(10px, 100px / 50%))",
+        "calc(mix(0, 1, 50%) * 100px)",
+        "calc(smoothstep(0%, 100%, 50%) * 100px)",
+        "calc(1px + 50% * 50%)",
+        "calc(1px - 50% * 50%)",
+        "calc(-(50% * 50%))",
+        "calc(2 * (50% * 50%))",
+        "calc((50% * 50%) / 2)",
+        "calc(clamp(1px, 50% * 50%, 9px))",
+        "calc(max(1px, 50% * 50%))",
+        "calc(min(1px, 2px / 50%))",
     ] {
         let result = Stylesheet::parse_with_errors(&format!("#a {{ width: {value}; }}"));
         assert_eq!(
@@ -316,7 +326,7 @@ fn padding_margin_gap_and_insets_take_a_percentage_or_a_calc_with_one() {
     use crate::element_style::{PercentCalc, SideLength, SideLength::Px, SpacingRect};
 
     let share = SideLength::percent;
-    let calc = |percent, px| SideLength::Calc(PercentCalc { percent, px });
+    let calc = |percent, px| SideLength::Calc(PercentCalc::linear(percent, px));
     let css = "#a { padding: 10%; }
                #b { margin: 0 5%; }
                #c { gap: 2%; }
@@ -375,9 +385,9 @@ fn padding_margin_gap_and_insets_take_a_percentage_or_a_calc_with_one() {
 }
 
 #[test]
-fn a_percentage_that_has_no_parent_size_or_stays_nonlinear_is_still_an_error() {
+fn a_percentage_that_has_no_parent_size_or_has_no_valid_form_is_still_an_error() {
     let css = "#a { border-width: calc(10% + 1px); }
-               #b { padding: calc(min(10%, 4px)); }
+               #b { padding: calc(mix(0, 8, 10%) * 1px); }
                #c { top: calc(50% * 50%); }
                #d { gap: auto; }
                #e { padding: auto; }";
@@ -393,4 +403,171 @@ fn a_percentage_that_has_no_parent_size_or_stays_nonlinear_is_still_an_error() {
         );
     }
     assert_eq!(result.errors.len(), 5, "{:?}", result.errors);
+}
+
+/// The length of a width at a parent size, or `None` when it is not one.
+fn width_at(css: &str, basis: f32) -> Option<f32> {
+    use crate::element_style::StyleDimension;
+
+    match width_of(css)? {
+        StyleDimension::Calc(c) => Some(c.resolve(basis)),
+        StyleDimension::Length(px) => Some(px),
+        StyleDimension::Percent(share) => Some(share * basis),
+        StyleDimension::Auto => None,
+    }
+}
+
+#[test]
+fn min_max_and_clamp_with_a_percentage_wait_for_the_parent_size() {
+    let min = "#a { width: min(50%, 300px); }";
+    assert_eq!(width_at(min, 400.0), Some(200.0));
+    assert_eq!(width_at(min, 1000.0), Some(300.0));
+
+    let max = "#a { width: max(100px, 10%); }";
+    assert_eq!(width_at(max, 500.0), Some(100.0));
+    assert_eq!(width_at(max, 2000.0), Some(200.0));
+
+    let clamp = "#a { width: clamp(200px, 50%, 600px); }";
+    assert_eq!(width_at(clamp, 100.0), Some(200.0));
+    assert_eq!(width_at(clamp, 800.0), Some(400.0));
+    assert_eq!(width_at(clamp, 2000.0), Some(600.0));
+}
+
+#[test]
+fn a_function_inside_a_calc_and_a_calc_inside_a_function_take_a_percentage() {
+    assert_eq!(
+        width_at("#a { width: calc(min(50%, 300px) - 8px); }", 1000.0),
+        Some(292.0)
+    );
+    assert_eq!(
+        width_at("#a { width: calc(min(50%, 300px)); }", 400.0),
+        Some(200.0)
+    );
+    assert_eq!(
+        width_at("#a { width: max(8px, calc(2% + 1px)); }", 1000.0),
+        Some(21.0)
+    );
+    assert_eq!(
+        width_at("#a { width: min(50% * 2, 10px + 4%); }", 100.0),
+        Some(14.0)
+    );
+    assert_eq!(
+        width_at("#a { width: clamp(1rem, 10%, 2rem); }", 1000.0),
+        Some(32.0)
+    );
+}
+
+#[test]
+fn clamp_with_its_bounds_the_wrong_way_round_takes_the_lower_bound() {
+    let clamp = "#a { width: clamp(300px, 50%, 200px); }";
+    assert_eq!(width_at(clamp, 1000.0), Some(300.0));
+    assert_eq!(
+        width_at("#a { width: clamp(300px, 100px, 200px); }", 0.0),
+        Some(300.0)
+    );
+}
+
+#[test]
+fn a_math_function_with_no_percentage_is_a_length() {
+    use crate::element_style::StyleDimension::Length;
+
+    assert_eq!(
+        width_of("#a { width: min(100px, 50px); }"),
+        Some(Length(50.0))
+    );
+    assert_eq!(
+        width_of("#a { width: clamp(10px, 500px, 90px); }"),
+        Some(Length(90.0))
+    );
+    assert_eq!(
+        Stylesheet::parse("#a { font-size: min(2em, 24px); }")
+            .unwrap()
+            .get("a")
+            .and_then(|s| s.font_size),
+        Some(24.0)
+    );
+    let sheet =
+        Stylesheet::parse("#a { font-size: calc(1rem + 2px); line-height: max(10px, 4px); }")
+            .unwrap();
+    let a = sheet.get("a").unwrap();
+    assert_eq!(a.font_size, Some(18.0));
+    assert_eq!(a.line_height, Some(10.0));
+    let sheet =
+        Stylesheet::parse("#a { font-size: max(14px, 1rem); stroke-width: min(3px, 2px); }")
+            .unwrap();
+    let a = sheet.get("a").unwrap();
+    assert_eq!(a.font_size, Some(16.0));
+    assert_eq!(a.stroke_width, Some(2.0));
+}
+
+#[test]
+fn padding_margin_gap_and_insets_take_min_max_and_clamp_with_a_percentage() {
+    use crate::element_style::SideLength;
+
+    let sheet = Stylesheet::parse(
+        "#a { padding: max(8px, 2%); margin: 0 min(10%, 40px);
+             gap: clamp(4px, 1%, 12px); top: max(2px, 5%); }",
+    )
+    .unwrap();
+    let a = sheet.get("a").unwrap();
+    let at = |side: Option<SideLength>, basis| match side {
+        Some(SideLength::Calc(c)) => Some(c.resolve(basis)),
+        Some(SideLength::Px(px)) => Some(px),
+        None => None,
+    };
+    let padding = a.padding.unwrap();
+    assert_eq!(at(padding.top, 100.0), Some(8.0));
+    assert_eq!(at(padding.left, 1000.0), Some(20.0));
+    let margin = a.margin.unwrap();
+    assert_eq!(at(margin.top, 1000.0), Some(0.0));
+    assert_eq!(at(margin.right, 1000.0), Some(40.0));
+    assert_eq!(at(margin.right, 200.0), Some(20.0));
+    assert_eq!(at(a.gap, 1000.0), Some(10.0));
+    assert_eq!(at(a.top, 1000.0), Some(50.0));
+}
+
+#[test]
+fn equal_expressions_are_one_value_and_different_ones_are_not() {
+    let a = width_of("#a { width: min(50%, 300px); }");
+    assert_eq!(
+        a,
+        width_of(
+            "#b { width: min(50%, 300px); }"
+                .replace("#b", "#a")
+                .as_str()
+        )
+    );
+    assert_eq!(a, width_of("#a { width: calc(min(50%, 300px)); }"));
+    assert_ne!(a, width_of("#a { width: min(50%, 301px); }"));
+    assert_ne!(a, width_of("#a { width: max(50%, 300px); }"));
+}
+
+#[test]
+fn a_math_function_with_env_and_a_percentage_is_still_an_error() {
+    let result = Stylesheet::parse_with_errors("#a { width: min(50%, env(pointer-x)); }");
+    assert_eq!(result.stylesheet.get("a").and_then(|s| s.width), None);
+    assert_eq!(result.errors.len(), 1, "{:?}", result.errors);
+}
+
+#[test]
+fn a_math_function_is_a_value_wherever_a_calc_is() {
+    let sheet = Stylesheet::parse(
+        "#a { border-radius: min(8px, 4px); border-width: max(2px, 1px);
+             letter-spacing: clamp(1px, 3px, 2px); }",
+    )
+    .unwrap();
+    let a = sheet.get("a").unwrap();
+    assert_eq!(a.corner_radius.map(|r| r.top_left), Some(4.0));
+    assert_eq!(a.border_width, Some(2.0));
+    assert_eq!(a.letter_spacing, Some(2.0));
+}
+
+#[test]
+fn a_percentage_in_a_math_function_is_an_error_where_a_length_has_no_parent_size() {
+    let result = Stylesheet::parse_with_errors("#a { border-width: min(10%, 2px); }");
+    assert_eq!(
+        result.stylesheet.get("a").and_then(|s| s.border_width),
+        None
+    );
+    assert_eq!(result.errors.len(), 1, "{:?}", result.errors);
 }

@@ -914,3 +914,45 @@ fn border_radius_takes_one_to_four_corner_values() {
     assert_eq!(r("b"), (4.0, 8.0, 4.0, 8.0));
     assert_eq!(r("c"), (4.0, 8.0, 12.0, 8.0));
 }
+
+#[test]
+fn percent_calcs_compare_by_form_and_expressions_by_identity() {
+    use crate::calc::{CalcContext, parse_calc};
+    use crate::element_style::{PercentCalc, PercentExpr};
+
+    let linear = PercentCalc::linear(0.5, 4.0);
+    assert_eq!(linear, PercentCalc::linear(0.5, 4.0));
+    assert_ne!(linear, PercentCalc::linear(0.6, 4.0));
+    assert_ne!(linear, PercentCalc::linear(0.5, 5.0));
+
+    let made = |source: &str| {
+        PercentCalc::Expr(PercentExpr::intern(
+            parse_calc(source).unwrap(),
+            &CalcContext::default(),
+        ))
+    };
+    assert_eq!(made("min(50%, 300px)"), made("min(50%, 300px)"));
+    assert_ne!(made("min(50%, 300px)"), made("min(50%, 301px)"));
+    assert_ne!(made("min(50%, 300px)"), linear);
+}
+
+#[test]
+fn an_expression_keeps_the_units_it_was_made_with() {
+    use crate::calc::{CalcContext, parse_calc};
+    use crate::element_style::{PercentCalc, PercentExpr};
+
+    let in_window = |viewport_width| {
+        let ctx = CalcContext {
+            viewport_width,
+            viewport_height: 600.0,
+            ..CalcContext::default()
+        };
+        PercentCalc::Expr(PercentExpr::intern(
+            parse_calc("min(50%, 10vw)").unwrap(),
+            &ctx,
+        ))
+    };
+    assert_ne!(in_window(800.0), in_window(2000.0));
+    assert_eq!(in_window(800.0).resolve(1000.0), 80.0);
+    assert_eq!(in_window(2000.0).resolve(1000.0), 200.0);
+}

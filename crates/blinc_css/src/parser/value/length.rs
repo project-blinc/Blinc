@@ -64,6 +64,9 @@ pub(crate) fn parse_length<'a, E: NomParseError<&'a str>>(
 /// This is a convenience wrapper that converts Length to pixels for
 /// properties that need raw pixel values (like shadow offsets).
 pub(crate) fn parse_length_value(input: &str) -> Option<f32> {
+    if is_math_expression(input) {
+        return parse_css_px(input);
+    }
     parse_css_length(input).map(|len| len.to_px())
 }
 
@@ -102,7 +105,7 @@ pub(crate) fn parse_css_px(input: &str) -> Option<f32> {
     let trimmed = input.trim();
 
     // Support calc() expressions — evaluate static calcs immediately
-    if trimmed.starts_with("calc(") {
+    if is_math_expression(trimmed) {
         if let Some(expr) = crate::calc::parse_calc(trimmed) {
             // A percentage needs a parent size, which a length in pixels does not have.
             if expr.has_percentage() {
@@ -201,19 +204,36 @@ pub(crate) fn parse_object_position(input: &str) -> Option<[f32; 2]> {
     }
 }
 
+/// Whether a value is a math expression: a `calc()`, or one of the math functions that CSS lets
+/// stand alone as a value.
+pub(crate) fn is_math_expression(value: &str) -> bool {
+    let value = value.trim_start();
+    ["calc(", "min(", "max(", "clamp("]
+        .iter()
+        .any(|function| value.starts_with(function))
+}
+
 /// Parse a CSS dimension value: `Npx`, `N%`, `auto`, `fit-content`, `max-content`, or `calc(...)`
 pub(crate) fn parse_css_dimension(input: &str) -> Option<crate::element_style::StyleDimension> {
     use crate::element_style::StyleDimension;
     let trimmed = input.trim();
 
-    // A calc() is a length, or a share of the parent plus a length when it holds a percentage.
-    if trimmed.starts_with("calc(") {
+    // A calc() is a length, or a size that depends on the parent when it holds a percentage.
+    if is_math_expression(trimmed) {
         let expr = crate::calc::parse_calc(trimmed)?;
-        let (percent, px) = expr.linear_in_percent(&viewport_calc_context())?;
-        return Some(if percent == 0.0 {
-            StyleDimension::Length(px)
-        } else {
-            StyleDimension::Calc(crate::element_style::PercentCalc { percent, px })
+        if expr.is_dynamic() || !expr.percentage_use_is_valid() {
+            return None;
+        }
+        let ctx = viewport_calc_context();
+        return Some(match expr.linear_in_percent(&ctx) {
+            Some((0.0, px)) => StyleDimension::Length(px),
+            Some((percent, px)) => {
+                StyleDimension::Calc(crate::element_style::PercentCalc::linear(percent, px))
+            }
+            // A percentage under `min`, `max` or `clamp` has to wait for the parent size.
+            None => StyleDimension::Calc(crate::element_style::PercentCalc::Expr(
+                crate::element_style::PercentExpr::intern(expr, &ctx),
+            )),
         });
     }
 
@@ -296,7 +316,7 @@ pub(crate) enum CalcParseResult {
 /// Static if it's a pure calc, or NotCalc to fall through.
 pub(crate) fn try_parse_calc(value: &str) -> CalcParseResult {
     let v = value.trim();
-    if (v.starts_with("calc(") || v.contains("env("))
+    if (is_math_expression(v) || v.contains("env("))
         && let Some(expr) = crate::calc::parse_calc(v)
     {
         if expr.is_dynamic() {
