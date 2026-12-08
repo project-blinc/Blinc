@@ -1,12 +1,9 @@
 //! Web (browser) theme
 //!
-//! Wraps the Universal HID Hybrid variant ([`crate::BlincTheme`],
-//! itself a type alias for [`crate::HybridTheme`]). The web target
-//! has no native chrome to mimic, so it inherits the framework's
-//! cross-platform default identity. Apps that want a different look
-//! can call [`ThemeState::init`](crate::ThemeState::init) themselves
-//! with a custom [`ThemeBundle`] before [`crate::WebApp::run`] would
-//! otherwise install this default.
+//! `WebTheme` wraps Blinc's default theme, the Universal Hybrid theme ([`crate::BlincTheme`], an
+//! alias of [`crate::HybridTheme`]). A browser has no native chrome to follow, so the theme has
+//! Blinc's own look. An app that wants a different look passes a custom [`ThemeBundle`] to
+//! [`ThemeState::init`](crate::ThemeState::init).
 
 use crate::theme::{ColorScheme, Theme, ThemeBundle};
 use crate::themes::BlincTheme;

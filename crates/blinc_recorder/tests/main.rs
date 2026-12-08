@@ -82,4 +82,5 @@ mod shadow_current_color;
 mod stateful_ids;
 mod style_pass_cost;
 mod text_word_spacing;
+mod theme_probes;
 mod virtual_list_gap;

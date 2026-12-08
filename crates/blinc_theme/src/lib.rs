@@ -81,7 +81,7 @@ pub use platform::{Platform, detect_reduced_motion, detect_system_color_scheme};
 pub use state::{ThemeState, set_redraw_callback};
 pub use theme::{ColorScheme, Theme, ThemeBundle};
 pub use themes::{
-    BlincTheme, DefaultTheme, ExpressiveTheme, HybridTheme, RestrainedTheme,
+    BlincTheme, DefaultTheme, ExpressiveTheme, HybridTheme, RestrainedTheme, default_theme_bundle,
     platform::platform_theme_bundle,
 };
 pub use tokens::*;

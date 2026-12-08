@@ -29,7 +29,7 @@ impl WindowedApp {
     #[cfg(all(feature = "windowed", not(target_os = "android")))]
     pub(super) fn init_theme() {
         use blinc_theme::{
-            ThemeState, detect_system_color_scheme, platform_theme_bundle, set_redraw_callback,
+            ThemeState, default_theme_bundle, detect_system_color_scheme, set_redraw_callback,
         };
 
         // Only seed the platform default if no theme has been
@@ -38,7 +38,7 @@ impl WindowedApp {
         // *after* (e.g. from inside the UI builder) are handled by
         // `ThemeState::init`'s replace-when-already-set path.
         if ThemeState::try_get().is_none() {
-            let bundle = platform_theme_bundle();
+            let bundle = default_theme_bundle();
             let scheme = detect_system_color_scheme();
             ThemeState::init(bundle, scheme);
         }

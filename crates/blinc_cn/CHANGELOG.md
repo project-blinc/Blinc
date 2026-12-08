@@ -4,6 +4,7 @@ All notable changes to `blinc_cn` will be documented in this file.
 
 ## [Unreleased]
 
+- `cn_bundle()` pairs the stylesheet with Blinc's default theme, the Universal Hybrid theme. It paired it with the theme of the host OS, so the components looked different on each platform. For the host's theme, chain `with_css` onto `platform_theme_bundle()`.
 - `cn::input(..).suggestion(..)` shows the rest of a suggested value, greyed, after the caret while the caret is at the end of a value that the suggestion starts with. It takes a string, a Signal or a Computed. Tab, the right arrow and End make it part of the value, and `on_change` then gets the whole value. `.suggestion_keys(..)` sets the keys. The rest has the class `blinc-input-suggestion`.
 
 - `cn::textarea(..)` and `cn::code_editor(..)` take `.suggestion(..)` and `.suggestion_keys(..)`, and `RichTextStateExt` has `suggestion(..)` and `suggestion_keys(..)` for the rich text editor. Each offers text to add at the caret: a string, a Signal or a Computed that starts where the caret was when it was set. It shows greyed after the caret while the caret is at the end of that line, typing the start of it shortens it, and any other edit or move hides it. Tab, the right arrow and End add all of it as one undo step, and `on_change` then gets the whole text. The text area shows later lines on rows under the caret; the code editor and the rich text editor show the first line and an ellipsis. The text has the class `blinc-input-suggestion`.

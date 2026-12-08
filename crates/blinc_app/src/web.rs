@@ -520,11 +520,11 @@ impl WebApp {
     /// without an initialized `ThemeState`.
     fn init_theme() {
         use blinc_theme::{
-            ThemeState, detect_system_color_scheme, platform_theme_bundle, set_redraw_callback,
+            ThemeState, default_theme_bundle, detect_system_color_scheme, set_redraw_callback,
         };
 
         if ThemeState::try_get().is_none() {
-            let bundle = platform_theme_bundle();
+            let bundle = default_theme_bundle();
             let scheme = detect_system_color_scheme();
             ThemeState::init(bundle, scheme);
         }
