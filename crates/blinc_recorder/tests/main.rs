@@ -2,6 +2,7 @@
 //! crate and its dependencies are linked once rather than once per file.
 
 mod animation_paths;
+mod border_sides;
 mod box_shadow_inset;
 mod build_scope;
 mod canvas_order;

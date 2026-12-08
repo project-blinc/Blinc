@@ -174,6 +174,50 @@ pub struct GpuPrimitive {
     pub node_slot: [f32; 4],
 }
 
+/// The width of the right side when a border has a top side and nothing else. The shaders read
+/// `[width, 0, 0, 0]` as one width for every side, so a border with only a top needs another side
+/// to be non-zero. This one is too thin to paint.
+const HIDDEN_RIGHT_SIDE: f32 = 0.001;
+
+/// Border widths for the shaders, in the order top, right, bottom, left. A border with only a top
+/// width is sent with a right width that paints nothing, so it is not read as a uniform border.
+pub(crate) fn per_side_border(widths: [f32; 4]) -> [f32; 4] {
+    let [top, right, bottom, left] = widths;
+    if top > 0.0 && right <= 0.0 && bottom <= 0.0 && left <= 0.0 {
+        [top, HIDDEN_RIGHT_SIDE, 0.0, 0.0]
+    } else {
+        widths
+    }
+}
+
+#[cfg(test)]
+mod per_side_border_tests {
+    use super::*;
+
+    #[test]
+    fn a_top_only_border_is_not_the_uniform_form() {
+        let sent = per_side_border([3.0, 0.0, 0.0, 0.0]);
+        assert_eq!(sent[0], 3.0);
+        assert!(sent[1] > 0.0 && sent[1] < 0.01, "a sliver on the right");
+        assert_eq!(&sent[2..], &[0.0, 0.0]);
+    }
+
+    #[test]
+    fn the_other_borders_are_sent_as_they_are() {
+        for widths in [
+            [0.0, 0.0, 0.0, 0.0],
+            [0.0, 2.0, 0.0, 0.0],
+            [0.0, 0.0, 2.0, 0.0],
+            [0.0, 0.0, 0.0, 2.0],
+            [1.0, 0.0, 2.0, 0.0],
+            [1.0, 2.0, 1.0, 2.0],
+            [2.0; 4],
+        ] {
+            assert_eq!(per_side_border(widths), widths);
+        }
+    }
+}
+
 #[cfg(test)]
 mod simple_core_tests {
     use super::*;

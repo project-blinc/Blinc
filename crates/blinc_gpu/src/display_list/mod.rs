@@ -42,7 +42,7 @@ pub mod image;
 mod mask;
 pub mod plan;
 
-use crate::primitives::{ClipType, FillType, GpuPrimitive, PrimitiveType};
+use crate::primitives::{ClipType, FillType, GpuPrimitive, PrimitiveType, per_side_border};
 
 /// The record schema this module reads, as `blinc_abi::scene::DISPLAY_LIST_VERSION`.
 pub const DISPLAY_LIST_VERSION: u32 = 1;
@@ -541,12 +541,12 @@ impl<'a> Record<'a> {
                 [widths[0] * avg_scale, 0.0, 0.0, 0.0]
             } else {
                 let (vertical, horizontal) = (scale * column_y, scale * column_x);
-                [
+                per_side_border([
                     widths[0] * vertical,
                     widths[1] * horizontal,
                     widths[2] * vertical,
                     widths[3] * horizontal,
-                ]
+                ])
             };
         }
 
@@ -605,5 +605,44 @@ impl<'a> Record<'a> {
             return Ok(None);
         }
         Ok(Some(built(&[(c1, first), (c2, last)])))
+    }
+}
+
+#[cfg(test)]
+mod border_tests {
+    use super::*;
+
+    /// A 100 by 50 box at the origin, with a white border of `widths`.
+    fn bordered(widths: [f32; 4]) -> GpuPrimitive {
+        let mut floats = [0.0; RECORD_FLOATS];
+        let mut set =
+            |row: usize, value: [f32; 4]| floats[row * 4..row * 4 + 4].copy_from_slice(&value);
+        set(row::TYPES, [KIND_RECT, 0.0, 0.0, 0.0]);
+        set(row::BOUNDS, [0.0, 0.0, 100.0, 50.0]);
+        set(row::AFFINE, [1.0, 0.0, 0.0, 1.0]);
+        set(row::BORDER, widths);
+        set(row::BORDER_COLOR, [1.0, 1.0, 1.0, 1.0]);
+        Record::new(&floats).to_primitive(1.0).expect("a box")
+    }
+
+    #[test]
+    fn a_border_on_the_top_alone_is_not_the_uniform_form() {
+        let border = bordered([3.0, 0.0, 0.0, 0.0]).border;
+        assert_eq!(border[0], 3.0);
+        assert!(
+            border[1] > 0.0 || border[2] > 0.0 || border[3] > 0.0,
+            "[3, 0, 0, 0] is read as 3 on every side: {border:?}"
+        );
+    }
+
+    #[test]
+    fn a_border_on_every_side_is_the_uniform_form() {
+        assert_eq!(bordered([3.0; 4]).border, [3.0, 0.0, 0.0, 0.0]);
+    }
+
+    #[test]
+    fn a_border_on_other_sides_keeps_its_widths() {
+        assert_eq!(bordered([0.0, 0.0, 3.0, 0.0]).border, [0.0, 0.0, 3.0, 0.0]);
+        assert_eq!(bordered([1.0, 2.0, 1.0, 2.0]).border, [1.0, 2.0, 1.0, 2.0]);
     }
 }
