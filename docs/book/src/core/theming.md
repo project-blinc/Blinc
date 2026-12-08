@@ -438,6 +438,10 @@ fn themed_button() -> impl ElementBuilder {
 
 Each has `light()`, `dark()` and `bundle()`, for example `RestrainedTheme::bundle()`. `default_theme_bundle()` returns Blinc's default bundle, and `ThemeState::init_default()` installs it with the detected color scheme. `platform_theme_bundle()` returns the bundle for the platform the program is built for, which is Expressive on iOS and Android. Pass it to `run_with_theme` when an app wants the look of the host OS.
 
+Every built-in theme gives text a contrast of at least 4.5 to 1, the WCAG AA level for body text. The text colors are `--text-primary`, `--text-secondary` and `--text-link`, and each is measured on `--background`, `--surface` and `--surface-elevated`, in light and dark. `--text-inverse` is measured on `--primary`.
+
+The platform themes start from the colors of their platform. When a platform color falls below 4.5 to 1, the theme sets a slightly darker or lighter value in its source. A test in `blinc_theme` measures every pair.
+
 ---
 
 ## Platform Color Scheme Detection

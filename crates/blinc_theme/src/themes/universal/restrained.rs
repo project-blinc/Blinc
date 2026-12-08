@@ -53,7 +53,7 @@ impl RestrainedTheme {
                 text_secondary: Color::from_hex(0x5B6271),
                 text_tertiary: Color::from_hex(0x9098A6),
                 text_inverse: Color::WHITE,
-                text_link: Color::from_hex(0x0A6CF0),
+                text_link: Color::from_hex(0x0A6AEC),
                 border: Color::from_hex(0x14181F).with_alpha(0.10),
                 border_secondary: Color::from_hex(0xD5D9E0),
                 border_hover: Color::from_hex(0x14181F).with_alpha(0.16),

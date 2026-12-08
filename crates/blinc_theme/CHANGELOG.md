@@ -11,6 +11,7 @@ All notable changes to `blinc_theme` will be documented in this file.
 - `detect_reduced_motion` tells whether the user asked the system for less motion. It reads macOS Reduce Motion, the GNOME `enable-animations` setting and the browser `prefers-reduced-motion` query. It returns `None` where it cannot tell, such as on Windows, iOS and Android.
 
 ### Changed
+- Text in every built-in theme has a contrast of at least 4.5 to 1 on the page, the surface and the elevated surface, in light and dark. Before, secondary text, links and white text on the primary color fell short in the macOS, Linux, Windows and Restrained themes. Each of those colors moved a small step darker or lighter. In the macOS and Linux light themes, the accent colors moved with the link: `primary` with its hover and active colors, `border_focus`, `selection` and `accent`. `theme_contrast.rs` tests every pair.
 - `ThemeState::init_default` installs `default_theme_bundle()` where it installed the theme of the host OS. An app that wants the host's theme passes `platform_theme_bundle()` to `ThemeState::init`.
 - `BLINC_DEBUG_COLOR_TOKEN` is read once per process instead of on each colour lookup.
 
