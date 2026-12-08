@@ -1813,6 +1813,9 @@ impl AndroidApp {
                         // First time: create tree
                         let mut tree = RenderTree::from_element(&element);
                         tree.set_scale_factor(windowed_ctx.scale_factor as f32);
+                        tree.set_media_environment(crate::media_environment(
+                            windowed_ctx.scale_factor,
+                        ));
                         tree.set_viewport(windowed_ctx.width, windowed_ctx.height);
                         if let Some(ref stylesheet) = windowed_ctx.stylesheet {
                             tree.set_stylesheet_arc(stylesheet.clone());
@@ -1827,6 +1830,9 @@ impl AndroidApp {
                         // Full rebuild
                         *tree = RenderTree::from_element(&element);
                         tree.set_scale_factor(windowed_ctx.scale_factor as f32);
+                        tree.set_media_environment(crate::media_environment(
+                            windowed_ctx.scale_factor,
+                        ));
                         tree.set_viewport(windowed_ctx.width, windowed_ctx.height);
                         if let Some(ref stylesheet) = windowed_ctx.stylesheet {
                             tree.set_stylesheet_arc(stylesheet.clone());

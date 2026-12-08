@@ -5,6 +5,7 @@
 
 use blinc_core::Color;
 use blinc_layout::LayoutNodeId;
+use blinc_layout::css_parser::{MediaEnvironment, PointerAccuracy, SchemePreference};
 use blinc_layout::prelude::*;
 use blinc_recorder::Headless;
 use blinc_theme::{ColorScheme, HybridTheme};
@@ -19,13 +20,17 @@ const CSS: &str = "\
     @media (min-width: 900px) { .panel { height: 80px; } }\n";
 
 fn session(w: u32, h: u32) -> Option<Headless> {
+    session_with(CSS, w, h)
+}
+
+fn session_with(css: &str, w: u32, h: u32) -> Option<Headless> {
     if !Headless::available() {
         eprintln!("no GPU adapter: skipped");
         return None;
     }
     let mut ui = Headless::new(w, h).ok()?;
     ui.theme(HybridTheme::bundle(), ColorScheme::Dark);
-    ui.css(CSS);
+    ui.css(css);
     ui.mount(|_| {
         div()
             .w_full()
@@ -202,4 +207,152 @@ fn a_scroll_position_survives_a_breakpoint() {
         "the tree was built again"
     );
     assert_eq!(offset(&ui), before);
+}
+
+const DEVICE_CSS: &str = "\
+    .panel { width: 100px; height: 40px; background: #ff0000; }\n\
+    @media (pointer: coarse) { .panel { width: 300px; } }\n\
+    @media (prefers-color-scheme: dark) { .panel { background: #0000ff; } }\n";
+
+fn environment(pointer: PointerAccuracy, scheme: SchemePreference) -> MediaEnvironment {
+    MediaEnvironment {
+        pointer: Some(pointer),
+        color_scheme: Some(scheme),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_surface_reports_nothing_until_it_is_told() {
+    let Some(ui) = session_with(DEVICE_CSS, 500, 400) else {
+        return;
+    };
+    assert_eq!(size_of(&ui, "panel"), (100, 40));
+    assert_eq!(background_of(&ui, "panel"), Some(Color::RED));
+}
+
+#[test]
+fn a_block_on_the_device_follows_what_the_surface_reports() {
+    let Some(mut ui) = session_with(DEVICE_CSS, 500, 400) else {
+        return;
+    };
+    ui.set_media_environment(environment(PointerAccuracy::Coarse, SchemePreference::Dark));
+    ui.settle();
+    assert_eq!(size_of(&ui, "panel"), (300, 40));
+    assert_eq!(background_of(&ui, "panel"), Some(Color::BLUE));
+
+    ui.set_media_environment(environment(PointerAccuracy::Fine, SchemePreference::Light));
+    ui.settle();
+    assert_eq!(size_of(&ui, "panel"), (100, 40));
+    assert_eq!(background_of(&ui, "panel"), Some(Color::RED));
+}
+
+#[test]
+fn a_change_of_the_device_that_flips_no_block_builds_nothing() {
+    let Some(mut ui) = session_with(DEVICE_CSS, 500, 400) else {
+        return;
+    };
+    ui.set_media_environment(environment(PointerAccuracy::Coarse, SchemePreference::Dark));
+    ui.settle();
+    let builds = ui.context().rebuild_count;
+    ui.set_media_environment(MediaEnvironment {
+        resolution: Some(2.0),
+        ..environment(PointerAccuracy::Coarse, SchemePreference::Dark)
+    });
+    ui.settle();
+    assert_eq!(ui.context().rebuild_count, builds);
+
+    ui.set_media_environment(environment(PointerAccuracy::Fine, SchemePreference::Dark));
+    ui.settle();
+    assert_eq!(ui.context().rebuild_count, builds + 1);
+}
+
+const TOKEN_CSS: &str = "\
+    :root { --w: 100px; --bg: #ff0000; }\n\
+    .panel { width: var(--w); height: 40px; background: var(--bg); }\n\
+    @media (min-width: 600px) { :root { --w: 300px; --bg: #0000ff; } }\n";
+
+#[test]
+fn a_breakpoint_can_change_a_token() {
+    let Some(mut ui) = session_with(TOKEN_CSS, 500, 400) else {
+        return;
+    };
+    assert_eq!(size_of(&ui, "panel"), (100, 40));
+    assert_eq!(background_of(&ui, "panel"), Some(Color::RED));
+
+    ui.resize(700, 400);
+    assert_eq!(size_of(&ui, "panel"), (300, 40));
+    assert_eq!(background_of(&ui, "panel"), Some(Color::BLUE));
+    assert_eq!(
+        boxes(&ui),
+        boxes(&session_with(TOKEN_CSS, 700, 400).unwrap())
+    );
+
+    ui.resize(500, 400);
+    assert_eq!(size_of(&ui, "panel"), (100, 40));
+    assert_eq!(background_of(&ui, "panel"), Some(Color::RED));
+}
+
+#[test]
+fn a_nested_block_needs_the_size_and_the_device() {
+    let css = "\
+        .panel { width: 100px; height: 40px; }\n\
+        @media (min-width: 600px) { @media (pointer: coarse) { .panel { width: 300px; } } }\n";
+    let Some(mut ui) = session_with(css, 700, 400) else {
+        return;
+    };
+    assert_eq!(
+        size_of(&ui, "panel"),
+        (100, 40),
+        "wide, but no pointer reported"
+    );
+    ui.set_media_environment(environment(
+        PointerAccuracy::Coarse,
+        SchemePreference::Light,
+    ));
+    ui.settle();
+    assert_eq!(size_of(&ui, "panel"), (300, 40));
+    ui.resize(500, 400);
+    assert_eq!(size_of(&ui, "panel"), (100, 40), "coarse, but narrow");
+}
+
+#[test]
+fn a_block_in_a_layer_applies() {
+    let css = "\
+        @layer base { .panel { width: 100px; height: 40px; } \
+        @media (min-width: 600px) { .panel { width: 300px; } } }\n";
+    let Some(mut ui) = session_with(css, 500, 400) else {
+        return;
+    };
+    assert_eq!(size_of(&ui, "panel"), (100, 40));
+    ui.resize(700, 400);
+    assert_eq!(size_of(&ui, "panel"), (300, 40));
+}
+
+#[test]
+fn the_rules_of_the_application_win_over_a_block_in_a_layer() {
+    // The application's rule is written first, and the layer comes after it.
+    let css = "\
+        .panel { width: 100px; height: 40px; }\n\
+        @layer base { .panel { width: 200px; } @media (min-width: 600px) { .panel { width: 300px; } } }\n";
+    let Some(mut ui) = session_with(css, 500, 400) else {
+        return;
+    };
+    assert_eq!(size_of(&ui, "panel"), (100, 40));
+    ui.resize(700, 400);
+    assert_eq!(size_of(&ui, "panel"), (100, 40));
+}
+
+#[test]
+fn a_pointer_space_in_a_block_is_registered_while_the_block_matches() {
+    let css = "@media (min-width: 600px) { #panel { pointer-space: self; } }\n";
+    let Some(mut ui) = session_with(css, 500, 400) else {
+        return;
+    };
+    let registered = |ui: &mut Headless| ui.context().pointer_query.get("panel").is_some();
+    assert!(!registered(&mut ui));
+    ui.resize(700, 400);
+    assert!(registered(&mut ui));
+    ui.resize(500, 400);
+    assert!(!registered(&mut ui));
 }

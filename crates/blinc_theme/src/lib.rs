@@ -77,7 +77,7 @@ pub mod tokens;
 pub mod watcher;
 
 // Re-export commonly used types
-pub use platform::{Platform, detect_system_color_scheme};
+pub use platform::{Platform, detect_reduced_motion, detect_system_color_scheme};
 pub use state::{ThemeState, set_redraw_callback};
 pub use theme::{ColorScheme, Theme, ThemeBundle};
 pub use themes::{

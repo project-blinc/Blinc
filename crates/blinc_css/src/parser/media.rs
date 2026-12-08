@@ -9,32 +9,84 @@
 //! - The features `width`, `height` and `aspect-ratio`, with the `min-` and `max-` forms
 //!   (`(min-width: 600px)`) and the range forms (`(width >= 600px)`, `(400px <= width <= 700px)`).
 //! - The feature `orientation`.
+//! - The features of the device, which the platform reports in a [`MediaEnvironment`]: `hover`,
+//!   `pointer`, `resolution` with its `min-` and `max-` forms, `prefers-color-scheme` and
+//!   `prefers-reduced-motion`. `any-hover` and `any-pointer` read the same values as `hover` and
+//!   `pointer`.
 //!
-//! A query with a feature this engine does not know, such as `(hover: hover)`, does not match,
-//! and `not (hover: hover)` does not match either, as in CSS. A query that does not parse is
-//! reported and its block is dropped.
+//! A query with a feature this engine does not know, or one the platform did not report, does not
+//! match, and `not (hover: hover)` does not match either, as in CSS. A query that does not parse
+//! is reported and its block is dropped.
 //!
 //! Lengths take `px`, `em`, `rem`, `pt`, `pc`, `in`, `cm` and `mm`. An `em` or `rem` is 16 px.
+//! A resolution takes `dppx`, `x`, `dpi` and `dpcm`.
 
 use std::fmt;
 
-/// The size of the area a stylesheet is resolved for, in CSS pixels.
+/// The area a stylesheet is resolved for: its size in CSS pixels, and what the device reports.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Viewport {
     pub width: f32,
     pub height: f32,
+    pub environment: MediaEnvironment,
 }
 
 impl Viewport {
+    /// A size on a device that reports nothing else.
     pub fn new(width: f32, height: f32) -> Self {
-        Self { width, height }
+        Self {
+            width,
+            height,
+            environment: MediaEnvironment::default(),
+        }
     }
+
+    /// The same size with what the device reports.
+    pub fn with_environment(mut self, environment: MediaEnvironment) -> Self {
+        self.environment = environment;
+        self
+    }
+}
+
+/// What the device and the user's settings say, for the media features beyond the size. A value
+/// of `None` is one the platform did not report: a query on it does not match, and neither does
+/// its `not`.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct MediaEnvironment {
+    /// Whether the main pointer can hover over an element: a mouse can, a finger cannot.
+    pub hover: Option<bool>,
+    /// How exact the main pointer is.
+    pub pointer: Option<PointerAccuracy>,
+    /// Device pixels for each CSS pixel.
+    pub resolution: Option<f32>,
+    pub color_scheme: Option<SchemePreference>,
+    /// Whether the user asked for less motion.
+    pub reduced_motion: Option<bool>,
+}
+
+/// The `pointer` media feature.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PointerAccuracy {
+    None,
+    /// A finger.
+    Coarse,
+    /// A mouse or a pen.
+    Fine,
+}
+
+/// The `prefers-color-scheme` media feature.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SchemePreference {
+    Light,
+    Dark,
 }
 
 /// The query of one `@media` block.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MediaQueryList {
     queries: Vec<MediaQuery>,
+    /// The query of the block this one sits in. The list matches only while that one does too.
+    within: Option<Box<MediaQueryList>>,
 }
 
 /// Why a query did not parse.
@@ -78,6 +130,8 @@ enum Subject {
     Width,
     Height,
     AspectRatio,
+    /// In device pixels for each CSS pixel.
+    Resolution,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -87,6 +141,58 @@ enum Comparison {
     Gt,
     Ge,
     Eq,
+}
+
+/// The features that take a word.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Choice {
+    Hover,
+    Pointer,
+    ColorScheme,
+    ReducedMotion,
+}
+
+impl Choice {
+    /// The words the feature takes.
+    fn words(self) -> &'static [&'static str] {
+        match self {
+            Choice::Hover => &["hover", "none"],
+            Choice::Pointer => &["none", "coarse", "fine"],
+            Choice::ColorScheme => &["light", "dark", "no-preference"],
+            Choice::ReducedMotion => &["no-preference", "reduce"],
+        }
+    }
+
+    /// The word the device reports, if it reports one.
+    fn reported(self, environment: &MediaEnvironment) -> Option<&'static str> {
+        match self {
+            Choice::Hover => environment
+                .hover
+                .map(|hover| if hover { "hover" } else { "none" }),
+            Choice::Pointer => environment.pointer.map(|pointer| match pointer {
+                PointerAccuracy::None => "none",
+                PointerAccuracy::Coarse => "coarse",
+                PointerAccuracy::Fine => "fine",
+            }),
+            Choice::ColorScheme => environment.color_scheme.map(|scheme| match scheme {
+                SchemePreference::Light => "light",
+                SchemePreference::Dark => "dark",
+            }),
+            Choice::ReducedMotion => environment
+                .reduced_motion
+                .map(|reduce| if reduce { "reduce" } else { "no-preference" }),
+        }
+    }
+
+    fn named(name: &str) -> Option<Self> {
+        match name {
+            "hover" | "any-hover" => Some(Choice::Hover),
+            "pointer" | "any-pointer" => Some(Choice::Pointer),
+            "prefers-color-scheme" => Some(Choice::ColorScheme),
+            "prefers-reduced-motion" => Some(Choice::ReducedMotion),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -104,6 +210,9 @@ enum Feature {
     /// `(width)`: the feature has a value other than zero.
     NonZero(Subject),
     Orientation(Orientation),
+    /// A feature that takes a word. `None` is the form with no value, `(hover)`, which asks
+    /// whether the feature is on.
+    Choice(Choice, Option<&'static str>),
     /// A feature this engine does not know. It is neither true nor false.
     Unknown,
 }
@@ -123,12 +232,27 @@ impl MediaQueryList {
                 parser.tokens[parser.at]
             )));
         }
-        Ok(Self { queries })
+        Ok(Self {
+            queries,
+            within: None,
+        })
     }
 
-    /// Whether any query of the list matches `viewport`.
+    /// Whether the enclosing queries match `viewport` and any query of the list does.
     pub fn matches(&self, viewport: Viewport) -> bool {
-        self.queries.iter().any(|query| query.matches(viewport))
+        self.within
+            .as_ref()
+            .is_none_or(|outer| outer.matches(viewport))
+            && self.queries.iter().any(|query| query.matches(viewport))
+    }
+
+    /// The list for a block written inside the block of `outer`: both must match.
+    pub(crate) fn inside(mut self, outer: &MediaQueryList) -> Self {
+        self.within = Some(match self.within.take() {
+            Some(inner) => Box::new(inner.inside(outer)),
+            None => Box::new(outer.clone()),
+        });
+        self
     }
 }
 
@@ -200,14 +324,15 @@ impl Condition {
 impl Feature {
     fn eval(&self, viewport: Viewport) -> Option<bool> {
         let value = |subject: Subject| match subject {
-            Subject::Width => viewport.width,
-            Subject::Height => viewport.height,
-            Subject::AspectRatio => viewport.width / viewport.height,
+            Subject::Width => Some(viewport.width),
+            Subject::Height => Some(viewport.height),
+            Subject::AspectRatio => Some(viewport.width / viewport.height),
+            Subject::Resolution => viewport.environment.resolution,
         };
         match self {
             Feature::Compare(subject, comparison, bound) => {
-                let (subject, comparison, bound) = (*subject, *comparison, *bound);
-                let actual = value(subject);
+                let (comparison, bound) = (*comparison, *bound);
+                let actual = value(*subject)?;
                 Some(match comparison {
                     Comparison::Lt => actual < bound,
                     Comparison::Le => actual <= bound,
@@ -217,7 +342,7 @@ impl Feature {
                 })
             }
             Feature::Both(low, high) => and(low.eval(viewport), high.eval(viewport)),
-            Feature::NonZero(subject) => Some(value(*subject) != 0.0),
+            Feature::NonZero(subject) => value(*subject).map(|actual| actual != 0.0),
             Feature::Orientation(wanted) => {
                 let wanted = *wanted;
                 let actual = if viewport.height >= viewport.width {
@@ -226,6 +351,14 @@ impl Feature {
                     Orientation::Landscape
                 };
                 Some(actual == wanted)
+            }
+            Feature::Choice(choice, wanted) => {
+                let reported = choice.reported(&viewport.environment)?;
+                Some(match wanted {
+                    Some(wanted) => reported == *wanted,
+                    // `(hover)` is true unless the feature is `none` or has no preference.
+                    None => !matches!(reported, "none" | "no-preference"),
+                })
             }
             Feature::Unknown => None,
         }
@@ -541,7 +674,9 @@ impl Parser {
             }
             (Some(Token::Ident(name)), Some(Token::RParen)) => {
                 self.at += 1;
-                Ok(subject(&name).map(Feature::NonZero))
+                Ok(subject(&name)
+                    .map(Feature::NonZero)
+                    .or_else(|| Choice::named(&name).map(|choice| Feature::Choice(choice, None))))
             }
             // `name <= value`
             (Some(Token::Ident(name)), Some(op)) if comparison(&op).is_some() => {
@@ -574,6 +709,23 @@ impl Parser {
                 }
                 _ => Err(error("`orientation` takes `portrait` or `landscape`")),
             };
+        }
+        if let Some(choice) = Choice::named(name) {
+            let Some(Token::Ident(word)) = self.next() else {
+                return Err(error(format!("`{name}` takes a word")));
+            };
+            let Some(word) = choice.words().iter().find(|known| **known == word) else {
+                return Err(error(format!(
+                    "`{name}` takes {}",
+                    choice
+                        .words()
+                        .iter()
+                        .map(|word| format!("`{word}`"))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )));
+            };
+            return Ok(Some(Feature::Choice(choice, Some(word))));
         }
         let (comparison, base) = if let Some(base) = name.strip_prefix("min-") {
             (Comparison::Ge, base)
@@ -651,6 +803,9 @@ impl Parser {
             }
             return Ok(number);
         }
+        if subject == Subject::Resolution {
+            return resolution_in_dppx(number, &unit);
+        }
         length_in_pixels(number, &unit)
     }
 }
@@ -661,6 +816,7 @@ fn subject(name: &str) -> Option<Subject> {
         "width" => Some(Subject::Width),
         "height" => Some(Subject::Height),
         "aspect-ratio" => Some(Subject::AspectRatio),
+        "resolution" => Some(Subject::Resolution),
         _ => None,
     }
 }
@@ -704,6 +860,19 @@ fn length_in_pixels(number: f32, unit: &str) -> Result<f32, MediaQueryError> {
         "" => Err(error("a length needs a unit")),
         other => Err(error(format!(
             "`{other}` is not a length unit in a media query"
+        ))),
+    }
+}
+
+/// A resolution in device pixels for each CSS pixel.
+fn resolution_in_dppx(number: f32, unit: &str) -> Result<f32, MediaQueryError> {
+    match unit {
+        "dppx" | "x" => Ok(number),
+        "dpi" => Ok(number / 96.0),
+        "dpcm" => Ok(number * 2.54 / 96.0),
+        "" => Err(error("a resolution needs a unit")),
+        other => Err(error(format!(
+            "`{other}` is not a resolution unit in a media query"
         ))),
     }
 }

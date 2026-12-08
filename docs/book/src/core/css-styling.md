@@ -1271,7 +1271,7 @@ Control how images fill their container:
 
 ## Media Queries
 
-`@media` applies rules while the window matches a query. A query tests the width and height of the window in logical pixels, which are CSS pixels. On a high-density screen one logical pixel covers more than one device pixel.
+`@media` applies rules while the window matches a query. A query tests the width and height of the window in logical pixels, which are CSS pixels. On a high-density screen one logical pixel covers more than one device pixel. A query can also test the device, for example the pointer and the color scheme.
 
 ```css
 .row { flex-direction: column; }
@@ -1298,16 +1298,68 @@ cargo run -p blinc_app_examples --example media_queries_demo --release
 Blinc supports these parts:
 
 - Media types: `all` and `screen` match. Any other type, such as `print`, never matches. `only` is accepted and does nothing.
-- Features: `width`, `height`, `aspect-ratio` and `orientation`. The first three also take `min-` and `max-`, as in `(min-width: 600px)`. `min-` and `max-` both include the bound they name, so `(min-width: 600px)` matches a width of exactly 600px.
+- Features: `width`, `height`, `aspect-ratio` and `orientation`. The first three also take `min-` and `max-`, as in `(min-width: 600px)`. An aspect ratio is a number or a fraction such as `16/9`. `min-` and `max-` both include the bound they name, so `(min-width: 600px)` matches a width of exactly 600px.
 - Comparison syntax: `(width >= 600px)` and `(400px <= width <= 700px)`.
 - Logic: `and`, `or`, `not`, groups in parentheses, and a comma between queries, which means `or`.
-- Lengths in `px`, `em`, `rem`, `pt`, `pc`, `in`, `cm` and `mm`. One `em` or `rem` is 16px.
+- Device features: `hover`, `pointer`, `resolution`, `prefers-color-scheme` and `prefers-reduced-motion`. [The device](#the-device) says where each value comes from. `resolution` also takes `min-` and `max-`. `any-hover` and `any-pointer` give the same answer as `hover` and `pointer`.
+- Lengths in `px`, `em`, `rem`, `pt`, `pc`, `in`, `cm` and `mm`. One `em` or `rem` is 16px. A resolution takes `dppx`, `x`, `dpi` and `dpcm`. The values `1dppx`, `1x` and `96dpi` are the same resolution.
 
-A query with a feature Blinc does not know, such as `(hover: hover)`, never matches. `not (hover: hover)` never matches either, because the answer for an unknown feature is neither true nor false. A query that does not parse gives a warning with the other parse diagnostics, and its block is dropped. The rest of the stylesheet stays.
+A query with a feature Blinc does not know, such as `(color-gamut: p3)`, never matches. `not (color-gamut: p3)` never matches either, because the answer for an unknown feature is neither true nor false. When the device does not report a feature, a query on it never matches. A query that does not parse gives a warning with the other parse diagnostics, and its block is dropped. The rest of the stylesheet stays.
+
+### The device
+
+A device feature tests a value that the device reports. The list shows where each value comes from:
+
+- `hover` and `pointer`: a desktop has a mouse, so `(hover: hover)` and `(pointer: fine)` match. A phone or a tablet has a finger, so `(hover: none)` and `(pointer: coarse)` match. In a browser, the browser supplies both.
+- `resolution`: the number of device pixels for each logical pixel. A screen with a scale factor of 2 is `2dppx`.
+- `prefers-color-scheme`: the color scheme of the theme of the app. The theme follows the system until the app sets a scheme.
+- `prefers-reduced-motion`: the system setting, read once when the app starts. A change while the app runs is not seen. Blinc reads it on macOS, on Linux with GNOME settings and in a browser. On Windows, iOS and Android the device reports nothing, so `(prefers-reduced-motion: reduce)` never matches.
+
+```css
+.card { background: #ffffff; }
+@media (prefers-color-scheme: dark) { .card { background: #23253a; } }
+@media (pointer: coarse) { .button { min-height: 48px; } }
+@media (prefers-reduced-motion: reduce) { .card { transition: none; } }
+```
+
+When the theme changes its color scheme, the window builds the page again with the rules of the new scheme.
+
+### Blocks in blocks
+
+An `@media` block can sit inside another `@media` block, or inside `@layer`. A block inside another block applies while both queries match.
+
+```css
+@media (min-width: 700px) {
+    .row { flex-direction: row; }
+    @media (pointer: coarse) { .button { min-height: 48px; } }
+}
+```
+
+An `@layer` block holds the rules of a component, such as one from a component library. The rules of the application are the rules outside any `@layer`. They win over the rules in a layer, whatever their specificity. The rules of a block inside `@layer` belong to the layer, so the rules of the application win over them too.
+
+```css
+.card { padding: 4px; }   /* The application's rule wins over both paddings below */
+@layer card {
+    .card { padding: 8px; }
+    @media (min-width: 700px) { .card { padding: 16px; } }
+}
+```
+
+### Variables
+
+A block can set `:root` variables. While the block matches, every rule that uses `var()` takes the new value, whether the rule is in the block or outside it. When two matching blocks set the same variable, the later block wins.
+
+```css
+:root { --gap: 8px; }
+.card { padding: var(--gap); }
+@media (min-width: 700px) { :root { --gap: 24px; } }
+```
+
+A block changes only its own stylesheet. If you add more than one stylesheet with `add_css`, a block in one does not change the rules of another.
 
 ### Order
 
-A block adds no weight to the rules in it. A rule in a block takes part in the cascade like any other rule. When two rules have the same specificity, the one written later wins, whether or not either one is in a block.
+A block adds no specificity to the rules in it. A rule in a block takes part in the cascade like any other rule. When two rules have the same specificity, the one written later wins, whether or not either one is in a block.
 
 ```css
 .card { padding: 8px; }
@@ -1317,12 +1369,12 @@ A block adds no weight to the rules in it. A rule in a block takes part in the c
 
 ### Resizing
 
-A breakpoint is a size where a query starts or stops matching. A resize is one of two cases:
+A breakpoint is a size where a query starts or stops matching. A change in the device, such as the color scheme, can also change which blocks match. The window then builds the page again, as it does at a breakpoint. A resize is one of two cases:
 
 - The size crosses a breakpoint. The window builds the page again, with the rules of the new size. Rules are applied to the nodes as they are built, so a rule that stops matching cannot be taken back in place. Scroll positions are kept.
 - The size crosses no breakpoint. The window runs the build and merges the result into the page that is there.
 
-If the build does not read `ctx.width` or `ctx.height`, you can skip the build in the second case. Set `rebuild_on_resize` to `false` in the `WindowConfig` that you pass when you start the app:
+If the build does not read `ctx.width` or `ctx.height`, you can skip the build in the second case. The default is to run it. Set `rebuild_on_resize` to `false` in the `WindowConfig` that you pass when you start the app:
 
 ```rust
 let config = WindowConfig {
@@ -1335,16 +1387,20 @@ A resize that crosses no breakpoint then gives the root of the page the new size
 
 ### Embedding
 
-A runner that draws a `RenderTree` must call `RenderTree::set_viewport` with the size of its window before the tree styles itself. The window, the web runner, iOS and Android do. The call returns `true` when the blocks that match are not the ones that matched before. The runner then builds the tree again. Until a size is set, no `@media` block matches.
+This part is for people who embed Blinc in their own host. If you write an app, you can skip it.
+
+A runner that draws a `RenderTree` must call `RenderTree::set_viewport` with the size of its window before the tree styles itself. The desktop window, the web runner, iOS and Android all call it. The call returns `true` when the blocks that match are not the ones that matched before. The runner then builds the tree again. Until a size is set, no `@media` block matches.
 
 A runner whose build does not read the size can call `RenderTree::resize_in_place(width, height)` instead of building. It returns `true` when it handled the resize: it set the size and laid the tree out. It returns `false` when the size crosses a breakpoint. It then records the new size and does not lay the tree out, and the runner builds the tree again. The result is the opposite of `set_viewport`, where `true` means that the runner builds.
 
+A runner also tells the tree what the device reports, with `RenderTree::set_media_environment`. It takes a `MediaEnvironment`, which holds the pointer, the pixel density, the color scheme and the motion setting. Each field is optional, and a missing field means that the device did not report it. The call returns `true` when the blocks that match are not the ones that matched before, as `set_viewport` does.
+
+The function `blinc_app::media_environment(scale_factor)` builds the value that the windows use. The `scale_factor` is the number of device pixels for each logical pixel. In a test, `Headless::set_media_environment` from `blinc_recorder` does the same. A headless test surface reports nothing until you set it, so a block that tests the device does not match on it.
+
 ### Limits
 
-- `@media` works at the top level of a stylesheet. An `@media` block inside another `@media` block, or inside `@layer`, is skipped with a warning.
-- `:root` variables inside a block are ignored.
-- Pointer-query rules, the ones that use `env(pointer-*)`, are not registered from inside a block.
-- A query on `hover`, `pointer`, `resolution` or a `prefers-*` feature never matches.
+- A change in the matching blocks builds a new tree. See [Resizing](#resizing).
+- When Blinc does not know a feature, such as `color-gamut` or `prefers-contrast`, a query on it never matches, and neither does its `not`.
 
 ---
 
@@ -1554,7 +1610,7 @@ An error drops the declaration. `Stylesheet::parse_with_errors` returns it in it
 A percentage has no effect, and gives no error, in these two places:
 
 - Keyframes and transitions animate pixel lengths only. A percentage in a keyframe is not animated.
-- On a `position: sticky` element, `top` is a distance in pixels from the top of the scroll container. The element scrolls until it reaches that distance and then stays there. A percentage in `top` sets no distance, so the element scrolls away like any other. `bottom`, `left` and `right` have no effect, with any value.
+- On a `position: sticky` element, `top` is a distance in pixels from the top of the scroll container. The element scrolls until it reaches that distance and then stays there. When `top` is a percentage, it does not set a distance, so the element scrolls away like any other. `bottom`, `left` and `right` have no effect, with any value.
 
 ---
 

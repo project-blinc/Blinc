@@ -4,6 +4,9 @@ All notable changes to `blinc_theme` will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- `detect_reduced_motion` tells whether the user asked the system for less motion. It reads macOS Reduce Motion, the GNOME `enable-animations` setting and the browser `prefers-reduced-motion` query. It returns `None` where it cannot tell, such as on Windows, iOS and Android.
+
 ### Changed
 - `BLINC_DEBUG_COLOR_TOKEN` is read once per process instead of on each colour lookup.
 

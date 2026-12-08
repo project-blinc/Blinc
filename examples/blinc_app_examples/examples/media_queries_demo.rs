@@ -4,6 +4,9 @@
 //! label under the title shows which block applies. The build reads no size and the window says so
 //! with `rebuild_on_resize: false`, so a resize inside one range only lays the page out again.
 //!
+//! The spacing comes from `:root` variables that a block changes at 1000 px. The lines under the
+//! cards show what the device reports: the pointer, the color scheme and the motion setting.
+//!
 //! ```bash
 //! cargo run -p blinc_app_examples --example media_queries_demo --release
 //! ```
@@ -12,10 +15,12 @@ use blinc_app::prelude::*;
 use blinc_app::windowed::{WindowedApp, WindowedContext};
 
 const STYLESHEET: &str = r#"
+    :root { --page-gap: 16px; --card-padding: 16px; --card-bg: #23253a; }
+
     .page {
         display: flex;
         flex-direction: column;
-        gap: 16px;
+        gap: var(--page-gap);
         padding: 16px;
         background: #14151c;
     }
@@ -24,15 +29,22 @@ const STYLESHEET: &str = r#"
     .row { display: flex; flex-direction: column; gap: 12px; }
     .card {
         flex-grow: 1;
-        padding: 16px;
+        padding: var(--card-padding);
         border-radius: 12px;
-        background: #23253a;
+        background: var(--card-bg);
     }
     .card-title { font-size: 16px; color: #ffffff; }
     .card-body { font-size: 13px; color: #b8c0d4; }
 
     .in-narrow { display: block; }
     .in-medium, .in-wide { display: none; }
+
+    .device { display: none; font-size: 14px; color: #9aa3b5; }
+    @media (pointer: fine) { .with-mouse { display: block; } }
+    @media (pointer: coarse) { .with-touch { display: block; } }
+    @media (prefers-color-scheme: dark) { .dark-scheme { display: block; } }
+    @media (prefers-color-scheme: light) { .light-scheme { display: block; } }
+    @media (prefers-reduced-motion: reduce) { .less-motion { display: block; } }
 
     @media (min-width: 700px) {
         .row { flex-direction: row; }
@@ -41,11 +53,15 @@ const STYLESHEET: &str = r#"
     }
 
     @media (min-width: 1000px) {
-        .page { padding: 32px; gap: 24px; }
-        .card { padding: 28px; background: #2c2f4a; }
+        :root { --page-gap: 24px; --card-padding: 28px; --card-bg: #2c2f4a; }
+        .page { padding: 32px; }
         .title { font-size: 28px; }
         .in-medium { display: none; }
         .in-wide { display: block; }
+
+        @media (pointer: fine) {
+            .title { color: #9fd0ff; }
+        }
     }
 "#;
 
@@ -80,8 +96,19 @@ fn build_ui(ctx: &mut WindowedContext) -> impl ElementBuilder + use<> {
             div()
                 .class("row")
                 .child(card("Layout", "Flex direction changes at 700 px."))
-                .child(card("Spacing", "Padding and gap grow at 1000 px."))
+                .child(card(
+                    "Spacing",
+                    "Variables set the padding and gap, and a block changes them at 1000 px.",
+                ))
                 .child(card("Rules", "A rule that stops matching is dropped.")),
+        )
+        .child(
+            div()
+                .child(text("Pointer: mouse").class("device with-mouse"))
+                .child(text("Pointer: finger").class("device with-touch"))
+                .child(text("Color scheme: dark").class("device dark-scheme"))
+                .child(text("Color scheme: light").class("device light-scheme"))
+                .child(text("Reduced motion: on").class("device less-motion")),
         )
 }
 

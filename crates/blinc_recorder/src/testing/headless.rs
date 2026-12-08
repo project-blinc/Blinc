@@ -153,6 +153,9 @@ pub struct Headless {
     resized: bool,
     /// Whether a resize runs the build again; see [`Headless::rebuild_on_resize`].
     rebuild_on_resize: bool,
+    /// What the surface reports to the `@media` features beyond the size; see
+    /// [`Headless::set_media_environment`].
+    media_environment: blinc_layout::css_parser::MediaEnvironment,
     /// The scope each build runs in, as a runner holds it.
     build_scope: blinc_core::owner::BuildScope,
     pointer: (f32, f32),
@@ -311,6 +314,7 @@ impl Headless {
             needs_rebuild: false,
             resized: false,
             rebuild_on_resize: true,
+            media_environment: Default::default(),
             build_scope: blinc_core::owner::BuildScope::new(),
             pointer: (-1.0, -1.0),
             frames: 0,
@@ -661,7 +665,7 @@ impl Headless {
                     tree.compute_layout(w, h);
                     tree.apply_flip_transitions();
                     tree.update_flip_bounds();
-                    if let Some(sheet) = &self.ctx.stylesheet {
+                    if let Some(sheet) = tree.stylesheet() {
                         self.ctx.pointer_query.register_from_stylesheet(sheet);
                     }
                     tree.initialize_motion_animations(&mut self.render_state);
@@ -680,12 +684,13 @@ impl Headless {
             tree.set_animations(&self.ctx.animations);
             tree.set_scale_factor(self.ctx.scale_factor as f32);
             tree.set_css_anim_store(Arc::clone(&self.css_anim_store));
+            tree.set_media_environment(self.media_environment);
             tree.set_viewport(w, h);
             if let Some(sheet) = &self.ctx.stylesheet {
                 tree.set_stylesheet_arc(sheet.clone());
             }
             tree.apply_all_stylesheet_styles();
-            if let Some(sheet) = &self.ctx.stylesheet {
+            if let Some(sheet) = tree.stylesheet() {
                 self.ctx.pointer_query.register_from_stylesheet(sheet);
             }
             tree.compute_layout(w, h);
@@ -780,6 +785,26 @@ impl Headless {
         self.needs_rebuild |= self.rebuild_on_resize;
         self.resized = true;
         self.frame(0);
+        self
+    }
+
+    /// Sets what the surface reports to the `@media` features beyond the size: the pointer, the
+    /// pixel density, the colour scheme and the motion setting. A surface starts out reporting
+    /// nothing, so a block that tests one of them does not match until this sets it, whatever
+    /// machine the test runs on. A change that flips a block builds the UI again, as a window does.
+    pub fn set_media_environment(
+        &mut self,
+        environment: blinc_layout::css_parser::MediaEnvironment,
+    ) -> &mut Self {
+        self.media_environment = environment;
+        if self
+            .tree
+            .as_mut()
+            .is_some_and(|tree| tree.set_media_environment(environment))
+        {
+            self.tree = None;
+            self.needs_rebuild = true;
+        }
         self
     }
 

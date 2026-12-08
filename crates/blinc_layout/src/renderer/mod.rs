@@ -1137,8 +1137,11 @@ pub struct RenderTree {
     /// The stylesheet as it was set. `stylesheet` is this sheet with the `@media` blocks that
     /// match `viewport` put in, or this same sheet when none does.
     authored_stylesheet: Option<Arc<Stylesheet>>,
-    /// The size the stylesheet is resolved for, in logical pixels.
+    /// The size the stylesheet is resolved for, in logical pixels, and what the device reports.
     viewport: Option<crate::css_parser::Viewport>,
+    /// What the device reports, for the media features beyond the size. A size that is set later
+    /// is paired with it.
+    media_environment: crate::css_parser::MediaEnvironment,
     /// For each `@media` block of `authored_stylesheet`, whether it matched at `viewport`.
     media_matches: Vec<bool>,
     /// Pre-resolved CSS state-style cascade table — Phase 5 of the
@@ -1423,6 +1426,7 @@ impl RenderTree {
             stylesheet: None,
             authored_stylesheet: None,
             viewport: None,
+            media_environment: Default::default(),
             media_matches: Vec::new(),
             state_style_table: RefCell::new(crate::state_style_table::StateStyleTable::empty()),
             base_styles: HashMap::default(),

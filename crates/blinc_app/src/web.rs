@@ -2653,7 +2653,7 @@ impl WebApp {
                         existing_tree.compute_layout(self.ctx.width, self.ctx.height);
                         existing_tree.apply_flip_transitions();
                         existing_tree.update_flip_bounds();
-                        if let Some(ref stylesheet) = self.ctx.stylesheet {
+                        if let Some(stylesheet) = existing_tree.stylesheet() {
                             self.ctx.pointer_query.register_from_stylesheet(stylesheet);
                         }
                         self.render_state.begin_stable_motion_frame();
@@ -2673,12 +2673,13 @@ impl WebApp {
                 tree.set_scale_factor(self.ctx.scale_factor as f32);
                 tree.set_css_anim_store(Arc::clone(&self.css_anim_store));
 
+                tree.set_media_environment(crate::media_environment(self.ctx.scale_factor));
                 tree.set_viewport(self.ctx.width, self.ctx.height);
                 if let Some(ref stylesheet) = self.ctx.stylesheet {
                     tree.set_stylesheet_arc(stylesheet.clone());
                 }
                 tree.apply_all_stylesheet_styles();
-                if let Some(ref stylesheet) = self.ctx.stylesheet {
+                if let Some(stylesheet) = tree.stylesheet() {
                     self.ctx.pointer_query.register_from_stylesheet(stylesheet);
                 }
 

@@ -21,3 +21,18 @@ pub fn detect_color_scheme() -> ColorScheme {
         _ => ColorScheme::Light,
     }
 }
+
+/// Whether the browser says that `query`, such as `(hover: hover)`, matches. `None` where there
+/// is no window or no `matchMedia`.
+pub fn matches_media(query: &str) -> Option<bool> {
+    let window = web_sys::window()?;
+    match window.match_media(query) {
+        Ok(Some(mql)) => Some(mql.matches()),
+        _ => None,
+    }
+}
+
+/// Whether the user asked the browser for less motion.
+pub fn detect_reduced_motion() -> Option<bool> {
+    matches_media("(prefers-reduced-motion: reduce)")
+}

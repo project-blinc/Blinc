@@ -10,7 +10,7 @@
 
 use std::sync::Arc;
 
-use crate::css_parser::{Stylesheet, Viewport, set_active_stylesheet};
+use crate::css_parser::{MediaEnvironment, Stylesheet, Viewport, set_active_stylesheet};
 
 use super::super::RenderTree;
 
@@ -24,7 +24,27 @@ impl RenderTree {
     /// A tree with no stylesheet, or one without `@media` blocks, only keeps the size and
     /// returns `false`.
     pub fn set_viewport(&mut self, width: f32, height: f32) -> bool {
-        let viewport = Viewport::new(width, height);
+        self.resolve_for(Viewport::new(width, height).with_environment(self.media_environment))
+    }
+
+    /// Tells the tree what the device reports: the pointer, the pixel density, the colour scheme
+    /// and the motion setting that the media features read. A device that reports nothing leaves
+    /// those features unmatched.
+    ///
+    /// Returns `true` under the same terms as [`Self::set_viewport`]. Before a size is set it
+    /// only keeps the environment and returns `false`.
+    pub fn set_media_environment(&mut self, environment: MediaEnvironment) -> bool {
+        if self.media_environment == environment {
+            return false;
+        }
+        self.media_environment = environment;
+        match self.viewport {
+            Some(viewport) => self.resolve_for(viewport.with_environment(environment)),
+            None => false,
+        }
+    }
+
+    fn resolve_for(&mut self, viewport: Viewport) -> bool {
         if self.viewport == Some(viewport) {
             return false;
         }
@@ -43,8 +63,8 @@ impl RenderTree {
             return false;
         }
         tracing::debug!(
-            width,
-            height,
+            width = viewport.width,
+            height = viewport.height,
             ?matches,
             "the matching @media blocks changed"
         );
@@ -99,7 +119,7 @@ impl RenderTree {
 
 #[cfg(test)]
 mod tests {
-    use crate::css_parser::Stylesheet;
+    use crate::css_parser::{MediaEnvironment, SchemePreference, Stylesheet};
     use crate::div::{Div, div};
     use crate::renderer::RenderTree;
     use blinc_core::{Brush, Color};
@@ -239,6 +259,83 @@ mod tests {
             "the page was not laid out"
         );
         assert_eq!(tree.viewport().map(|v| v.width), Some(700.0));
+    }
+
+    const DARK_CSS: &str = "\
+        .panel { background: #ff0000; }\n\
+        @media (prefers-color-scheme: dark) { .panel { background: #0000ff; } }\n";
+
+    fn scheme(scheme: SchemePreference) -> MediaEnvironment {
+        MediaEnvironment {
+            color_scheme: Some(scheme),
+            ..Default::default()
+        }
+    }
+
+    fn dark_tree(environment: MediaEnvironment) -> RenderTree {
+        let mut tree = RenderTree::from_element(&page());
+        tree.set_media_environment(environment);
+        tree.set_viewport(800.0, 600.0);
+        tree.set_stylesheet(Stylesheet::parse(DARK_CSS).expect("css"));
+        tree.apply_all_stylesheet_styles();
+        tree
+    }
+
+    #[test]
+    fn what_the_device_reports_picks_the_blocks() {
+        assert_eq!(
+            background(&dark_tree(scheme(SchemePreference::Dark))),
+            Some(Color::BLUE)
+        );
+        assert_eq!(
+            background(&dark_tree(scheme(SchemePreference::Light))),
+            Some(Color::RED)
+        );
+        assert_eq!(
+            background(&dark_tree(MediaEnvironment::default())),
+            Some(Color::RED),
+            "a device that reports nothing matches no device block"
+        );
+    }
+
+    #[test]
+    fn a_change_of_the_environment_reports_a_change_of_blocks() {
+        let mut tree = dark_tree(scheme(SchemePreference::Light));
+        assert!(!tree.set_media_environment(scheme(SchemePreference::Light)));
+        assert!(tree.set_media_environment(scheme(SchemePreference::Dark)));
+        assert!(!tree.set_viewport(800.0, 600.0), "the size did not change");
+        assert!(tree.set_media_environment(scheme(SchemePreference::Light)));
+
+        let other = MediaEnvironment {
+            hover: Some(true),
+            ..scheme(SchemePreference::Light)
+        };
+        assert!(
+            !tree.set_media_environment(other),
+            "a change that matches the same blocks is not a change of blocks"
+        );
+        assert_eq!(tree.viewport().map(|v| v.environment), Some(other));
+    }
+
+    #[test]
+    fn an_environment_set_before_the_size_is_kept_for_it() {
+        let mut tree = RenderTree::from_element(&page());
+        tree.set_stylesheet(Stylesheet::parse(DARK_CSS).expect("css"));
+        assert!(!tree.set_media_environment(scheme(SchemePreference::Dark)));
+        assert!(
+            tree.set_viewport(800.0, 600.0),
+            "the first size matches the block"
+        );
+    }
+
+    #[test]
+    fn a_resize_in_place_keeps_the_environment() {
+        let mut tree = dark_tree(scheme(SchemePreference::Dark));
+        assert!(tree.resize_in_place(900.0, 600.0));
+        assert_eq!(
+            tree.viewport().map(|v| v.environment),
+            Some(scheme(SchemePreference::Dark))
+        );
     }
 
     #[test]

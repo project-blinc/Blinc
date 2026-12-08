@@ -1,4 +1,4 @@
-//! Linux color scheme detection
+//! Linux color scheme and motion settings
 
 use crate::theme::ColorScheme;
 
@@ -50,4 +50,21 @@ fn detect_xdg_color_scheme() -> Option<ColorScheme> {
     // Could use D-Bus to query org.freedesktop.portal.Settings
     // For now, return None
     None
+}
+
+/// Whether the desktop turned animations off, which `gsettings` reports for GNOME and the
+/// desktops that follow its settings. `None` when `gsettings` is missing or does not answer.
+pub fn detect_reduced_motion() -> Option<bool> {
+    let output = std::process::Command::new("gsettings")
+        .args(["get", "org.gnome.desktop.interface", "enable-animations"])
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    match String::from_utf8_lossy(&output.stdout).trim() {
+        "false" => Some(true),
+        "true" => Some(false),
+        _ => None,
+    }
 }

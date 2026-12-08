@@ -753,7 +753,10 @@ where
         if let Some(ref mut existing_tree) = ws.render_tree {
             // A size that flips an `@media` query changes the rules, which a tree takes only
             // by being built again.
-            if existing_tree.set_viewport(windowed_ctx.width, windowed_ctx.height) {
+            let device_changed = existing_tree
+                .set_media_environment(crate::media_environment(windowed_ctx.scale_factor));
+            if existing_tree.set_viewport(windowed_ctx.width, windowed_ctx.height) || device_changed
+            {
                 ws.needs_relayout = true;
             }
             if ws.needs_relayout {
@@ -768,6 +771,7 @@ where
                 // Pass registry to from_element_with_registry so IDs are registered during build
                 let mut tree =
                     RenderTree::from_element_with_registry(&ui, Arc::clone(&element_registry));
+                tree.set_media_environment(crate::media_environment(windowed_ctx.scale_factor));
                 tree.set_viewport(windowed_ctx.width, windowed_ctx.height);
 
                 // Set animation scheduler for scroll bounce springs
@@ -788,7 +792,7 @@ where
                 tree.apply_all_stylesheet_styles();
 
                 // Register pointer-space elements from stylesheet
-                if let Some(ref stylesheet) = windowed_ctx.stylesheet {
+                if let Some(stylesheet) = tree.stylesheet() {
                     windowed_ctx
                         .pointer_query
                         .register_from_stylesheet(stylesheet);
@@ -864,7 +868,7 @@ where
                         existing_tree.update_flip_bounds();
 
                         // Re-register pointer-space elements (new elements may have pointer-space)
-                        if let Some(ref stylesheet) = windowed_ctx.stylesheet {
+                        if let Some(stylesheet) = existing_tree.stylesheet() {
                             windowed_ctx
                                 .pointer_query
                                 .register_from_stylesheet(stylesheet);
@@ -889,6 +893,7 @@ where
             // No existing tree - create new with shared registry
             let mut tree =
                 RenderTree::from_element_with_registry(&ui, Arc::clone(&element_registry));
+            tree.set_media_environment(crate::media_environment(windowed_ctx.scale_factor));
             tree.set_viewport(windowed_ctx.width, windowed_ctx.height);
 
             // Set animation scheduler for scroll bounce springs
@@ -908,7 +913,7 @@ where
             tree.apply_all_stylesheet_styles();
 
             // Register pointer-space elements from stylesheet
-            if let Some(ref stylesheet) = windowed_ctx.stylesheet {
+            if let Some(stylesheet) = tree.stylesheet() {
                 windowed_ctx
                     .pointer_query
                     .register_from_stylesheet(stylesheet);
