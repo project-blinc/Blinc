@@ -1,1 +1,1 @@
-{"author":{"id":"dec876858d28babbadcead4137861bf586626b8518cbce9c5f4fc52ac3b424b8"},"ops":[{"type":3,"timestamp":1796725945,"nonce":"P2nURHqECOQgS0DjMZEbfD1r7vs=","message":"Fixed in 2ef60ae1392da42b9bc660947fc6e3a6c61ad6bd. The in-place restyle is 96f8b5d. Reduced motion on Windows, iOS and Android, and exact any-hover and any-pointer, are 2ed744a.","files":null}]}
+{"author":{"id":"dec876858d28babbadcead4137861bf586626b8518cbce9c5f4fc52ac3b424b8"},"ops":[{"type":4,"timestamp":1796725946,"nonce":"X8jCRDmK9VHQJLhaCvTpX42JbXo=","status":2}]}
