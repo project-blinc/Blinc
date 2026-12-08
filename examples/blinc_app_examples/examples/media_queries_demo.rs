@@ -4,7 +4,7 @@
 //! label under the title shows which block applies. The build reads no size and the window says so
 //! with `rebuild_on_resize: false`, so a resize inside one range only lays the page out again.
 //!
-//! The spacing comes from `:root` variables that a block changes at 1000 px. The lines under the
+//! The spacing comes from `:root` variables that a block changes at 1000 px. The chips under the
 //! cards show what the device reports: the pointer, the color scheme and the motion setting.
 //!
 //! ```bash
@@ -15,31 +15,44 @@ use blinc_app::prelude::*;
 use blinc_app::windowed::{WindowedApp, WindowedContext};
 
 const STYLESHEET: &str = r#"
-    :root { --page-gap: 16px; --card-padding: 16px; --card-bg: #23253a; }
+    :root { --page-gap: 20px; --card-padding: 16px; --card-bg: var(--surface); }
 
     .page {
         display: flex;
         flex-direction: column;
         gap: var(--page-gap);
-        padding: 16px;
-        background: #14151c;
+        padding: 24px;
+        background: var(--background);
     }
-    .title { font-size: 22px; color: #ffffff; }
-    .range { font-size: 14px; color: #9aa3b5; }
+
+    .header { display: flex; flex-direction: column; gap: 4px; }
+    .title { font-size: 24px; color: var(--text-primary); }
+    .range { font-size: 14px; color: var(--text-secondary); }
+    .in-narrow { display: block; }
+    .in-medium, .in-wide { display: none; }
+
     .row { display: flex; flex-direction: column; gap: 12px; }
     .card {
         flex-grow: 1;
         padding: var(--card-padding);
         border-radius: 12px;
+        border: 1px solid var(--border);
         background: var(--card-bg);
     }
-    .card-title { font-size: 16px; color: #ffffff; }
-    .card-body { font-size: 13px; color: #b8c0d4; }
+    .card-title { font-size: 16px; color: var(--text-primary); }
+    .card-body { font-size: 13px; color: var(--text-secondary); }
 
-    .in-narrow { display: block; }
-    .in-medium, .in-wide { display: none; }
-
-    .device { display: none; font-size: 14px; color: #9aa3b5; }
+    .section { display: flex; flex-direction: column; gap: 8px; }
+    .section-title { font-size: 13px; color: var(--text-secondary); }
+    .chips { display: flex; flex-direction: row; flex-wrap: wrap; gap: 8px; }
+    .chip {
+        display: none;
+        padding: 6px 12px;
+        border-radius: 999px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+    }
+    .chip-text { font-size: 13px; color: var(--text-primary); }
     @media (pointer: fine) { .with-mouse { display: block; } }
     @media (pointer: coarse) { .with-touch { display: block; } }
     @media (prefers-color-scheme: dark) { .dark-scheme { display: block; } }
@@ -48,19 +61,20 @@ const STYLESHEET: &str = r#"
 
     @media (min-width: 700px) {
         .row { flex-direction: row; }
+        .card { flex-basis: 0; min-width: 0; }
         .in-narrow { display: none; }
         .in-medium { display: block; }
     }
 
     @media (min-width: 1000px) {
-        :root { --page-gap: 24px; --card-padding: 28px; --card-bg: #2c2f4a; }
+        :root { --page-gap: 28px; --card-padding: 28px; --card-bg: var(--surface-elevated); }
         .page { padding: 32px; }
-        .title { font-size: 28px; }
+        .title { font-size: 30px; }
         .in-medium { display: none; }
         .in-wide { display: block; }
 
         @media (pointer: fine) {
-            .title { color: #9fd0ff; }
+            .title { color: var(--primary); }
         }
     }
 "#;
@@ -74,6 +88,14 @@ fn card(title: &str, body: &str) -> Div {
         .child(text(body).class("card-body"))
 }
 
+/// A rounded label that a block shows. It starts hidden.
+fn chip(label: &str, shown_by: &str) -> Div {
+    div()
+        .class("chip")
+        .class(shown_by)
+        .child(text(label).class("chip-text"))
+}
+
 fn build_ui(ctx: &mut WindowedContext) -> impl ElementBuilder + use<> {
     if ctx.rebuild_count == 0 {
         ctx.add_css(STYLESHEET);
@@ -83,13 +105,24 @@ fn build_ui(ctx: &mut WindowedContext) -> impl ElementBuilder + use<> {
         .w_full()
         .h_full()
         .class("page")
-        .child(text("Media queries").class("title"))
         .child(
             div()
-                .child(text("Under 700 px: cards stack").class("range in-narrow"))
-                .child(text("700 px to 999 px: cards in a row").class("range in-medium"))
+                .class("header")
+                .child(text("Media queries").class("title"))
                 .child(
-                    text("1000 px and up: cards in a row with more room").class("range in-wide"),
+                    text("Under 700 px: cards stack")
+                        .class("range")
+                        .class("in-narrow"),
+                )
+                .child(
+                    text("700 px to 999 px: cards in a row")
+                        .class("range")
+                        .class("in-medium"),
+                )
+                .child(
+                    text("1000 px and up: cards in a row with more room")
+                        .class("range")
+                        .class("in-wide"),
                 ),
         )
         .child(
@@ -104,11 +137,17 @@ fn build_ui(ctx: &mut WindowedContext) -> impl ElementBuilder + use<> {
         )
         .child(
             div()
-                .child(text("Pointer: mouse").class("device with-mouse"))
-                .child(text("Pointer: finger").class("device with-touch"))
-                .child(text("Color scheme: dark").class("device dark-scheme"))
-                .child(text("Color scheme: light").class("device light-scheme"))
-                .child(text("Reduced motion: on").class("device less-motion")),
+                .class("section")
+                .child(text("This device reports").class("section-title"))
+                .child(
+                    div()
+                        .class("chips")
+                        .child(chip("Pointer: mouse", "with-mouse"))
+                        .child(chip("Pointer: finger", "with-touch"))
+                        .child(chip("Color scheme: dark", "dark-scheme"))
+                        .child(chip("Color scheme: light", "light-scheme"))
+                        .child(chip("Reduced motion: on", "less-motion")),
+                ),
         )
 }
 
