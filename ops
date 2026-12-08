@@ -1,1 +1,1 @@
-{"author":{"id":"dec876858d28babbadcead4137861bf586626b8518cbce9c5f4fc52ac3b424b8"},"ops":[{"type":3,"timestamp":1796736375,"nonce":"oEhatkWAr6GxzJPr0q3o9yiBmSQ=","message":"Fixed in e2d7bb6a604470162d0ad1d80f0177c86f573e2c. Not verified on a real Windows machine: see the issue text.","files":null}]}
+{"author":{"id":"dec876858d28babbadcead4137861bf586626b8518cbce9c5f4fc52ac3b424b8"},"ops":[{"type":4,"timestamp":1796736375,"nonce":"6Su/xiEvgkgUbZhNgASbdZcHGNE=","status":2}]}
