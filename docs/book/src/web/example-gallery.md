@@ -1,18 +1,11 @@
 # Example Gallery
 
-Every example in [`examples/blinc_app_examples/examples/`](https://github.com/project-blinc/Blinc/tree/main/examples/blinc_app_examples/examples)
-that follows the cross-target convention is auto-built for the web
-target by `tools/build-web-examples` and embedded below. The same
-`build_ui` function that runs on desktop, iOS, and Android runs
-here — no per-target forks. See the
-[Contributing → Examples](../contributing/examples.md) page for the
-convention that makes this work.
+These browser demos share their `build_ui` functions with the desktop,
+iOS, and Android examples. The [example authoring guide](../contributing/examples.md)
+shows how to add an example to the gallery.
 
-Click any card to open the example in a focused view with a
-lazily started demo. Each demo spawns its own WebGPU context, so
-loading more than ~8 at once will start hitting Chrome's
-per-tab GPU context limit — the per-example pages keep that
-manageable.
+Open an example to run it. Each demo needs its own WebGPU context, so
+the gallery starts them on their individual pages.
 
 ## Examples
 

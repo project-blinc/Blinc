@@ -1,14 +1,23 @@
 # Layout & Diff System
 
-Blinc separates layout computation from visual rendering, enabling incremental updates without full tree rebuilds.
+Blinc computes layout separately from rendering. It can update an affected
+subtree in place when an element's layout inputs change.
 
 ## Layout System
 
 ### Taffy Integration
 
-Blinc uses [Taffy](https://github.com/DioxusLabs/taffy) for flexbox, grid and block layout. Taffy's algorithms run over Blinc's own node storage, `LayoutTree`, through Taffy's tree traits. Each node holds its style, its children, its layout and Taffy's layout cache, and a `LayoutNodeId` is the node's key, with no second id to map.
+Blinc uses [Taffy](https://github.com/DioxusLabs/taffy) for flexbox, grid,
+and block layout. `LayoutTree` implements Taffy's tree traits, so Taffy
+works directly with Blinc's nodes. Each `LayoutNodeId` identifies a node
+that stores its style, children, layout, and Taffy cache.
 
-`LayoutTree` lays out again only the part of the tree that an edit can reach. During layout, each node keeps a log of the queries its parent asked it, with the answers it gave. A query asks for a size under given constraints, or for a full layout. After an edit, the changed node is asked its logged queries again, and its subtree is laid out again in the process. If every answer is the same, the parent's layout cannot change, so layout stops at that node and only its subtree is rounded to pixels. If an answer differs, the parent is asked again in the same way, one level up. Only an edit whose answers change all the way up lays the tree out from the root.
+During layout, each node records its parent's requests and the results.
+A request can measure the node under a set of constraints or lay out its
+subtree. After an edit, `LayoutTree` reruns those requests for the changed
+node. If the results stay the same, it rounds the subtree to whole pixels
+and stops. Otherwise it repeats the process at the parent. Layout starts
+from the root only when the change propagates all the way up.
 
 A text change inside a box with a fixed size stops at the box. A month added to a clipped carousel stops at the carousel. A change that moves its siblings, such as a label that grows inside an auto-sized row, goes up as far as the sizes change.
 

@@ -1,8 +1,7 @@
 # iOS Project Setup
 
-This guide covers setting up an iOS Blinc project — toolchain, build commands, and the platform-specific files (`Info.plist`, Xcode configuration, debugging).
-
-For the cross-platform Blinc API (native bridge, camera, deep linking, lifecycle, etc.), see the [Mobile Development overview](./overview.md).
+Use Xcode to build and run the iOS host app. For the native bridge, camera,
+deep links, and lifecycle APIs, see [Mobile Development](./overview.md).
 
 See [Accessibility](../core/accessibility.md) for native semantic elements, text-field editing and Simulator validation.
 

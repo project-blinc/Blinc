@@ -1,11 +1,10 @@
 # Layout Animations (FLIP)
 
-Blinc provides two FLIP-based systems for animating layout changes:
-
-1. **`animate_bounds()` (Rust API)** — animates position, size, or both, over the theme's motion tokens or on a spring. Used by components like the accordion, collapsible, tree view and sidebar.
-2. **CSS FLIP transitions** — CSS-transition-driven, animates position via `transform`. Used for sortable lists and grids.
-
-Both follow the same principle: layout runs once to compute final positions, then visual offsets animate elements from where they *were* to where they *are*.
+Use `animate_bounds()` to animate position, size, or both with a theme motion
+token or a spring. Components such as the accordion and sidebar use it.
+For sortable lists and grids, use a CSS transition on `transform` to animate
+positions. In both cases, Blinc computes the new layout, then animates the
+elements from their old bounds to their new bounds.
 
 ## What is FLIP?
 
@@ -110,7 +109,8 @@ Unlike CSS animations that modify render properties, `animate_bounds` operates a
 4. **Create spring animations**: For each changed element, create `AnimatedValue` springs that start at the delta (old - new) and target 0.
 5. **Each frame**: Spring values converge toward 0, visual offsets shrink, element glides to final position.
 
-The key principle: **Taffy owns layout truth** — animations only apply visual offsets on top of layout. This means layout is always correct and animations are purely cosmetic.
+Taffy computes the final layout before the animation starts. Each tick
+updates the visual offset while the layout stays at its final position.
 
 ### How It Is Painted
 
@@ -222,7 +222,8 @@ When the sidebar collapses:
 
 ### Clip Behavior
 
-Clipping is essential for collapse/expand animations. Without it, content overflows during the transition:
+Clip to the animated size if you want content to disappear as the container
+shrinks.
 
 - **`clip_to_animated()`** — Clips to the current animated size. Content is hidden as the element shrinks. Use for collapse/expand.
 - **`clip_to_layout()`** — Clips to the final layout size. Content is visible during expansion but hidden during collapse.

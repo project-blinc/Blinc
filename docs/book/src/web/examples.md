@@ -1,6 +1,8 @@
 # Examples
 
-The repo ships four runnable web examples under [`examples/`](https://github.com/project-blinc/Blinc/tree/main/examples). Each is a single-file `lib.rs` under 250 lines, with the same `index.html` + `serve.sh` scaffolding from the [Setup](./setup.md) chapter. They're the canonical reference for every pattern in this book — when in doubt, copy from one of these.
+Each of the four browser examples has a `lib.rs` under 250 lines and the
+`index.html` and `serve.sh` files described in [Setup](./setup.md). Start
+with the example that matches what you need to build.
 
 | Example | What it demonstrates | Lines |
 |---------|---------------------|-------|
@@ -11,7 +13,8 @@ The repo ships four runnable web examples under [`examples/`](https://github.com
 
 ## `web_hello` — the smallest possible app
 
-The "Hello, WebGPU!" canonical example. Centered text on a dark background, no input handlers, no animations, no state. If this draws on a real canvas in a real browser, the entire wgpu / wasm-bindgen / requestAnimationFrame / `WebApp::run` pipeline is alive end-to-end.
+`web_hello` draws centered text on a dark background. Run it to check that
+the Wasm module loads and `WebApp::run` presents a frame on the canvas.
 
 ```rust
 use blinc::app::web::WebApp;

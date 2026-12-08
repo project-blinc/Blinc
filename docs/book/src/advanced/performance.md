@@ -1,28 +1,24 @@
 # Performance Tips
 
-Blinc is designed for high performance, but a few guidelines keep your UI on
-the **compositor fast path**: the codepath where a frame patches GPU
-primitives in place and re-dispatches only what changed, instead of
-re-walking and re-rasterising the tree.
+On the compositor fast path, Blinc updates GPU primitives in place and
+redraws the affected region. Binding visual properties to signals can keep
+color and opacity changes on this path.
 
 For the architecture behind these tips, see [GPU
 Rendering](../architecture/gpu-rendering.md).
 
 ## Stay on the fast path
 
-The frame loop tries to short-circuit Phase 4 (paint) when nothing
-expensive changed since the last frame. The gates that have to hold:
+Blinc can reuse the previous paint output when the render cache is valid
+and the frame has none of these changes.
 
-- No structural rebuild this frame.
-- No layout-affecting change (width, padding, gap, flex direction, …).
-- No scroll physics, bounds animation, or new overlay.
-- The render cache is valid.
+- A structural rebuild
+- A change to layout, such as width, padding, gap, or flex direction
+- Active scroll physics, a bounds animation, or a new overlay
 
-If all gates hold, the compositor patches motion-bound and CSS-animated
-primitives in place and the GPU pass scissors a small damage rect. Tree
-size becomes irrelevant; work scales with what *changed*.
-
-Anything that invalidates a gate forces a full walker rerun.
+When Blinc reuses the cache, it patches motion-bound and CSS-animated
+primitives in place and clips the redraw to the damaged region. Otherwise,
+Blinc walks the tree again to paint the frame.
 
 ## Patch Visual State in Place
 

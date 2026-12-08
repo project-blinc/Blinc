@@ -13,6 +13,6 @@ Features demonstrated:
 
 <div class="blinc-example" data-example="rich_text_demo" data-title="Blinc rich_text_demo example"></div>
 
-> **Tip:** Some demos are best viewed in a full browser window. Click "Open in a new tab" below for the full experience.
+To give the demo more room, open it in a new tab.
 
 [Open in a new tab](../../examples/rich_text_demo/index.html) · [View source on GitHub](https://github.com/project-blinc/Blinc/blob/main/examples/blinc_app_examples/examples/rich_text_demo.rs)

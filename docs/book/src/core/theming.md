@@ -1,24 +1,21 @@
 # Theming
 
-Blinc provides a comprehensive theming system with design tokens, light/dark mode support, animated theme transitions, and platform-native color scheme detection.
-
 ## Overview
 
-The theming system is built around these core concepts:
+A theme supplies named values, called tokens, for colors, typography,
+spacing, and corner radii. A `ThemeBundle` groups light and dark variants
+with optional CSS. Blinc can follow the system color scheme and animate
+color changes with springs.
 
-- **Design Tokens**: Semantic color, typography, spacing, and radius values
-- **ThemeState**: Global singleton for theme access and switching
-- **ThemeBundle**: Light + dark variants plus optional CSS, installed via `WindowedApp::run_with_theme`
-- **Animated Transitions**: Smooth spring-based color interpolation between themes
-- **Platform Detection**: Automatic system dark/light mode detection
-- **CSS Variables**: Every token is also a `:root` variable. Rules read it with `var()`, and an app overrides it in its own `:root`
+In Rust, use `ThemeState` to read or change the active theme. In CSS, read
+tokens with `var()` and override them in your app's `:root` rule.
 
 ---
 
 ## Installing a Theme
 
-The cleanest entry point is [`WindowedApp::run_with_theme`], which installs a `ThemeBundle` before
-the runtime's platform default has a chance to claim the global slot:
+Pass a `ThemeBundle` to [`WindowedApp::run_with_theme`] to install it before
+the runner initializes the platform default.
 
 ```rust
 use blinc::app::prelude::*;
@@ -237,7 +234,8 @@ on_click(move |_| {
 
 ## Color Tokens
 
-Color tokens provide semantic meaning to colors, making it easy to build consistent UIs that adapt to theme changes.
+Choose a color token by its role, such as a surface, border, or primary text.
+The active theme supplies the value for that role.
 
 ### Token Categories
 
@@ -396,7 +394,8 @@ fn my_component() -> impl ElementBuilder {
 }
 ```
 
-**Important**: Always read colors from `ThemeState` inside your component function, not captured in closures at initialization time. This ensures colors update during animations.
+Read colors from `ThemeState` inside your component function so each build
+uses the current values during a theme transition.
 
 ---
 

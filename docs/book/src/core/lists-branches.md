@@ -1,9 +1,9 @@
 # Lists & Conditional Content
 
-A `Div` can hold children that come and go while the app runs: one per item
-of a list, or a branch shown while a condition holds. When the source
-changes, rows are added, removed and reordered in place. The tree around
-them is not rebuilt, and rows that stay keep their elements and their state.
+Use `for_each` to build one child per item in a reactive list. Use `show`
+to mount a child while a condition holds. Blinc inserts, removes, or
+reorders these children in place. Rows that keep their keys also keep
+their elements and state.
 
 ## Lists: `for_each`
 
@@ -79,7 +79,7 @@ with what it created, when it stops. Nothing is built while the condition
 is false. `show_or(when, then, otherwise)` adds an element for the other
 case.
 
-Three calls hide content. They differ in what exists while it is hidden:
+These methods differ in what stays mounted while content is hidden.
 
 | Call | While the condition is false | When it flips |
 | --- | --- | --- |
@@ -94,8 +94,8 @@ often.
 
 ## Leaving with an animation: `Row::on_leave`
 
-A row normally goes the moment its key does. To animate it out, wrap the
-element in a `Row` and say how it leaves:
+By default, Blinc removes a row as soon as its key leaves the list. To play
+an exit animation first, wrap the element in a `Row` and call `on_leave`.
 
 ```rust
 use std::sync::{Arc, Mutex};
@@ -122,14 +122,13 @@ div().flex_col().gap(2.0).for_each(
 )
 ```
 
-`on_leave(start, done)` keeps the row mounted after its key goes. `start`
-runs once, when the key goes. `done` is then asked once per frame, and the
-row is removed when it returns true. Until then the row keeps its place
-among the rows and everything it owns. `done` must come true eventually, or
-the row stays for as long as the list does.
+`on_leave(start, done)` calls `start` once when the key leaves the list.
+Blinc keeps the row and its state in place and calls `done` on each frame.
+When `done` returns `true`, Blinc removes the row. If it never returns
+`true`, the row stays mounted until the list itself is removed.
 
-If the key comes back while the old row is leaving, a new row is built for
-it and the old one still finishes leaving.
+If the key returns during the exit animation, Blinc creates a new row and
+lets the old one finish its animation.
 
 `show` and `show_or` take a `Row` too, so a branch can animate out the same
 way.

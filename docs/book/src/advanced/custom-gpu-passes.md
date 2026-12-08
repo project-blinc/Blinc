@@ -1,26 +1,20 @@
 # Custom GPU Passes
 
-Blinc's drawing API has two layers. The first is `DrawContext`, the
-high-level imperative surface used by widgets, canvases, and the
-component library: `fill_rect`, `draw_text`, `push_clip`, and so on.
-Resolution-independent, analytical, SDF-backed. Most code never needs
-anything else.
+Widgets and canvases use `DrawContext` for operations such as `fill_rect`,
+`draw_text`, and `push_clip`. Use a custom GPU pass when you need to issue
+your own `wgpu` commands.
 
-The second is the **custom GPU pass**, an escape hatch into raw `wgpu`.
-You bring your own pipeline, your own buffers, and your own bind groups.
-Blinc plumbs the device, queue, and target view through, runs your pass
-at a frame-accurate position in its render loop, and clips your output
-to a layout-aware viewport rect. Use this when you need:
+Your pass owns its pipeline, buffers, and bind groups. Blinc supplies the
+device, queue, and target view, then runs the pass at the requested stage.
+For a canvas pass, Blinc clips the output to the canvas bounds.
+
+Custom passes can handle several kinds of GPU work.
 
 - Retained per-instance buffers and instanced draw calls for thousands
   of objects in a scene.
 - Compute shaders.
 - Custom post-process effect chains.
 - Direct interop with another `wgpu`-based crate.
-- Any pipeline whose semantics don't fit the SDF primitive model.
-
-There are two ways to schedule a custom pass. Pick by where it should
-run.
 
 ## Two scheduling models
 
@@ -29,14 +23,9 @@ run.
 | Run **inline with a canvas closure**, clipped to the canvas's layout bounds | `DrawContext::run_gpu_pass` |
 | Run at a fixed stage (pre-render / scene-3d / post-process) across the whole frame | `register_custom_pass` on the renderer |
 
-The first is element-scoped and the more common case. The pass appears
-in the tree alongside everything else, gets the canvas's bounds as its
-scissor, and is dispatched inside the canvas's paint slot. The second
-is global and best for skybox-style backgrounds or full-frame
-post-processing.
-
-This chapter focuses on the first. For the second, see the docs on
-`blinc::gpu::CustomRenderPass` and `RenderStage`.
+Use a canvas pass to draw when Blinc paints that element. Use a renderer
+pass for frame-wide operations such as a skybox or post-processing. For
+the renderer API, see `blinc::gpu::CustomRenderPass` and `RenderStage`.
 
 ## The `CustomRenderPass` trait
 
@@ -258,8 +247,6 @@ SDF primitives the closure emits land in either the static cache or the
 dynamic batch. A custom pass scheduled via `run_gpu_pass` is **drained
 separately** and dispatched after `composite_frame` has blitted the
 static cache onto the swapchain, but before any overlay panels on top.
-
-What this means concretely:
 
 - Your pass draws **over** the canvas's other content (its background,
   whatever `fill_rect`s the closure emitted, ancestor styling).

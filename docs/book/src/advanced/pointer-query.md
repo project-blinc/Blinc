@@ -328,7 +328,8 @@ Multiple properties respond simultaneously for rich interactive cards.
 
 4. **Continuous redraw**: While any pointer-tracked element is hovered (or smoothing is active), the system requests redraws to keep values updating.
 
-State is keyed by element string ID (not `LayoutNodeId`), so it persists across tree rebuilds. Smoothed values carry over seamlessly.
+Blinc stores query state by the element's string ID. When the tree rebuilds,
+elements with the same ID keep their smoothed values.
 
 ---
 

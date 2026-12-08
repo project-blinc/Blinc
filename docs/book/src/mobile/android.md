@@ -1,8 +1,8 @@
 # Android Project Setup
 
-This guide covers setting up an Android Blinc project — toolchain, build commands, and the platform-specific files (`AndroidManifest.xml`, Gradle config, debugging).
-
-For the cross-platform Blinc API (native bridge, camera, deep linking, lifecycle, etc.), see the [Mobile Development overview](./overview.md).
+Set up the Android SDK and NDK before building the Gradle project. For the
+native bridge, camera, deep links, and lifecycle APIs, see
+[Mobile Development](./overview.md).
 
 ## Prerequisites
 

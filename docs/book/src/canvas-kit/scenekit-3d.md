@@ -1,6 +1,8 @@
 # SceneKit3D
 
-`SceneKit3D` is the 3D counterpart to [`CanvasKit`](./interactive.md). It wraps an orbit camera, a set of lights, an environment map, and a mesh list into a single handle you can mount as a `Div`. Ideal for model viewers, glTF playback, and any 3D content where you don't want to hand-wire matrix math and event plumbing.
+Use `SceneKit3D` to add a 3D scene to the element tree. It manages an orbit
+camera, lights, an environment map, and meshes. For a model viewer, supply
+the mesh and use the built-in camera controls.
 
 For a lower-level intro (raw `MeshData`, shaders, materials), see [3D Rendering](../advanced/3d-rendering.md).
 

@@ -11,6 +11,6 @@ inherit CSS properties from their parent container's RenderProps.
 
 <div class="blinc-example" data-example="image_css_demo" data-title="Blinc image_css_demo example"></div>
 
-> **Tip:** Some demos are best viewed in a full browser window. Click "Open in a new tab" below for the full experience.
+To give the demo more room, open it in a new tab.
 
 [Open in a new tab](../../examples/image_css_demo/index.html) · [View source on GitHub](https://github.com/project-blinc/Blinc/blob/main/examples/blinc_app_examples/examples/image_css_demo.rs)

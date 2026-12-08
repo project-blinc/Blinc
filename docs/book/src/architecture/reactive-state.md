@@ -1,15 +1,17 @@
 # Reactive State System
 
-Blinc implements a **push-pull hybrid reactive system** for fine-grained state management without virtual DOM overhead. This is inspired by modern reactive frameworks like Leptos and SolidJS.
+When a signal changes, Blinc notifies its subscribers. A computed value
+reads its dependencies again when a subscriber needs its result. This
+push-pull model follows the approach used by Leptos and SolidJS.
 
 ## Core Concepts
 
 ### `State<T>`
 
-A `State<T>` is a reactive value handle — a cheap clone-able wrapper
-around a slot in the process-wide [`ReactiveGraph`]. When the value
-changes, every subscriber (signal-bound property binding, stateful
-element with `.deps([…])`, derived computation) is notified.
+A `State<T>` is a clonable handle to a value in the process-wide
+[`ReactiveGraph`]. When the value changes, the graph notifies property
+bindings, stateful elements that list it in `.deps([…])`, and derived
+computations.
 
 ```rust
 use blinc::core::context_state::use_state;
@@ -25,8 +27,8 @@ count.set(5);
 count.update(|v| v + 1);
 ```
 
-`State<T>` is internally an `Arc`-of-graph-handle, so cloning it is
-cheap. Pass it by reference (`&count`) or by value — both work.
+Cloning a `State<T>` shares its graph handle through an `Arc`. You can
+pass it to a binding by reference (`&count`) or by value.
 
 ### `Signal<T>` (low-level)
 

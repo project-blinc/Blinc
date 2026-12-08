@@ -9,6 +9,6 @@ Demonstrates keyframe animations with the canvas element for:
 
 <div class="blinc-example" data-example="keyframe_canvas" data-title="Blinc keyframe_canvas example"></div>
 
-> **Tip:** Some demos are best viewed in a full browser window. Click "Open in a new tab" below for the full experience.
+To give the demo more room, open it in a new tab.
 
 [Open in a new tab](../../examples/keyframe_canvas/index.html) · [View source on GitHub](https://github.com/project-blinc/Blinc/blob/main/examples/blinc_app_examples/examples/keyframe_canvas.rs)

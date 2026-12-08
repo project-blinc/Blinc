@@ -1,6 +1,7 @@
 # Building Reusable Components
 
-This guide covers patterns for creating composable, reusable UI components in Blinc.
+Start with a Rust function that returns an element. Give it parameters for
+the content or behavior that varies between call sites.
 
 Use `#[derive(BlincComponent)]` on a named struct to generate a companion
 `NameProps` type. Its constructor and fluent field setters accept
