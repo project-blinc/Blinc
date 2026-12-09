@@ -327,6 +327,20 @@ impl GpuImage {
     pub fn texture(&self) -> &wgpu::Texture {
         &self.texture
     }
+
+    /// The bytes the texture occupies on the GPU, counting every mip level.
+    pub fn byte_size(&self) -> u64 {
+        let format = self.texture.format();
+        let (block_w, block_h) = format.block_dimensions();
+        let block_bytes = u64::from(format.block_copy_size(None).unwrap_or(4));
+        (0..self.texture.mip_level_count())
+            .map(|level| {
+                let w = (self.width >> level).max(1).div_ceil(block_w);
+                let h = (self.height >> level).max(1).div_ceil(block_h);
+                u64::from(w) * u64::from(h) * block_bytes
+            })
+            .sum()
+    }
 }
 
 /// GPU image instance data for batched rendering

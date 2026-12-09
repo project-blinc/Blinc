@@ -261,7 +261,9 @@ Benefits:
 
 - **Reduced initial memory.** Only visible images are loaded.
 - **Faster startup.** No waiting for off-screen images.
-- **Automatic cleanup.** LRU cache evicts old images.
+- **Automatic cleanup.** Blinc keeps decoded images in a cache. The cache drops the images used least recently when it holds more than 256 images or more than its memory budget.
+
+The memory budget for decoded images is 512 MB, or 256 MB on iOS and Android. The environment variable `BLINC_IMAGE_CACHE_MB` sets it in megabytes, and `0` leaves only the limit of 256 images. An image larger than the budget stays in the cache until another image replaces it.
 
 In a window, an image is loaded on a worker thread: decoding, compression and
 upload do not hold up the frame that scrolls it into view. Its placeholder, or

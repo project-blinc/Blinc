@@ -10,6 +10,15 @@ mod placeholder;
 pub(super) use placeholder::{blurs_in_the_frame, has_backdrop_placeholder, is_near_view};
 
 impl RenderContext {
+    /// Hold a decoded image as the most recently used. The images that leave to make room take
+    /// their load time and fade deadline with them.
+    pub(super) fn cache_image(&mut self, source: String, image: blinc_gpu::GpuImage) {
+        for evicted in self.image_cache.put(source, image) {
+            self.image_load_times.remove(&evicted);
+            self.image_fade_deadlines.remove(&evicted);
+        }
+    }
+
     /// Evict matching file-backed images and invalidate source-keyed SVG caches.
     pub fn invalidate_asset_path(&mut self, abs_path: &std::path::Path) {
         let abs_str = abs_path.to_string_lossy();
@@ -79,7 +88,7 @@ impl RenderContext {
                     continue;
                 };
                 self.image_failures.loaded(&decoded.source);
-                self.image_cache.put(decoded.source.clone(), image);
+                self.cache_image(decoded.source.clone(), image);
                 let now = web_time::Instant::now();
                 self.image_load_times.insert(decoded.source.clone(), now);
                 if decoded.fade_duration_ms > 0
@@ -141,7 +150,7 @@ impl RenderContext {
                         has_bc,
                         placeholder_src,
                     );
-                    self.image_cache.put(placeholder_src.clone(), gpu_image);
+                    self.cache_image(placeholder_src.clone(), gpu_image);
                 }
             }
         }
@@ -198,8 +207,7 @@ impl RenderContext {
                 &image.source,
             );
 
-            // LruCache::put evicts oldest entry if at capacity
-            self.image_cache.put(image.source.clone(), gpu_image);
+            self.cache_image(image.source.clone(), gpu_image);
             // Record load time for fade-in animation
             let now = web_time::Instant::now();
             self.image_load_times.insert(image.source.clone(), now);

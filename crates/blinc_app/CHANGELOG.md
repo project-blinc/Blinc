@@ -4,6 +4,8 @@ All notable changes to `blinc_app` will be documented in this file.
 
 ## [Unreleased]
 
+- The cache of decoded images has a memory budget as well as a limit of 256 images. When the images use more than 512 MB, or 256 MB on iOS and Android, the cache drops the ones used least recently. The count alone allowed 12 GB for 256 photos of 12 megapixels. `BLINC_IMAGE_CACHE_MB` sets the budget in megabytes, and `0` leaves only the count. An image that leaves the cache also drops its load time and fade deadline. The cache statistics log line shows the bytes held.
+
 - The page of the cn demo scrolls on rows. The minimap docked in its code editor is fixed against the editor's own scroll container, and kept the page's scroll container off rows, so every scroll frame was a full paint. In the headless scroll 87 of 90 frames are now a row, with a median render of 0.23 ms where it was 1.64 ms. In a window a frame that leaves the painted window, or meets an image still decoding, is still painted in full, and a rows frame still uploads the content it moves.
 - The `node_rows` trace says where a decline came from, by source location.
 - An image in scrolled content whose file has not loaded no longer makes the rows decline. Its colour, skeleton or placeholder-image placeholder moves with the content, and a skeleton in content on rows moves without the page being painted again each frame, where it painted the whole page on every frame until the image arrived. Only the frame in which the image arrives is a full paint. A glass or blur placeholder, which is in the cached batch, still declines. The shimmer of a skeleton is timed by frames presented, not by frames that painted, so it keeps moving on frames that only draw over the cached layer.

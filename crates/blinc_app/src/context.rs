@@ -40,6 +40,7 @@ mod css_backgrounds;
 mod css_cache_lifecycle;
 mod css_updates;
 mod debug_rendering;
+mod image_cache;
 #[cfg(not(target_arch = "wasm32"))]
 mod image_decode;
 mod image_rendering;
@@ -277,8 +278,8 @@ pub struct RenderContext {
     overlay_backdrop_texture: Option<CachedTexture>,
     // Cached MSAA texture for anti-aliased rendering
     msaa_texture: Option<CachedTexture>,
-    // LRU cache for images (prevents unbounded memory growth)
-    image_cache: LruCache<String, GpuImage>,
+    // Decoded images, bounded by count and by bytes
+    image_cache: image_cache::ByteLru<GpuImage>,
     // Tracks when each image first appeared in the cache (for fade-in animation)
     image_load_times: std::collections::HashMap<String, web_time::Instant>,
     /// Screen-space damage from the most recent binding update.
@@ -675,7 +676,11 @@ impl RenderContext {
             backdrop_texture: None,
             overlay_backdrop_texture: None,
             msaa_texture: None,
-            image_cache: LruCache::new(NonZeroUsize::new(IMAGE_CACHE_CAPACITY).unwrap()),
+            image_cache: image_cache::ByteLru::new(
+                IMAGE_CACHE_CAPACITY,
+                image_cache::default_budget(),
+                |image| image.byte_size() as usize,
+            ),
             image_load_times: std::collections::HashMap::new(),
             image_fade_deadlines: std::collections::HashMap::new(),
             last_binding_damage_rects: Vec::new(),

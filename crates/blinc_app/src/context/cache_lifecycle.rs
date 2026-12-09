@@ -158,7 +158,7 @@ impl RenderContext {
              atlas={}x{} ({} glyphs, {:.1}% used), \
              color_atlas={}x{} ({} glyphs, {:.1}% used), \
              glyph_lru={}/{}, color_glyph_lru={}/{}, \
-             image={}/{}, svg_doc={}/{}, svg_atlas={}x{} ({} entries, {:.1}% used)",
+             image={}/{} ({:.1} MB), svg_doc={}/{}, svg_atlas={}x{} ({} entries, {:.1}% used)",
             self.frame_count,
             aw,
             ah,
@@ -174,6 +174,7 @@ impl RenderContext {
             color_cap,
             img_cache,
             IMAGE_CACHE_CAPACITY,
+            self.image_cache.bytes() as f64 / (1024.0 * 1024.0),
             svg_cache,
             SVG_CACHE_CAPACITY,
             svg_aw,

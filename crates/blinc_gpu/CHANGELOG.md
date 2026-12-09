@@ -4,6 +4,8 @@ All notable changes to `blinc_gpu` will be documented in this file.
 
 ## [Unreleased]
 
+- `GpuImage::byte_size` returns the bytes a texture holds on the GPU. The total includes every mip level.
+
 - `node_table::move_mesh_triangle` and `settle_mesh_triangle` put a mesh triangle where a node's rows draw it, for a renderer that applies the rows on the CPU. They move its corners and the geometry of its gradient, and fade the colours of its vertices.
 - A node's row no longer scales the silhouette flags of a mesh triangle, which are kept in its corner radius. A scaled node drew the edge of a path fill too dark.
 - The node table moves the triangles of a path fill. The vertex stage of the core shader takes each corner through the rows of the triangle's node, and the row also moves the geometry of a gradient fill and takes the turn out of the triangle's rotation and affine. The passes that apply the rows on the CPU, the overlay and layer passes, move the corners too.
