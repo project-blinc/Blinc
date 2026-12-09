@@ -1870,14 +1870,14 @@ fn motion_svg_scene(name: &'static str) -> Scene {
     }
 }
 
-/// A card holding a canvas that fills paths, a solid one and two with a two-stop gradient, drawn
-/// once, under a motion container that moves, scales, turns and fades in a scroll container: the
+/// A card holding a canvas that fills paths, a solid one and two gradient ones (the linear one
+/// has two stops, or three when `three_stops` is set), drawn once, under a motion container that moves, scales, turns and fades in a scroll container: the
 /// triangles of the fills follow the card's rows. A canvas outside a scroll container is replayed
 /// on every fast frame, and one that fills a path is painted in full then.
-fn motion_path_scene() -> Scene {
+fn motion_path_scene(name: &'static str, three_stops: bool) -> Scene {
     let steps = 12;
     Scene {
-        name: "motion, a path fill",
+        name,
         steps,
         step_ms: 16,
         build: Box::new(move |ui| {
@@ -1904,15 +1904,25 @@ fn motion_path_scene() -> Scene {
                         .line_to(68.0, h - 4.0)
                         .line_to(38.0, h - 4.0)
                         .close();
-                    ctx.fill_path(
-                        &linear,
-                        Brush::Gradient(Gradient::linear(
+                    let ramp = if three_stops {
+                        Gradient::linear_with_stops(
+                            Point::new(38.0, 0.0),
+                            Point::new(68.0, 0.0),
+                            vec![
+                                blinc_core::GradientStop::new(0.0, Color::rgb(1.0, 0.9, 0.2)),
+                                blinc_core::GradientStop::new(0.5, Color::rgb(0.9, 0.1, 0.8)),
+                                blinc_core::GradientStop::new(1.0, Color::rgb(0.1, 0.3, 0.9)),
+                            ],
+                        )
+                    } else {
+                        Gradient::linear(
                             Point::new(38.0, 0.0),
                             Point::new(68.0, 0.0),
                             Color::rgb(1.0, 0.9, 0.2),
                             Color::rgb(0.1, 0.3, 0.9),
-                        )),
-                    );
+                        )
+                    };
+                    ctx.fill_path(&linear, Brush::Gradient(ramp));
                     let radial = Path::new()
                         .move_to(74.0, h * 0.5)
                         .line_to(86.0, 4.0)
@@ -2746,7 +2756,8 @@ fn scenes() -> Vec<Scene> {
         scroll_grouped_icons_scene("scroll grouped icons"),
         scroll_turned_icons_scene("scroll turned icons"),
         scroll_canvas_paths_scene("scroll canvases that fill paths"),
-        motion_path_scene(),
+        motion_path_scene("motion, a path fill", false),
+        motion_path_scene("motion, a path fill with three stops", true),
         motion_canvas_scene(),
         motion_covered_canvas_scene(),
         motion_beside_an_overlay_canvas_scene("motion beside an overlay canvas", true),
@@ -3071,6 +3082,7 @@ const ON_ROWS: &[&str] = &[
     "scroll a page with clips of its own",
     "scroll canvases that fill paths",
     "motion, a path fill",
+    "motion, a path fill with three stops",
     "motion, a canvas of rects",
     "motion, a canvas under a panel",
     "motion, a canvas under a later box",

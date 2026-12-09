@@ -94,6 +94,13 @@ impl GpuPaintContext<'_> {
     /// and the result is what `gradient_table` of the primitive holds. `[0.0; 4]` for any other
     /// brush, which is filled from `color` to `color2`.
     pub(super) fn gradient_table(&mut self, brush: &Brush) -> [f32; 4] {
+        let opacity = self.combined_opacity();
+        self.gradient_table_at(brush, opacity)
+    }
+
+    /// [`gradient_table`](Self::gradient_table) with `opacity` in place of the current one, for a
+    /// brush that already carries it.
+    pub(super) fn gradient_table_at(&mut self, brush: &Brush, opacity: f32) -> [f32; 4] {
         let Brush::Gradient(gradient) = brush else {
             return [0.0; 4];
         };
@@ -113,7 +120,6 @@ impl GpuPaintContext<'_> {
         if stops.len() < 2 || plain {
             return [0.0; 4];
         }
-        let opacity = self.combined_opacity();
         let colours: Vec<[f32; 4]> = stops
             .iter()
             .map(|s| [s.color.r, s.color.g, s.color.b, s.color.a * opacity])
@@ -213,110 +219,19 @@ impl GpuPaintContext<'_> {
             Brush::Solid(color) => {
                 Brush::Solid(Color::rgba(color.r, color.g, color.b, color.a * opacity))
             }
-            // For gradients, we'd need to modify each stop's color
-            // For now, return as-is since SVGs typically use solid colors
-            other => other,
-        }
-    }
-
-    /// Pre-sample a multi-stop gradient at every tessellated vertex's
-    /// path-local position. Returns `None` for solids, 2-stop
-    /// gradients (the SDF shader's `mix(color, color2, t)` path
-    /// handles them precisely per-fragment), or non-gradient
-    /// brushes. Output aligns with `tessellated.vertices`.
-    pub(super) fn sample_per_vertex_gradient(
-        tessellated: &crate::path::TessellatedPath,
-        brush: &Brush,
-    ) -> Option<Vec<blinc_core::Color>> {
-        let Brush::Gradient(gradient) = brush else {
-            return None;
-        };
-        let stops = gradient.stops();
-        if stops.len() <= 2 {
-            return None;
-        }
-        // Multi-stop per-vertex sampling is gated behind an opt-in
-        // env flag until the layer-ordering regression it introduced
-        // in the interactive_volume scene is root-caused. Without
-        // this gate, the default 2-stop `mix(first, last, t)`
-        // fallback keeps rendering order identical to the
-        // known-working baseline.
-        static MULTISTOP: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
-            std::env::var("BLINC_MULTISTOP_VERTEX").ok().as_deref() == Some("1")
-        });
-        if !*MULTISTOP {
-            return None;
-        }
-        let sample = |p: [f32; 2]| -> blinc_core::Color {
-            let t = match gradient {
-                blinc_core::Gradient::Linear { start, end, .. } => {
-                    let dx = end.x - start.x;
-                    let dy = end.y - start.y;
-                    let len_sq = dx * dx + dy * dy;
-                    if len_sq > 1e-6 {
-                        (((p[0] - start.x) * dx + (p[1] - start.y) * dy) / len_sq).clamp(0.0, 1.0)
-                    } else {
-                        0.0
+            Brush::Gradient(mut gradient) => {
+                match &mut gradient {
+                    blinc_core::Gradient::Linear { stops, .. }
+                    | blinc_core::Gradient::Radial { stops, .. }
+                    | blinc_core::Gradient::Conic { stops, .. } => {
+                        for stop in stops {
+                            stop.color.a *= opacity;
+                        }
                     }
                 }
-                blinc_core::Gradient::Radial { center, radius, .. } => {
-                    let dx = p[0] - center.x;
-                    let dy = p[1] - center.y;
-                    let d = (dx * dx + dy * dy).sqrt();
-                    (d / radius.max(1e-5)).clamp(0.0, 1.0)
-                }
-                blinc_core::Gradient::Conic { center, .. } => {
-                    // Approximate conic as radial until we add conic shader
-                    // support — mirrors `extract_brush_info`'s handling.
-                    let dx = p[0] - center.x;
-                    let dy = p[1] - center.y;
-                    let d = (dx * dx + dy * dy).sqrt();
-                    (d / 100.0).clamp(0.0, 1.0)
-                }
-            };
-            Self::sample_stops(stops, t)
-        };
-        Some(
-            tessellated
-                .vertices
-                .iter()
-                .map(|v| sample(v.position))
-                .collect(),
-        )
-    }
-
-    /// Piecewise-linear interpolation through a sorted gradient stop
-    /// list at parameter `t`. Clamps outside the first/last stop
-    /// offsets. Mirrors `blinc_gpu::path::sample_gradient_stops`
-    /// without re-exporting it.
-    pub(super) fn sample_stops(stops: &[blinc_core::GradientStop], t: f32) -> blinc_core::Color {
-        if stops.is_empty() {
-            return blinc_core::Color::TRANSPARENT;
-        }
-        if t <= stops[0].offset {
-            return stops[0].color;
-        }
-        let last = stops.len() - 1;
-        if t >= stops[last].offset {
-            return stops[last].color;
-        }
-        for i in 0..last {
-            let s0 = &stops[i];
-            let s1 = &stops[i + 1];
-            if t >= s0.offset && t <= s1.offset {
-                let range = s1.offset - s0.offset;
-                if range < 1e-6 {
-                    return s0.color;
-                }
-                let local = (t - s0.offset) / range;
-                return blinc_core::Color {
-                    r: s0.color.r + (s1.color.r - s0.color.r) * local,
-                    g: s0.color.g + (s1.color.g - s0.color.g) * local,
-                    b: s0.color.b + (s1.color.b - s0.color.b) * local,
-                    a: s0.color.a + (s1.color.a - s0.color.a) * local,
-                };
+                Brush::Gradient(gradient)
             }
+            other => other,
         }
-        stops[last].color
     }
 }

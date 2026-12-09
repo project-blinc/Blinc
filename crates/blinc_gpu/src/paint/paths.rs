@@ -52,18 +52,6 @@ impl GpuPaintContext<'_> {
             let tess_tolerance = scale_aware_tolerance(self.current_uniform_scale());
             let mut tessellated = tessellate_fill_with_tolerance(path, &brush, tess_tolerance);
             let affine = self.current_affine();
-            // Pre-sample per-vertex colours for multi-stop gradients
-            // BEFORE the affine transform — gradient stops are
-            // defined in the path's local coordinate space, so
-            // sampling has to happen there. The SDF shader's built-in
-            // linear / radial math only handles 2 stops (color +
-            // color2); per-vertex sampling + barycentric interpolation
-            // reproduces the authored multi-stop ramp at a fidelity
-            // that tracks tessellation density (lyon's 0.2 px
-            // tolerance keeps triangles small enough that per-vertex
-            // Gouraud-style colour is visually close to true
-            // multi-stop).
-            let per_vertex_colors = Self::sample_per_vertex_gradient(&tessellated, &brush);
             for vertex in &mut tessellated.vertices {
                 let x = vertex.position[0];
                 let y = vertex.position[1];
@@ -78,7 +66,6 @@ impl GpuPaintContext<'_> {
                     &tessellated,
                     &brush,
                     &affine,
-                    per_vertex_colors.as_deref(),
                     clip_bounds,
                     clip_radius,
                     clip_corner_shape,
@@ -124,7 +111,6 @@ impl GpuPaintContext<'_> {
             let mut tessellated =
                 tessellate_stroke_with_tolerance(path, stroke, &brush, tess_tolerance);
             let affine = self.current_affine();
-            let per_vertex_colors = Self::sample_per_vertex_gradient(&tessellated, &brush);
             for vertex in &mut tessellated.vertices {
                 let x = vertex.position[0];
                 let y = vertex.position[1];
@@ -139,7 +125,6 @@ impl GpuPaintContext<'_> {
                     &tessellated,
                     &brush,
                     &affine,
-                    per_vertex_colors.as_deref(),
                     clip_bounds,
                     clip_radius,
                     clip_corner_shape,
@@ -196,7 +181,6 @@ impl GpuPaintContext<'_> {
         tessellated: &crate::path::TessellatedPath,
         brush: &Brush,
         affine: &blinc_core::Affine2D,
-        per_vertex_colors: Option<&[blinc_core::Color]>,
         clip_bounds: [f32; 4],
         clip_radius: [f32; 4],
         clip_corner_shape: [f32; 4],
@@ -323,6 +307,8 @@ impl GpuPaintContext<'_> {
                 )
             };
         let clip_type_u = clip_type as u32;
+        // One stop table serves every triangle of the fill. The brush already carries the opacity.
+        let gradient_table = self.gradient_table_at(brush, 1.0);
 
         let mut i = 0;
         while i + 2 < indices.len() {
@@ -348,22 +334,6 @@ impl GpuPaintContext<'_> {
             let aux_offset = aux_data.len() as u32;
             aux_data.push([v0[0], v0[1], v1[0], v1[1]]);
             aux_data.push([v2[0], v2[1], 0.0, 0.0]);
-            // Multi-stop gradient: append 3 per-vertex colours right
-            // after the triangle positions. The shader reads them at
-            // `aux_data[aux_offset + 2..+5]` when
-            // `type_info.w == 1u` and does barycentric interpolation
-            // via `mesh_bary`, bypassing the fill_type switch so the
-            // authored ramp is reproduced smoothly across the
-            // triangle.
-            if let Some(colors) = per_vertex_colors {
-                let c0 = colors[i0 as usize];
-                let c1 = colors[i1 as usize];
-                let c2 = colors[i2 as usize];
-                aux_data.push([c0.r, c0.g, c0.b, c0.a]);
-                aux_data.push([c1.r, c1.g, c1.b, c1.a]);
-                aux_data.push([c2.r, c2.g, c2.b, c2.a]);
-            }
-
             let min_x = v0[0].min(v1[0]).min(v2[0]);
             let min_y = v0[1].min(v1[1]).min(v2[1]);
             let max_x = v0[0].max(v1[0]).max(v2[0]);
@@ -379,8 +349,6 @@ impl GpuPaintContext<'_> {
             let s12 = is_silhouette(i1, i2);
             let s20 = is_silhouette(i2, i0);
 
-            let mesh_flag: u32 = if per_vertex_colors.is_some() { 1 } else { 0 };
-
             let mut prim = GpuPrimitive {
                 bounds: [min_x, min_y, max_x - min_x, max_y - min_y],
                 color: color_arr,
@@ -392,12 +360,8 @@ impl GpuPaintContext<'_> {
                 clip_radius,
                 clip_corner_shape,
                 clip_shape,
-                type_info: [
-                    PrimitiveType::Mesh as u32,
-                    fill_type,
-                    clip_type_u,
-                    mesh_flag,
-                ],
+                gradient_table,
+                type_info: [PrimitiveType::Mesh as u32, fill_type, clip_type_u, 0],
                 ..GpuPrimitive::default()
             };
             prim.local_affine = [1.0, 0.0, 0.0, 1.0];

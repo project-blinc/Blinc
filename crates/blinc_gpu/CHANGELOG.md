@@ -4,6 +4,9 @@ All notable changes to `blinc_gpu` will be documented in this file.
 
 ## [Unreleased]
 
+- A path fill or stroke with a gradient paints every stop at its position, as a rect fill does. Each triangle of the fill takes the stop table in `gradient_table`. The fill painted from the first color to the last before, whatever the stops.
+- A gradient path brush takes the opacity around it. A path fill with a two-stop gradient ignored it.
+- The per-vertex color route for gradient path fills, and its `BLINC_MULTISTOP_VERTEX` switch, are gone. The stop table does what it did, at the precision of a fragment.
 - `GpuImage::byte_size` returns the bytes a texture holds on the GPU. The total includes every mip level.
 
 - `node_table::move_mesh_triangle` and `settle_mesh_triangle` put a mesh triangle where a node's rows draw it, for a renderer that applies the rows on the CPU. They move its corners and the geometry of its gradient, and fade the colours of its vertices.
@@ -94,7 +97,7 @@ All notable changes to `blinc_gpu` will be documented in this file.
 - `render_primitives_overlay_msaa` multisamples only primitives that hold a tessellated triangle. Others are drawn straight onto the target, so a stacked layer without one holds no window-sized multisampled texture.
 - The `vulkan` feature (in the `desktop`, `android` and `harmony` presets) turns on wgpu's Vulkan backend for Windows, Linux and Android only. Before, it turned on Vulkan through MoltenVK on Apple targets too, which compiled `ash` and its helpers into every macOS build although the renderer only asks for Metal there.
 - Workspace builds use `third_party/wgpu-hal`, wgpu-hal 26.0.5 whose Metal backend makes a command buffer only when a command needs one. Before, every render pass also cost an empty command buffer for its transitions. A crate that depends on `blinc_gpu` from crates.io still gets the published wgpu-hal.
-- `BLINC_DEBUG_FILL_RECT`, `BLINC_MULTISTOP_VERTEX` and `BLINC_FILL_RULE_EVENODD` are read once per process instead of on each rect, gradient or path, so changing them while the app runs has no effect.
+- `BLINC_DEBUG_FILL_RECT` and `BLINC_FILL_RULE_EVENODD` are read once per process instead of on each rect, gradient or path, so changing them while the app runs has no effect.
 - The layer composite blits write their uniforms into one buffer the renderer keeps, ahead of each blit's pass, instead of creating a buffer for each blit.
 - An opacity or blend group without effects or a named output is composited from the premultiplied colour it was drawn in, and its texture is cleared by the pass that draws its first run of primitives. It took four render passes (a clear, the draw, a conversion to straight colour and the composite) and now takes two. Opacity groups drawn through one atlas skip the same two passes. `LayerCompositeUniforms` gains `premultiplied`, 1 when the source holds premultiplied colour, and padding to 128 bytes, so a struct literal needs both fields.
 - A glyph drawn as an SDF primitive is clipped once at a rect clip's edge. The text branch faded the edge a second time, so text touching its clip (an input's first letter at its content box) lost half of its first pixel column.

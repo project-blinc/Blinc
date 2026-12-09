@@ -16,7 +16,7 @@ All notable changes to `blinc_app` will be documented in this file.
 
 - A canvas in an overlay is drawn again in place as well, so a frame that moves something else on the page is no longer a full paint while a dialog or popover with a canvas is open, and a frame with no binding at all replays the canvases that ask for frames. A canvas whose callback draws layers, ordered draws, meshes, GPU passes or foreground content cannot be spliced; the first replay finds that and the canvas is painted with its batch from then on.
 
-- A scrolled page with a filled path, such as the pie of a chart, stays on rows. The triangles of the fill move with the page, and each scroll frame no longer paints the whole page. This holds with the rows applied on the CPU and with the node table. A fill with per-vertex colours, which `BLINC_MULTISTOP_VERTEX` turns on, still makes the node table paint the frame in full.
+- A scrolled page with a filled path, such as the pie of a chart, stays on rows. The triangles of the fill move with the page, and each scroll frame no longer paints the whole page. This holds with the rows applied on the CPU and with the node table.
 
 - A bound node that moves inside a scroll container draws its text where a full paint puts it, also after it stops. The same holds in content with a clip of its own. Before, the text kept its rest positions while the node moved, up to half a pixel off.
 
