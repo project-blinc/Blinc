@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Changed
+- Breaking: `SideLength` has a new variant, `Auto`. A `match` on it needs an arm for it.
 - Breaking: the sides of `SpacingRect` and the fields `ElementStyle::gap`, `row_gap`, `column_gap`, `top`, `right`, `bottom` and `left` are `Option<SideLength>`, which is pixels or a share of the parent plus pixels, where they were `Option<f32>`. `SpacingRect::uniform`, `xy` and `new` still take pixels, `SpacingRect::of` takes sides, and `SideLength::px` gives the pixels of a plain length. The builder methods that take pixels are unchanged.
 - Breaking: `Viewport` has a field `environment`, a `MediaEnvironment`. `Viewport::new(width, height)` reports nothing in it, and a struct literal needs the field. `Viewport::with_environment` sets it.
 - `ElementStyle` gains `word_spacing`. Exhaustive struct literals need the field.
@@ -11,6 +12,8 @@
 - Breaking: the sides of `SpacingRect` are `Option<f32>`, and `None` means that the style does not declare that side. `uniform`, `xy` and `new` set all four. `SpacingRect::merge` and `SpacingRect::sides` are new.
 
 ### Added
+- `top`, `right`, `bottom`, `left` and `inset` take `auto`, which `SideLength::Auto` holds. A rule with `auto` replaces an offset that an earlier rule set.
+- `inset` takes one to four values and expands them as `margin` does. It took one value before.
 - An `@media` block can hold another `@media` block, and it applies while both queries match. `MediaQueryList::matches` tests the queries of the enclosing blocks too. When blocks sit between other rules of a sheet, they keep the order they were written in.
 - An `@media` block can sit inside `@layer`. Its rules belong to the layer, so the rules of the application win over them.
 - When an `@media` block sets `:root` variables, every rule that reads them takes the block's value, in the block or outside it. While the block matches, `Stylesheet::resolve_media` reads the sheet again with the variables, and a later matching block wins over an earlier one. A sheet keeps its text and its external variables for this, but only if one of its blocks sets a variable. After a merge, a block still changes only the rules of its own sheet.

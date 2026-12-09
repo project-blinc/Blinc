@@ -550,7 +550,7 @@ fn padding_margin_gap_and_insets_take_min_max_and_clamp_with_a_percentage() {
     let at = |side: Option<SideLength>, basis| match side {
         Some(SideLength::Calc(c)) => Some(c.resolve(basis, WINDOW)),
         Some(SideLength::Px(px)) => Some(px),
-        None => None,
+        Some(SideLength::Auto) | None => None,
     };
     let padding = a.padding.unwrap();
     assert_eq!(at(padding.top, 100.0), Some(8.0));
@@ -661,7 +661,7 @@ fn a_viewport_length_in_spacing_follows_the_window_too() {
     let at = |side: Option<SideLength>, window| match side {
         Some(SideLength::Calc(c)) => Some(c.resolve(0.0, window)),
         Some(SideLength::Px(px)) => Some(px),
-        None => None,
+        Some(SideLength::Auto) | None => None,
     };
     let (wide, narrow) = ((1000.0, 800.0), (500.0, 400.0));
     let padding = a.padding.unwrap();

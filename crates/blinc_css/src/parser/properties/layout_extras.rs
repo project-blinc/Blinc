@@ -44,10 +44,10 @@ pub(crate) fn apply_layout_extra(
         "flex-basis" => Some(set_size(&mut style.flex_basis, value)),
         "row-gap" => Some(set_side(&mut style.row_gap, value)),
         "column-gap" => Some(set_side(&mut style.column_gap, value)),
-        "top" => Some(set_side(&mut style.top, value)),
-        "right" => Some(set_side(&mut style.right, value)),
-        "bottom" => Some(set_side(&mut style.bottom, value)),
-        "left" => Some(set_side(&mut style.left, value)),
+        "top" => Some(set_inset(&mut style.top, value)),
+        "right" => Some(set_inset(&mut style.right, value)),
+        "bottom" => Some(set_inset(&mut style.bottom, value)),
+        "left" => Some(set_inset(&mut style.left, value)),
         "inset" => Some(apply_inset(style, value)),
         "padding" => Some(apply_padding(style, value)),
         "padding-top" => Some(set_side(&mut padding_mut(style).top, value)),
@@ -90,18 +90,46 @@ fn set_side(slot: &mut Option<SideLength>, value: &str) -> bool {
     }
 }
 
-/// `inset` sets all four sides to one length.
-fn apply_inset(style: &mut ElementStyle, value: &str) -> bool {
-    match parse_css_side(value) {
+/// A length or percentage like any side, or `auto`.
+fn parse_inset_side(value: &str) -> Option<SideLength> {
+    if value.trim().eq_ignore_ascii_case("auto") {
+        Some(SideLength::Auto)
+    } else {
+        parse_css_side(value)
+    }
+}
+
+fn set_inset(slot: &mut Option<SideLength>, value: &str) -> bool {
+    match parse_inset_side(value) {
         Some(side) => {
-            style.top = Some(side);
-            style.right = Some(side);
-            style.bottom = Some(side);
-            style.left = Some(side);
+            *slot = Some(side);
             true
         }
         None => false,
     }
+}
+
+/// `inset` takes one to four values, expanded as `margin` is: top, right, bottom, left.
+fn apply_inset(style: &mut ElementStyle, value: &str) -> bool {
+    let mut parsed = Vec::new();
+    for part in crate::parser::util::split_whitespace_respecting_parens(value) {
+        match parse_inset_side(&part) {
+            Some(side) => parsed.push(side),
+            None => return false,
+        }
+    }
+    let [top, right, bottom, left] = match parsed.as_slice() {
+        [a] => [*a, *a, *a, *a],
+        [v, h] => [*v, *h, *v, *h],
+        [t, h, b] => [*t, *h, *b, *h],
+        [t, r, b, l] => [*t, *r, *b, *l],
+        _ => return false,
+    };
+    style.top = Some(top);
+    style.right = Some(right);
+    style.bottom = Some(bottom);
+    style.left = Some(left);
+    true
 }
 
 /// The padding to declare a side on. A value that does not parse leaves it

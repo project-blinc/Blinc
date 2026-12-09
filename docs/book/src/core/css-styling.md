@@ -433,8 +433,17 @@ Blinc reads the following sizing, spacing, and flexbox properties from CSS.
     right: 0;
     bottom: 0;
     left: 10px;
-    inset: 0;           /* shorthand for all four */
+    inset: 0;           /* shorthand: one to four values, in the order of margin */
 }
+```
+
+`top`, `right`, `bottom`, `left` and `inset` can be `auto`. With `auto`, that side sets no offset,
+and the box takes the place layout gives it with no offset on that side. A rule with `right: auto`
+therefore takes back a `right` offset that an earlier rule set.
+
+```css
+.badge        { position: absolute; right: 8px; }
+.badge.inline { right: auto; }
 ```
 
 ### Overflow

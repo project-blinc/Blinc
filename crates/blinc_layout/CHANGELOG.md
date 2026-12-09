@@ -5,6 +5,7 @@ All notable changes to `blinc_layout` will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- An inset takes `auto`. A rule with `right: auto` or `inset: auto` gives the box the place it has with no offset, in place of an offset that an earlier rule set.
 - Padding, margin, gap and the insets take a percentage, a `calc()` with one, or `min()`, `max()` and `clamp()` with one, and follow the parent when it changes. Transitions and keyframes animate pixel lengths only, and a sticky element's `top` and `bottom` stay pixels.
 - A size that depends on the parent, such as `width: calc(100% - 40px)` or `width: min(50%, 300px)`, is laid out against the parent and follows it when the parent changes. It works in `width`, `height`, `min-*`, `max-*` and `flex-basis`. taffy is built with its `calc` feature for it.
 - A length in `vw` or `vh` in `width`, `height`, `min-*`, `max-*`, `flex-basis`, `padding`, `margin`, `gap` or an inset follows the size of the window. The layout tree takes the size from the space of its last layout. When that size changes, a tree that holds such a length lays every node out again, so a node whose parent keeps its size follows the window too. A tree with no such length keeps its caches, as before.

@@ -119,6 +119,8 @@ pub(crate) fn length_percentage(side: SideLength) -> LengthPercentage {
             LengthPercentage::percent(percent)
         }
         SideLength::Calc(c) => LengthPercentage::calc(handle(c)),
+        // Padding and gaps never hold `auto`. With no length to give, it adds nothing.
+        SideLength::Auto => LengthPercentage::length(0.0),
     }
 }
 
@@ -130,6 +132,7 @@ pub(crate) fn length_percentage_auto(side: SideLength) -> LengthPercentageAuto {
             LengthPercentageAuto::percent(percent)
         }
         SideLength::Calc(c) => LengthPercentageAuto::calc(handle(c)),
+        SideLength::Auto => LengthPercentageAuto::auto(),
     }
 }
 

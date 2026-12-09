@@ -73,13 +73,16 @@ pub enum ScrollbarWidth {
 // ============================================================================
 
 /// A length for one side of padding, margin or an inset, or for a gap: pixels, or a share of the
-/// parent plus pixels. A percentage is a share with no pixels.
+/// parent plus pixels. A percentage is a share with no pixels. An inset can also be `auto`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum SideLength {
     /// Pixels
     Px(f32),
     /// A percentage, or a `calc()` that holds one, such as `calc(100% - 8px)`
     Calc(PercentCalc),
+    /// The `auto` keyword of an inset: the side does not offset the box, and it replaces an
+    /// offset that an earlier rule set. Padding and gaps never hold it.
+    Auto,
 }
 
 impl SideLength {
@@ -92,7 +95,7 @@ impl SideLength {
     pub fn px(self) -> Option<f32> {
         match self {
             Self::Px(px) => Some(px),
-            Self::Calc(_) => None,
+            Self::Calc(_) | Self::Auto => None,
         }
     }
 }

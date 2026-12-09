@@ -6,6 +6,7 @@ mod corners;
 mod errors;
 mod gradient;
 mod important;
+mod insets;
 mod keyframes;
 mod length;
 mod media;

@@ -25,6 +25,7 @@ mod css_component_layer;
 mod css_corner_shape;
 mod css_font_inheritance;
 mod css_font_style;
+mod css_inset_auto;
 mod css_layer_bake;
 mod css_layout_extras;
 mod css_line_height;

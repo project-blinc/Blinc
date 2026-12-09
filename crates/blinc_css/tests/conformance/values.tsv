@@ -56,7 +56,7 @@ width	stretch	reject	reject
 max-width	none	ok	ok	
 max-width	100%	ok	ok	
 max-width	calc(100% - 2rem)	ok	ok	
-top	auto	reject	ok	blinc gap; edadd7d steps 1-2
+top	auto	ok	ok	
 top	10px	ok	ok	
 top	50%	ok	ok	
 top	calc(50% - 1rem)	ok	ok	
