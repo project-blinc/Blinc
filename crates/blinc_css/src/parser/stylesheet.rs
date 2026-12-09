@@ -16,6 +16,7 @@ use nom::Finish;
 use crate::element_style::ElementStyle;
 use crate::parser::*;
 
+mod keyframe_scopes;
 mod rule_index;
 mod scopes;
 
@@ -624,7 +625,7 @@ impl Stylesheet {
     fn index(&self) -> &RuleIndex {
         self.rule_index
             .0
-            .get_or_init(|| RuleIndex::of(&self.complex_rules, &self.styles))
+            .get_or_init(|| RuleIndex::of(&self.complex_rules, &self.styles, &self.keyframes))
     }
 
     /// Get all complex selector rules
@@ -1051,6 +1052,7 @@ impl Stylesheet {
     /// Add a keyframe animation to the stylesheet
     pub fn add_keyframes(&mut self, keyframes: CssKeyframes) {
         self.keyframes.insert(keyframes.name.clone(), keyframes);
+        self.rule_index = RuleIndexCell::default();
     }
 
     // =========================================================================
@@ -1127,98 +1129,6 @@ impl Stylesheet {
 
         // Fall back to base animation
         self.resolve_animation(id)
-    }
-
-    /// Resolve CSS animation to full MultiKeyframeAnimation with all keyframes preserved
-    ///
-    /// Unlike `resolve_animation()` which only captures first/last keyframes for simple
-    /// enter/exit animations, this method preserves ALL keyframes for complex multi-step
-    /// animations like pulse, bounce, etc.
-    ///
-    /// # Example
-    ///
-    /// ```ignore
-    /// let css = r#"
-    ///     @keyframes pulse {
-    ///         0%, 100% { opacity: 1; transform: scale(1); }
-    ///         50% { opacity: 0.8; transform: scale(1.05); }
-    ///     }
-    ///     #button { animation: pulse 1000ms ease-in-out infinite; }
-    /// "#;
-    /// let stylesheet = Stylesheet::parse_with_errors(css).stylesheet;
-    /// if let Some(mut anim) = stylesheet.resolve_keyframe_animation("button") {
-    ///     anim.start();
-    ///     // Animation will interpolate through all 3 keyframes
-    /// }
-    /// ```
-    pub fn resolve_keyframe_animation(
-        &self,
-        id: &str,
-    ) -> Option<blinc_animation::MultiKeyframeAnimation> {
-        let style = self.get(id)?;
-        let anim_config = style.animation.as_ref()?;
-        let keyframes = self.get_keyframes(&anim_config.name)?;
-
-        let mut anim = keyframes
-            .to_multi_keyframe_animation(anim_config.duration_ms, anim_config.timing.to_easing());
-
-        // Apply CssAnimation configuration
-        let iterations = if anim_config.iteration_count == 0 {
-            -1 // infinite
-        } else {
-            anim_config.iteration_count as i32
-        };
-        anim.set_iterations(iterations);
-        anim.set_delay(anim_config.delay_ms);
-        anim.set_direction(anim_config.direction.to_play_direction());
-        anim.set_fill_mode(anim_config.fill_mode.to_fill_mode());
-
-        // Handle AlternateReverse by starting in reverse
-        if anim_config.direction.starts_reversed() {
-            anim.set_reversed(true);
-        }
-
-        Some(anim)
-    }
-
-    /// Resolve keyframe animation for an element considering its current state
-    ///
-    /// This checks both the base style and state-specific styles for animations,
-    /// returning a full MultiKeyframeAnimation with all keyframes preserved.
-    pub fn resolve_keyframe_animation_with_state(
-        &self,
-        id: &str,
-        state: ElementState,
-    ) -> Option<blinc_animation::MultiKeyframeAnimation> {
-        // First try state-specific animation
-        if let Some(style) = self.get_with_state(id, state)
-            && let Some(anim_config) = &style.animation
-            && let Some(keyframes) = self.get_keyframes(&anim_config.name)
-        {
-            let mut anim = keyframes.to_multi_keyframe_animation(
-                anim_config.duration_ms,
-                anim_config.timing.to_easing(),
-            );
-
-            let iterations = if anim_config.iteration_count == 0 {
-                -1
-            } else {
-                anim_config.iteration_count as i32
-            };
-            anim.set_iterations(iterations);
-            anim.set_delay(anim_config.delay_ms);
-            anim.set_direction(anim_config.direction.to_play_direction());
-            anim.set_fill_mode(anim_config.fill_mode.to_fill_mode());
-
-            if anim_config.direction.starts_reversed() {
-                anim.set_reversed(true);
-            }
-
-            return Some(anim);
-        }
-
-        // Fall back to base animation
-        self.resolve_keyframe_animation(id)
     }
 }
 

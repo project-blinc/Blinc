@@ -90,18 +90,39 @@ where
         let (input, _) = ws(input)?;
         let (input, properties) = rule_block(input)?;
 
+        // A value that reads `var()`, `currentColor` or `em` is kept as written too, to be read
+        // again for the element that plays the animation. See `parser::custom`.
+        let written: Vec<(&str, std::borrow::Cow<str>)> = properties
+            .into_iter()
+            .map(|(name, value)| {
+                let read = read_current_color(name, value);
+                let read = read_em(name, read.as_deref().unwrap_or(value)).or(read);
+                (name, read.map_or(value.into(), Into::into))
+            })
+            .collect();
+        let declarations: Vec<(&str, &str)> = written
+            .iter()
+            .map(|(name, value)| (*name, value.as_ref()))
+            .collect();
+
         let mut style = ElementStyle::new();
-        for (name, value) in properties {
-            let resolved_value = resolve_var_references(value, variables);
+        for (name, value) in &declarations {
+            let (resolved_value, unread) =
+                read_declaration(value, &|read| variables.get(read).cloned());
+            let mut found = Vec::new();
             apply_property_with_errors(
                 &mut style,
                 name,
                 &resolved_value,
                 original_css,
                 input,
-                errors,
+                &mut found,
             );
+            if !unread {
+                errors.extend(found);
+            }
         }
+        style.deferred = DeferredStyle::of(&declarations);
 
         Ok((input, (positions, style)))
     }

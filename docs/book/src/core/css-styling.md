@@ -1260,9 +1260,25 @@ the rules of every element inside it. The cost grows with the number of those el
 a rule on a small element and not on a wide container. A stylesheet with no such rule does not pay
 it.
 
-#### Limits
+#### Keyframes
 
-A `var()` inside `@keyframes` reads only the `:root` values.
+A keyframe block of `@keyframes`, such as `from` or `to`, can read `var()`, `currentColor` and a
+length in `em`. When the animation starts, it reads them for the element that plays it. A custom
+property that the element or an ancestor sets wins over the same property in `:root`.
+
+```css
+@keyframes glow {
+  from { background-color: transparent; }
+  to   { background-color: var(--glow, #60a5fa); }
+}
+.badge        { animation: glow 600ms ease-out forwards; }
+.badge.danger { --glow: #f87171; }
+```
+
+A `.badge` without `.danger` fades to `#60a5fa`. A `.badge.danger` fades to `#f87171`. The animation
+keeps the values that it read at its start. Unlike a rule, it does not follow a later change to the
+element, such as a new class or a hover. A `currentColor` in a keyframe is the `color` of the
+element, and a length in `em` is its font size.
 
 ### Accessing Variables in Rust
 

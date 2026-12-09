@@ -101,6 +101,20 @@ impl RenderTree {
         scope
     }
 
+    /// The scope of `node` for the keyframes of an animation that starts on it: its custom
+    /// properties, `color` and font size, or an empty scope when no keyframe reads one.
+    pub(crate) fn keyframe_scope(
+        &self,
+        stylesheet: &Stylesheet,
+        node: LayoutNodeId,
+    ) -> CustomScope {
+        if !stylesheet.keyframes_read_scopes() {
+            return CustomScope::new();
+        }
+        let mut cache = ScopeCache::default();
+        CustomScope::clone(&self.custom_scope(stylesheet, node, &mut cache))
+    }
+
     /// Whether a rule matches `node` as the cache reads it: a rule with a pointer or focus state
     /// only when the cache holds a state, and then under it.
     fn rule_matches(

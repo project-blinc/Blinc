@@ -66,6 +66,22 @@ pub(crate) fn resolve_var_references_with(
     result
 }
 
+/// The value of a declaration with each `var()` read through `lookup`, and whether a `var()`
+/// was not found, in which case a value that does not parse is not reported: the element that
+/// the rule matches can set what the `var()` names.
+pub(crate) fn read_declaration(
+    value: &str,
+    lookup: &dyn Fn(&str) -> Option<String>,
+) -> (String, bool) {
+    let unread = std::cell::Cell::new(false);
+    let resolved = resolve_var_references_with(value, &|read| {
+        let found = lookup(read);
+        unread.set(unread.get() || found.is_none());
+        found
+    });
+    (resolved, unread.get())
+}
+
 /// The style that `properties`, as `(name, value)` pairs in source order, give. A `var()` in a
 /// value is read through `lookup`, and a declaration that does not parse is reported to
 /// `errors` at the position of `input` in `original_css`.
@@ -98,12 +114,7 @@ pub(crate) fn style_of_declarations(
         }
         // A `var()` that nothing sets here can still be set on the element a rule matches. A value
         // that does not parse after it is read is not reported, because the element decides it.
-        let unread = std::cell::Cell::new(false);
-        let resolved_value = resolve_var_references_with(value, &|read| {
-            let found = lookup(read);
-            unread.set(unread.get() || found.is_none());
-            found
-        });
+        let (resolved_value, unread) = read_declaration(value, lookup);
         let mut declaration = ElementStyle::new();
         let target = if important {
             &mut declaration
@@ -119,7 +130,7 @@ pub(crate) fn style_of_declarations(
             input,
             &mut found,
         );
-        if !unread.get() {
+        if !unread {
             errors.extend(found);
         }
         if important {

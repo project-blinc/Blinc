@@ -31,11 +31,14 @@ pub(super) struct RuleIndex {
     pub(super) state_scope_rules: Vec<u32>,
     /// Whether any rule, `#id` rules included, sets a custom property.
     pub(super) sets_custom_properties: bool,
-    /// Whether any rule, `#id` rules included, reads `currentColor` in a property that is read
-    /// again for each element.
+    /// Whether any rule, `#id` rules included, or any keyframe reads `currentColor` in a
+    /// property that is read again for each element.
     pub(super) reads_current_color: bool,
-    /// Whether any rule, `#id` rules included, reads a length in `em`.
+    /// Whether any rule, `#id` rules included, or any keyframe reads a length in `em`.
     pub(super) reads_em: bool,
+    /// Whether a keyframe reads a value that an element's scope gives: a custom property that a
+    /// rule sets, its `color` or its font size.
+    pub(super) keyframes_read_scopes: bool,
     /// Whether a stateless layout rule reads where one of its subject's ancestors sits among
     /// its siblings.
     pub(super) layout_reads_ancestor_position: bool,
@@ -91,8 +94,13 @@ impl RuleIndex {
     pub(super) fn of(
         rules: &[(ComplexSelector, ElementStyle)],
         ids: &HashMap<String, ElementStyle>,
+        keyframes: &HashMap<String, CssKeyframes>,
     ) -> Self {
         let mut index = RuleIndex::default();
+        let stops: Vec<&ElementStyle> = keyframes
+            .values()
+            .flat_map(|keyframes| keyframes.keyframes.iter().map(|stop| &stop.style))
+            .collect();
         // A rule that reads `var()` may set a layout property once the variable is read for an
         // element, whatever its declarations give with the variable's fallback.
         index.stateless_layout = rules
@@ -124,6 +132,7 @@ impl RuleIndex {
             .iter()
             .map(|(_, style)| style)
             .chain(ids.values())
+            .chain(stops.iter().copied())
             .any(|style| {
                 style.deferred.as_ref().is_some_and(|deferred| {
                     deferred
@@ -136,11 +145,28 @@ impl RuleIndex {
             .iter()
             .map(|(_, style)| style)
             .chain(ids.values())
+            .chain(stops.iter().copied())
             .any(|style| {
                 style.deferred.as_ref().is_some_and(|deferred| {
                     deferred.reads().iter().any(|name| name == CURRENT_COLOR)
                 })
             });
+        // A keyframe reads what an element's scope gives when it names a custom property that
+        // some rule sets, or the color or the font size.
+        let set_somewhere = |name: &String| {
+            rules
+                .iter()
+                .map(|(_, style)| style)
+                .chain(ids.values())
+                .any(|style| style.custom_properties().iter().any(|(set, _)| set == name))
+        };
+        index.keyframes_read_scopes = stops.iter().any(|style| {
+            style.deferred.as_ref().is_some_and(|deferred| {
+                deferred.reads().iter().any(|name| {
+                    name == CURRENT_COLOR || name == EM || name == PARENT_EM || set_somewhere(name)
+                })
+            })
+        });
         index.layout_reads_ancestor_position = rules
             .iter()
             .zip(&index.stateless_layout)

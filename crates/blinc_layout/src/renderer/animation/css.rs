@@ -58,7 +58,10 @@ impl RenderTree {
         };
 
         // Resolve the full keyframe animation
-        if let Some(mut animation) = stylesheet.resolve_keyframe_animation(&element_id) {
+        let scope = self.keyframe_scope(&stylesheet, node_id);
+        if let Some(mut animation) =
+            stylesheet.resolve_keyframe_animation_in(&element_id, None, &scope)
+        {
             self.resolve_animation_colors(node_id, &mut animation);
             let stable_id = self.stable_id_or_warn(node_id);
             self.css_anim_store.lock().unwrap().animations.insert(
@@ -116,7 +119,8 @@ impl RenderTree {
         let Some(stylesheet) = self.stylesheet.clone() else {
             return false;
         };
-        let Some(keyframes) = stylesheet.get_keyframes(&anim_config.name) else {
+        let scope = self.keyframe_scope(&stylesheet, node_id);
+        let Some(keyframes) = stylesheet.keyframes_in_scope(&anim_config.name, &scope) else {
             return false;
         };
 
@@ -176,8 +180,9 @@ impl RenderTree {
         };
 
         // Resolve animation for the specific state
+        let scope = self.keyframe_scope(&stylesheet, node_id);
         if let Some(mut animation) =
-            stylesheet.resolve_keyframe_animation_with_state(&element_id, state)
+            stylesheet.resolve_keyframe_animation_in(&element_id, Some(state), &scope)
         {
             self.resolve_animation_colors(node_id, &mut animation);
             let stable_id = self.stable_id_or_warn(node_id);

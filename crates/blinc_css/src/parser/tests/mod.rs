@@ -8,6 +8,7 @@ mod errors;
 mod gradient;
 mod important;
 mod insets;
+mod keyframe_scopes;
 mod keyframes;
 mod length;
 mod media;
