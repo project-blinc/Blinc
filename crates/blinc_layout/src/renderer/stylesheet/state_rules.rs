@@ -11,6 +11,78 @@ use super::super::RenderTree;
 use super::custom_scope::ScopeCache;
 
 impl RenderTree {
+    /// The nodes that hold a pointer or focus state: the hovered and the pressed nodes, and the
+    /// node that has the focus with its ancestors, which `:focus-within` matches. A rule with a
+    /// state can only match what is reachable from them.
+    pub(super) fn state_holders(
+        &self,
+        hovered: &NodeSet,
+        pressed: &NodeSet,
+        focused: Option<LayoutNodeId>,
+    ) -> Vec<LayoutNodeId> {
+        let mut focus_chain = Vec::new();
+        let mut at = focused;
+        while let Some(node) = at {
+            focus_chain.push(node);
+            at = self.element_registry.get_parent(node);
+        }
+        let mut holders: Vec<LayoutNodeId> = hovered
+            .iter()
+            .chain(pressed.iter())
+            .copied()
+            .chain(focus_chain)
+            .collect();
+        holders.sort_unstable();
+        holders.dedup();
+        holders
+    }
+
+    /// Keep what `node` is without a state, so it can be put back when the state ends, and note
+    /// that a state affects it.
+    pub(super) fn mark_state_affected(&mut self, node: LayoutNodeId) {
+        if !self.base_styles.contains_key(&node)
+            && let Some(render_node) = self.render_nodes.get(&node)
+        {
+            self.base_styles.insert(node, render_node.props.clone());
+        }
+        if !self.base_taffy_styles.contains_key(&node)
+            && let Some(taffy_style) = self.layout_tree.get_style(node)
+        {
+            self.base_taffy_styles.insert(node, taffy_style);
+        }
+        self.complex_state_affected.insert(node);
+    }
+
+    /// Put the styles of a cascade, as `state_cascade` returns them, on `node`: its props, its
+    /// layout style and the layers that a class change folds over its base. Whether the node
+    /// has props to put them on.
+    pub(super) fn apply_cascade(
+        &mut self,
+        node: LayoutNodeId,
+        cascade: &[Cow<'_, ElementStyle>],
+    ) -> bool {
+        let mut applied = false;
+        if let Some(mut render_node) = self.render_nodes.get_mut(&node) {
+            for style in cascade {
+                Self::apply_element_style_to_props(&mut render_node.props, style);
+            }
+            self.state_layers
+                .entry(node)
+                .or_default()
+                .extend(cascade.iter().map(|style| ElementStyle::clone(style)));
+            applied = true;
+        }
+        if cascade.iter().any(|style| style.has_layout_props())
+            && let Some(mut taffy_style) = self.layout_tree.get_style(node)
+        {
+            for style in cascade.iter().filter(|style| style.has_layout_props()) {
+                Self::apply_element_style_to_taffy(&mut taffy_style, style);
+            }
+            self.layout_tree.set_style(node, taffy_style);
+        }
+        applied
+    }
+
     /// What goes over a node's base for the state rules `state` that match it, in cascade order
     /// (a component's own rules first, then by specificity, then as written): those rules, with
     /// each other rule of the node's that ranks above the first of them. What ranks below is in
@@ -54,6 +126,7 @@ impl RenderTree {
             }
         }
         ranked.sort_by_key(|(rank, _)| *rank);
+        ranked.dedup_by_key(|(rank, _)| *rank);
         ranked.into_iter().map(|(_, style)| style).collect()
     }
 

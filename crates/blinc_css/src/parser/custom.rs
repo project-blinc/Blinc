@@ -63,6 +63,11 @@ impl DeferredStyle {
     pub fn reads(&self) -> &[String] {
         &self.reads
     }
+
+    /// Whether the rule declares `property`.
+    pub fn declares(&self, property: &str) -> bool {
+        self.declarations.iter().any(|(name, _)| name == property)
+    }
 }
 
 /// The names `var(--name)` reads in `value`, fallbacks included, without `--`.

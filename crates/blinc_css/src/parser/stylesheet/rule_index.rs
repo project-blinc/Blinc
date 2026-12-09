@@ -27,6 +27,8 @@ pub(super) struct RuleIndex {
     pub(super) stateless_layout: Vec<bool>,
     /// The rules that set a custom property on the elements they match.
     pub(super) custom_property_rules: Vec<u32>,
+    /// The rules with a pointer or focus state that set a value the elements inside inherit.
+    pub(super) state_scope_rules: Vec<u32>,
     /// Whether any rule, `#id` rules included, sets a custom property.
     pub(super) sets_custom_properties: bool,
     /// Whether any rule, `#id` rules included, reads `currentColor` in a property that is read
@@ -103,6 +105,12 @@ impl RuleIndex {
                         .is_some_and(|deferred| deferred.may_set_layout()))
                     && !selector.has_state()
             })
+            .collect();
+        index.state_scope_rules = rules
+            .iter()
+            .enumerate()
+            .filter(|(_, (selector, style))| selector.has_state() && style.sets_inherited_values())
+            .map(|(i, _)| i as u32)
             .collect();
         index.custom_property_rules = rules
             .iter()

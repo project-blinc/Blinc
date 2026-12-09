@@ -48,6 +48,7 @@ mod scrollbar;
 pub mod selectors;
 pub mod state;
 mod state_rules;
+mod state_scopes;
 mod uniform_border;
 mod update_scope;
 mod viewport;

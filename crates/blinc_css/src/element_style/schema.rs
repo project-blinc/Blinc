@@ -396,6 +396,21 @@ impl ElementStyle {
     pub fn reads_custom_properties(&self) -> bool {
         self.deferred.is_some()
     }
+
+    /// Whether the rule sets a custom property, the `color` or the `font-size`: a value that
+    /// the elements inside the one it matches take as theirs.
+    pub fn sets_inherited_values(&self) -> bool {
+        self.custom_properties.is_some()
+            || self.text_color.is_some()
+            || self.font_size.is_some()
+            || self
+                .important_colors
+                .as_ref()
+                .is_some_and(|colors| colors.color().is_some())
+            || self.deferred.as_ref().is_some_and(|deferred| {
+                deferred.declares("color") || deferred.declares("font-size")
+            })
+    }
 }
 
 /// Create a new element style

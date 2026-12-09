@@ -454,21 +454,18 @@ impl RenderTree {
 
         // The nodes that hold a pointer or focus state now: a rule with a state can only match
         // what is reachable from them.
-        // The node that has the focus and its ancestors, which `:focus-within` matches.
-        let mut focus_chain = Vec::new();
-        let mut at = focused_node;
-        while let Some(node) = at {
-            focus_chain.push(node);
-            at = self.element_registry.get_parent(node);
-        }
-        let mut holders: Vec<LayoutNodeId> = hovered_nodes
-            .iter()
-            .chain(pressed_nodes.iter())
-            .copied()
-            .chain(focus_chain)
-            .collect();
-        holders.sort_unstable();
-        holders.dedup();
+        let holders = self.state_holders(&hovered_nodes, &pressed_nodes, focused_node);
+
+        // The custom properties, `color` and `font-size` that the rules with a state give, read
+        // under the state: the nodes whose scope they change take it in their base rules too.
+        let mut scopes = ScopeCache::in_state(&hovered_nodes, &pressed_nodes, focused_node);
+        let scoped = self.state_scope_nodes(
+            &stylesheet,
+            &holders,
+            (&hovered_nodes, &pressed_nodes, focused_node),
+            None,
+            &mut scopes,
+        );
 
         // Reset previously state-affected nodes to their base props so that
         // styles from rules that no longer match (e.g. :hover ended) are removed
@@ -503,7 +500,6 @@ impl RenderTree {
         // type < class < id. A node is matched against the rules that can match it only.
         {
             let rules = stylesheet.complex_rules();
-            let mut scopes = ScopeCache::default();
             for &node_id in &prev_affected {
                 let mut matched: Vec<usize> = self
                     .candidate_rules_for(&stylesheet, node_id)
@@ -535,7 +531,6 @@ impl RenderTree {
         // Re-apply simple ID rules on top (highest specificity)
         if let Some(stylesheet) = &self.stylesheet {
             let stylesheet = stylesheet.clone();
-            let mut scopes = ScopeCache::default();
             for &node_id in &prev_affected {
                 if let Some(element_id) = self.element_registry.get_id(node_id)
                     && let Some(base_style) = stylesheet.get(&element_id)
@@ -586,20 +581,11 @@ impl RenderTree {
             }
         }
 
-        let mut scopes = ScopeCache::default();
+        for (node, forced) in scoped {
+            matched.entry(node).or_default().extend(forced);
+        }
         for (node_id, rules) in matched {
-            // Save base styles for nodes affected by state rules (for future reset)
-            if !self.base_styles.contains_key(&node_id)
-                && let Some(render_node) = self.render_nodes.get(&node_id)
-            {
-                self.base_styles.insert(node_id, render_node.props.clone());
-            }
-            if !self.base_taffy_styles.contains_key(&node_id)
-                && let Some(taffy_style) = self.layout_tree.get_style(node_id)
-            {
-                self.base_taffy_styles.insert(node_id, taffy_style);
-            }
-            self.complex_state_affected.insert(node_id);
+            self.mark_state_affected(node_id);
 
             // A node that held a state last frame has its transition running or done:
             // detecting one again each frame would restart it.
@@ -619,24 +605,7 @@ impl RenderTree {
                 .and_then(|_| self.snapshot_before_keyframe_properties(node_id));
 
             let cascade = self.state_cascade(node_id, &stylesheet, &rules, &mut scopes);
-            if let Some(mut render_node) = self.render_nodes.get_mut(&node_id) {
-                for style in &cascade {
-                    Self::apply_element_style_to_props(&mut render_node.props, style);
-                }
-                self.state_layers
-                    .entry(node_id)
-                    .or_default()
-                    .extend(cascade.iter().map(|style| ElementStyle::clone(style)));
-                any_applied = true;
-            }
-            if cascade.iter().any(|style| style.has_layout_props())
-                && let Some(mut taffy_style) = self.layout_tree.get_style(node_id)
-            {
-                for style in cascade.iter().filter(|style| style.has_layout_props()) {
-                    Self::apply_element_style_to_taffy(&mut taffy_style, style);
-                }
-                self.layout_tree.set_style(node_id, taffy_style);
-            }
+            any_applied |= self.apply_cascade(node_id, &cascade);
 
             if let (Some(before_kp), Some(transition_set)) = (before_kp, transition_set)
                 && let Some(after_kp) = self.snapshot_keyframe_properties(node_id)
@@ -830,7 +799,7 @@ impl RenderTree {
         let focused_node: Option<LayoutNodeId> = router.focused();
 
         let mut any_applied = false;
-        let mut scopes = ScopeCache::default();
+        let mut scopes = ScopeCache::in_state(&hovered_nodes, &pressed_nodes, focused_node);
         for (selector, style) in complex_rules {
             if !selector.has_state() {
                 continue;
@@ -848,17 +817,7 @@ impl RenderTree {
                 // Save base so Phase 4's reset path (which keys on
                 // `complex_state_affected`) returns to the correct
                 // baseline when the state later clears.
-                if !self.base_styles.contains_key(&node_id)
-                    && let Some(render_node) = self.render_nodes.get(&node_id)
-                {
-                    self.base_styles.insert(node_id, render_node.props.clone());
-                }
-                if !self.base_taffy_styles.contains_key(&node_id)
-                    && let Some(taffy_style) = self.layout_tree.get_style(node_id)
-                {
-                    self.base_taffy_styles.insert(node_id, taffy_style);
-                }
-                self.complex_state_affected.insert(node_id);
+                self.mark_state_affected(node_id);
                 let style = self.rule_style(&stylesheet, style, node_id, &mut scopes);
                 if let Some(mut render_node) = self.render_nodes.get_mut(&node_id) {
                     Self::apply_element_style_to_props(&mut render_node.props, &style);
@@ -869,6 +828,18 @@ impl RenderTree {
                     any_applied = true;
                 }
             }
+        }
+
+        // The rules of the subtree that read what a state sets above or in it.
+        let holders = self.state_holders(&hovered_nodes, &pressed_nodes, focused_node);
+        let within: NodeSet = subtree_nodes.iter().copied().collect();
+        let state = (&hovered_nodes, &pressed_nodes, focused_node);
+        let scoped =
+            self.state_scope_nodes(&stylesheet, &holders, state, Some(&within), &mut scopes);
+        for (node, read) in scoped {
+            self.mark_state_affected(node);
+            let cascade = self.state_cascade(node, &stylesheet, &read, &mut scopes);
+            any_applied |= self.apply_cascade(node, &cascade);
         }
         any_applied
     }

@@ -39,6 +39,7 @@ mod css_skew;
 mod css_spacing_cascade;
 mod css_state_after_update;
 mod css_state_cascade;
+mod css_state_scopes;
 mod css_state_transition;
 mod css_unknown_pseudo;
 mod div_ref_binding;

@@ -281,8 +281,14 @@ nearest ancestor that has one. In the example, a `.tag-dot` inside a `.tag` is b
 div().class("tag").child(div().class("tag-dot"))
 ```
 
-A `color` that only a `:hover` rule sets is not read. A background that uses `currentColor` keeps the
-color the element has without the hover rule.
+A rule with a pointer or focus state, such as `:hover`, can set the `color` too:
+
+```css
+.tag:hover { color: #1d4ed8; }
+```
+
+While the pointer is over a `.tag`, the `.tag-dot` background is `#1d4ed8`. When the pointer leaves,
+the background returns to `#3b82f6`.
 
 ### Border Radius
 
@@ -1235,12 +1241,28 @@ for the `color` that `currentColor` reads and the `font-size` that `em` reads. S
 `:checked` matches a `.switch` that has the `checked` attribute. While a signal keeps that attribute
 on the switch, a `.switch-thumb` inside it is 24px wide. Without the attribute, it is 18px wide.
 
+#### Pointer and focus states
+
+A rule with a pointer or focus state can set a custom property. The value applies only while the
+state holds. The states are `:hover`, `:active`, `:focus` and `:focus-within`. A rule that reads the
+property, on that element or inside it, follows the state. To ease the change, put a `transition` on
+the property that holds the `var()`, as the example does for `background-color`.
+
+```css
+.button         { --tint: #3b82f6; background: var(--tint); transition: background-color 200ms; }
+.button:hover   { --tint: #60a5fa; }
+.button .label  { color: var(--tint); }
+```
+
+While the pointer is over the button, its background and its label use `#60a5fa`. When the pointer
+leaves, they use `#3b82f6` again. When such a rule matches an element, a state change reads again
+the rules of every element inside it. The cost grows with the number of those elements, so put such
+a rule on a small element and not on a wide container. A stylesheet with no such rule does not pay
+it.
+
 #### Limits
 
-These cases do not work:
-
-- A rule with a pointer state such as `:hover` does not set a custom property.
-- A `var()` inside `@keyframes` reads only the `:root` values.
+A `var()` inside `@keyframes` reads only the `:root` values.
 
 ### Accessing Variables in Rust
 
@@ -1564,7 +1586,13 @@ one, the element inherits the font size of its parent. When no rule or ancestor 
 .card-note { font-size: 0.8em; }              /* 16px inside .card */
 ```
 
-A `font-size` that only a `:hover` rule sets is not read. In `letter-spacing` and
+A rule with a pointer or focus state, such as `:hover`, can set the `font-size` too. Take this rule:
+
+```css
+.card:hover { font-size: 24px; }
+```
+
+While the pointer is over the `.card`, the `.card-icon` above is 36px wide. In `letter-spacing` and
 `word-spacing`, `em` uses the `font-size` declared in the same rule.
 
 ---

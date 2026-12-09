@@ -17,6 +17,7 @@ use crate::element_style::ElementStyle;
 use crate::parser::*;
 
 mod rule_index;
+mod scopes;
 
 pub use rule_index::RuleKey;
 use rule_index::{RuleIndex, RuleIndexCell};
@@ -619,6 +620,13 @@ impl Stylesheet {
         self.styles.is_empty() && self.complex_rules.is_empty() && self.media.is_none()
     }
 
+    /// The index over the rules and the keyframes, made the first time it is asked for.
+    fn index(&self) -> &RuleIndex {
+        self.rule_index
+            .0
+            .get_or_init(|| RuleIndex::of(&self.complex_rules, &self.styles))
+    }
+
     /// Get all complex selector rules
     pub fn complex_rules(&self) -> &[(ComplexSelector, ElementStyle)] {
         &self.complex_rules
@@ -628,113 +636,19 @@ impl Stylesheet {
     /// siblings, as `.row:last-child .cell` or `.a + .b .c` do. Without one, moving a node among
     /// its siblings changes the layout rules that match it, not those that match below it.
     pub fn layout_reads_ancestor_position(&self) -> bool {
-        self.rule_index
-            .0
-            .get_or_init(|| RuleIndex::of(&self.complex_rules, &self.styles))
-            .layout_reads_ancestor_position
+        self.index().layout_reads_ancestor_position
     }
 
     /// Whether any rule reads where an ancestor of its subject sits among its siblings, as
     /// [`Self::layout_reads_ancestor_position`] asks of the layout rules.
     pub fn reads_ancestor_position(&self) -> bool {
-        self.rule_index
-            .0
-            .get_or_init(|| RuleIndex::of(&self.complex_rules, &self.styles))
-            .reads_ancestor_position
+        self.index().reads_ancestor_position
     }
 
     /// For each of [`Self::complex_rules`], whether it sets a layout property and needs no
     /// interaction state: the rules a layout pass matches. Worked out once per set of rules.
     pub fn stateless_layout_rules(&self) -> &[bool] {
-        &self
-            .rule_index
-            .0
-            .get_or_init(|| RuleIndex::of(&self.complex_rules, &self.styles))
-            .stateless_layout
-    }
-
-    /// The indices into [`Self::complex_rules`] of the rules that set a custom property on the
-    /// elements they match.
-    pub fn custom_property_rules(&self) -> &[u32] {
-        &self
-            .rule_index
-            .0
-            .get_or_init(|| RuleIndex::of(&self.complex_rules, &self.styles))
-            .custom_property_rules
-    }
-
-    /// Whether any rule, a `#id` rule too, sets a custom property on the elements it matches.
-    /// With none, `var()` reads the same for every element and no element needs a
-    /// [`CustomScope`].
-    pub fn sets_custom_properties(&self) -> bool {
-        self.rule_index
-            .0
-            .get_or_init(|| RuleIndex::of(&self.complex_rules, &self.styles))
-            .sets_custom_properties
-    }
-
-    /// Whether any rule reads `currentColor` in a property whose value is read again for each
-    /// element, such as `background` or `border-color`.
-    pub fn reads_current_color(&self) -> bool {
-        self.rule_index
-            .0
-            .get_or_init(|| RuleIndex::of(&self.complex_rules, &self.styles))
-            .reads_current_color
-    }
-
-    /// Whether any rule reads a length in `em`, which is the font size of the element.
-    pub fn reads_em(&self) -> bool {
-        self.rule_index
-            .0
-            .get_or_init(|| RuleIndex::of(&self.complex_rules, &self.styles))
-            .reads_em
-    }
-
-    /// Whether an element needs a [`CustomScope`] to read the rules of this sheet: a rule sets a
-    /// custom property, or reads `currentColor` or a length in `em`.
-    pub fn needs_custom_scopes(&self) -> bool {
-        self.sets_custom_properties() || self.reads_current_color() || self.reads_em()
-    }
-
-    /// The `#id` rule's custom properties, as the rule of the element with that id.
-    pub fn id_rule_custom_properties(&self, id: &str) -> Option<&ElementStyle> {
-        self.styles
-            .get(id)
-            .filter(|style| style.custom_properties.is_some())
-    }
-
-    /// The style of a rule that reads `var()`, as `scope` gives it: the declarations are read
-    /// again with each custom property that `scope` sets, and the style that results goes over
-    /// `style`. `None` when `style` reads none of the custom properties that `scope` sets, since
-    /// `style` is then already what the rule gives.
-    pub fn style_in_scope(
-        &self,
-        style: &ElementStyle,
-        scope: &CustomScope,
-    ) -> Option<ElementStyle> {
-        let deferred = style.deferred.as_ref()?;
-        if !deferred.reads().iter().any(|name| scope.contains(name)) {
-            return None;
-        }
-        let declarations: Vec<(&str, &str)> = deferred
-            .declarations
-            .iter()
-            .map(|(name, value)| (name.as_str(), value.as_str()))
-            .collect();
-        let lookup = |name: &str| {
-            scope
-                .get(name)
-                .map(str::to_owned)
-                .or_else(|| self.variables.get(name).cloned())
-        };
-        let mut resolved =
-            grammar::style_of_declarations(&declarations, &lookup, "", "", &mut Vec::new());
-        resolved.component = style.component;
-        resolved.rank_like(style);
-        let mut read = style.merge(&resolved);
-        read.component = style.component;
-        read.deferred = None;
-        Some(read)
+        &self.index().stateless_layout
     }
 
     /// What the rule at `index` of [`Self::complex_rules`] needs of the elements it matches, by
@@ -756,10 +670,7 @@ impl Stylesheet {
         classes: &[S],
         element_type: Option<&str>,
     ) -> Vec<usize> {
-        let index = self
-            .rule_index
-            .0
-            .get_or_init(|| RuleIndex::of(&self.complex_rules, &self.styles));
+        let index = self.index();
         let mut found: Vec<u32> = index.universal.clone();
         if let Some(rules) = id.and_then(|id| index.by_id.get(id)) {
             found.extend_from_slice(rules);

@@ -30,20 +30,49 @@ use super::super::RenderTree;
 /// The font size, in pixels, of an element that no rule and no ancestor gives one.
 const DEFAULT_FONT_SIZE: f32 = 14.0;
 
-/// The scopes worked out so far in one pass.
+/// The scopes worked out so far in one pass. A cache made with [`ScopeCache::in_state`] reads
+/// the rules with a pointer or focus state as well, under that state.
 #[derive(Default)]
-pub(crate) struct ScopeCache(NodeMap<Arc<CustomScope>>);
+pub(crate) struct ScopeCache {
+    scopes: NodeMap<Arc<CustomScope>>,
+    state: Option<Interaction>,
+}
+
+/// What the pointer and the focus hold.
+struct Interaction {
+    hovered: NodeSet,
+    pressed: NodeSet,
+    focused: Option<LayoutNodeId>,
+}
+
+impl ScopeCache {
+    /// A cache whose scopes follow the rules that match under this state.
+    pub(crate) fn in_state(
+        hovered: &NodeSet,
+        pressed: &NodeSet,
+        focused: Option<LayoutNodeId>,
+    ) -> Self {
+        Self {
+            scopes: NodeMap::default(),
+            state: Some(Interaction {
+                hovered: hovered.clone(),
+                pressed: pressed.clone(),
+                focused,
+            }),
+        }
+    }
+}
 
 impl RenderTree {
-    /// The custom properties of `node`: what the stateless rules that match it set over what its
-    /// parent has.
+    /// The custom properties of `node`: what the rules that match it set over what its parent
+    /// has. The rules with a pointer or focus state count when the cache holds a state.
     pub(crate) fn custom_scope(
         &self,
         stylesheet: &Stylesheet,
         node: LayoutNodeId,
         cache: &mut ScopeCache,
     ) -> Arc<CustomScope> {
-        if let Some(scope) = cache.0.get(&node) {
+        if let Some(scope) = cache.scopes.get(&node) {
             return Arc::clone(scope);
         }
         let parent = match self.element_registry.get_parent(node) {
@@ -51,15 +80,11 @@ impl RenderTree {
             None => Arc::new(CustomScope::new()),
         };
         let rules = stylesheet.complex_rules();
-        let none = NodeSet::default();
         let mut matched: Vec<usize> = stylesheet
             .custom_property_rules()
             .iter()
             .map(|&i| i as usize)
-            .filter(|&i| {
-                !rules[i].0.has_state()
-                    && self.complex_selector_matches(&rules[i].0, node, &none, &none, None)
-            })
+            .filter(|&i| self.rule_matches(&rules[i].0, node, cache))
             .collect();
         matched.sort_by_key(|&i| (Self::rule_order(&rules[i].0, &rules[i].1), i));
         let id_rule = self
@@ -69,15 +94,39 @@ impl RenderTree {
         let declared = matched.iter().map(|&i| &rules[i].1).chain(id_rule);
         let mut scope = CustomScope::inside(&parent, declared, stylesheet.variables());
         if stylesheet.reads_current_color() || stylesheet.reads_em() {
-            scope = self.with_text_values(stylesheet, node, scope, &parent);
+            scope = self.with_text_values(stylesheet, node, scope, &parent, cache);
         }
         let scope = Arc::new(scope);
-        cache.0.insert(node, Arc::clone(&scope));
+        cache.scopes.insert(node, Arc::clone(&scope));
         scope
     }
 
+    /// Whether a rule matches `node` as the cache reads it: a rule with a pointer or focus state
+    /// only when the cache holds a state, and then under it.
+    fn rule_matches(
+        &self,
+        selector: &crate::css_parser::ComplexSelector,
+        node: LayoutNodeId,
+        cache: &ScopeCache,
+    ) -> bool {
+        match &cache.state {
+            Some(state) => self.complex_selector_matches(
+                selector,
+                node,
+                &state.hovered,
+                &state.pressed,
+                state.focused,
+            ),
+            None => {
+                let none = NodeSet::default();
+                !selector.has_state()
+                    && self.complex_selector_matches(selector, node, &none, &none, None)
+            }
+        }
+    }
+
     /// `scope` with the `color` and the font size of `node`, which a `currentColor` and a length
-    /// in `em` read. Each is the value that the stateless rules that match the node give, the
+    /// in `em` read. Each is the value that the rules that match the node give, the
     /// highest rank winning and, for a color, `!important` over any other. Else it is the value
     /// of the parent.
     fn with_text_values(
@@ -86,9 +135,14 @@ impl RenderTree {
         node: LayoutNodeId,
         mut scope: CustomScope,
         parent: &CustomScope,
+        cache: &ScopeCache,
     ) -> CustomScope {
         let rules = stylesheet.complex_rules();
-        let mut matched = self.matching_base_rules(node, stylesheet);
+        let mut matched: Vec<usize> = self
+            .candidate_rules_for(stylesheet, node)
+            .into_iter()
+            .filter(|&i| self.rule_matches(&rules[i].0, node, cache))
+            .collect();
         matched.sort_by_key(|&i| (Self::rule_order(&rules[i].0, &rules[i].1), i));
         let id_rule = self
             .element_registry

@@ -19,6 +19,9 @@ mod cn_demo;
 #[path = "cn_demo_costs/calendar.rs"]
 mod calendar;
 
+#[path = "cn_demo_costs/hover.rs"]
+mod hover;
+
 #[path = "cn_demo_costs/tree_counts.rs"]
 mod tree_counts;
 
@@ -483,6 +486,16 @@ fn main() {
 
     if let Ok(label) = std::env::var("COSTS_OPEN") {
         open_label(&mut ui, log, &label);
+        return;
+    }
+
+    // `COSTS_HOVER=<moves>`: move the pointer onto one calendar day after another, a hover change
+    // a frame, and time each move and the frame after it.
+    if let Some(moves) = std::env::var("COSTS_HOVER")
+        .ok()
+        .and_then(|v| v.parse::<usize>().ok())
+    {
+        hover::run(&mut ui, log, moves.max(1));
         return;
     }
 
