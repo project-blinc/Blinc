@@ -3,6 +3,7 @@
 mod animation;
 mod conversions;
 mod corners;
+mod custom_properties;
 mod errors;
 mod gradient;
 mod important;

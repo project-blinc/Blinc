@@ -25,6 +25,8 @@
 //!   path).
 //! - [`scroll_physics`] — `auto_create_css_scroll_physics` for nodes
 //!   with `overflow: scroll`.
+//! - [`custom_scope`] — the custom properties that rules set on elements, read by the rules
+//!   that use `var()`.
 //! - [`layout_scope`] — the layout pass limited to the nodes a frame's
 //!   property and region updates can change the matches of.
 //! - `viewport` — the size the sheet is resolved for, and so which `@media` blocks apply.
@@ -36,6 +38,7 @@
 pub mod apply;
 pub mod base;
 pub mod classes;
+pub(crate) mod custom_scope;
 mod extra_layout;
 pub mod layout;
 pub(crate) mod layout_scope;
@@ -43,6 +46,7 @@ mod scroll_physics;
 mod scrollbar;
 pub mod selectors;
 pub mod state;
+mod state_rules;
 mod uniform_border;
 mod update_scope;
 mod viewport;

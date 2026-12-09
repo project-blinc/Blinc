@@ -28,13 +28,9 @@ fn custom_properties_beside_other_declarations_in_root_are_variables_without_a_w
 }
 
 #[test]
-fn a_custom_property_in_another_rule_is_still_reported() {
+fn a_custom_property_in_another_rule_is_not_reported() {
     let result = Stylesheet::parse_with_errors(".panel { --amount: 0.3; opacity: 0.5; }");
-    assert!(
-        result.errors.iter().any(|e| e.message.contains("--amount")),
-        "{:?}",
-        result.errors
-    );
+    assert!(result.errors.is_empty(), "{:?}", result.errors);
 }
 
 #[test]

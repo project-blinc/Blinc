@@ -24,6 +24,7 @@ use taffy::prelude::*;
 use crate::tree::LayoutNodeId;
 
 use super::super::{ElementType, RenderTree};
+use super::custom_scope::ScopeCache;
 use crate::tree::NodeSet;
 
 impl RenderTree {
@@ -82,7 +83,11 @@ impl RenderTree {
         // Collect (node_id, style) pairs that have layout overrides.
         // Apply complex rules (class/type selectors) FIRST — lower specificity.
         // Then apply simple ID rules LAST — higher specificity overrides.
-        let mut overrides: Vec<(LayoutNodeId, &crate::element_style::ElementStyle)> = Vec::new();
+        let mut overrides: Vec<(
+            LayoutNodeId,
+            std::borrow::Cow<'_, crate::element_style::ElementStyle>,
+        )> = Vec::new();
+        let mut scopes = ScopeCache::default();
 
         // Complex rules: class, type, and combinator selectors. A node takes the rules that match
         // it, in ascending specificity.
@@ -116,7 +121,9 @@ impl RenderTree {
                     )
                 });
                 for i in matched {
-                    overrides.push((node_id, &complex_rules[i].1));
+                    let style =
+                        self.rule_style(&stylesheet, &complex_rules[i].1, node_id, &mut scopes);
+                    overrides.push((node_id, style));
                 }
             }
         }
@@ -135,10 +142,11 @@ impl RenderTree {
                 .collect(),
         };
         for (node_id, id) in &ids {
-            if let Some(style) = stylesheet.get(id)
-                && style.has_layout_props()
-            {
-                overrides.push((*node_id, style));
+            if let Some(style) = stylesheet.get(id) {
+                let style = self.rule_style(&stylesheet, style, *node_id, &mut scopes);
+                if style.has_layout_props() {
+                    overrides.push((*node_id, style));
+                }
             }
         }
         self.restore_classes(withheld);
@@ -266,7 +274,7 @@ impl RenderTree {
                     height: crate::calc_size::length_percentage(gap),
                 };
             }
-            crate::renderer::stylesheet::apply_extra_layout(es, style);
+            crate::renderer::stylesheet::apply_extra_layout(&es, style);
 
             // Overflow (shorthand sets both axes)
             if let Some(overflow) = es.overflow {
@@ -382,6 +390,7 @@ impl RenderTree {
             // Each node takes the rules that match it, in ascending specificity: the visual
             // ones at once, the layout ones after.
             let nodes: Vec<LayoutNodeId> = self.render_nodes.keys().copied().collect();
+            let mut scopes = ScopeCache::default();
             for node_id in nodes {
                 let mut matched = self.matching_base_rules(node_id, &stylesheet);
                 matched.sort_by_key(|&i| {
@@ -391,12 +400,13 @@ impl RenderTree {
                     )
                 });
                 for i in matched {
-                    let style = &complex_rules[i].1;
+                    let style =
+                        self.rule_style(&stylesheet, &complex_rules[i].1, node_id, &mut scopes);
                     if let Some(mut render_node) = self.render_nodes.get_mut(&node_id) {
-                        Self::apply_element_style_to_props(&mut render_node.props, style);
+                        Self::apply_element_style_to_props(&mut render_node.props, &style);
                     }
                     if style.has_layout_props() {
-                        layout_overrides.push((node_id, style.clone()));
+                        layout_overrides.push((node_id, style.into_owned()));
                     }
                 }
             }
@@ -419,15 +429,17 @@ impl RenderTree {
             .filter_map(|id| self.element_registry.get(&id).map(|node_id| (id, node_id)))
             .collect();
 
+        let mut id_scopes = ScopeCache::default();
         for (element_id, node_id) in &registered_ids {
             if let Some(base_style) = stylesheet.get(element_id) {
+                let base_style = self.rule_style(&stylesheet, base_style, *node_id, &mut id_scopes);
                 // Apply visual styles
                 if let Some(mut render_node) = self.render_nodes.get_mut(node_id) {
-                    Self::apply_element_style_to_props(&mut render_node.props, base_style);
+                    Self::apply_element_style_to_props(&mut render_node.props, &base_style);
                 }
                 // Collect layout overrides
                 if base_style.has_layout_props() {
-                    layout_overrides.push((*node_id, base_style.clone()));
+                    layout_overrides.push((*node_id, base_style.into_owned()));
                 }
             }
         }

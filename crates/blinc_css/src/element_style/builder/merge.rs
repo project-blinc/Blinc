@@ -27,6 +27,8 @@ impl ElementStyle {
                 self.important_colors.as_ref(),
                 other.important_colors.as_ref(),
             ),
+            custom_properties: merge_custom(&self.custom_properties, &other.custom_properties),
+            deferred: merge_deferred(&self.deferred, &other.deferred),
             // Visual
             background: other.background.clone().or_else(|| self.background.clone()),
             corner_radius: other.corner_radius.or(self.corner_radius),
@@ -336,6 +338,40 @@ fn merge_corners(under: &ElementStyle, over: &ElementStyle) -> [Option<f32>; 4] 
         return over.corner_radius_longhands;
     }
     std::array::from_fn(|i| over.corner_radius_longhands[i].or(under.corner_radius_longhands[i]))
+}
+
+/// The custom properties of two styles, those of `over` last, so they win.
+fn merge_custom(
+    under: &Option<std::sync::Arc<[(String, String)]>>,
+    over: &Option<std::sync::Arc<[(String, String)]>>,
+) -> Option<std::sync::Arc<[(String, String)]>> {
+    match (under, over) {
+        (Some(under), Some(over)) => Some(under.iter().chain(over.iter()).cloned().collect()),
+        (under, over) => over.clone().or_else(|| under.clone()),
+    }
+}
+
+/// The deferred declarations of two styles, those of `over` last, so they win.
+fn merge_deferred(
+    under: &Option<std::sync::Arc<crate::parser::DeferredStyle>>,
+    over: &Option<std::sync::Arc<crate::parser::DeferredStyle>>,
+) -> Option<std::sync::Arc<crate::parser::DeferredStyle>> {
+    match (under, over) {
+        (Some(under), Some(over)) => {
+            let mut merged = (**under).clone();
+            merged
+                .declarations
+                .extend(over.declarations.iter().cloned());
+            for name in &over.reads {
+                if !merged.reads.contains(name) {
+                    merged.reads.push(name.clone());
+                }
+            }
+            merged.layout |= over.layout;
+            Some(std::sync::Arc::new(merged))
+        }
+        (under, over) => over.clone().or_else(|| under.clone()),
+    }
 }
 
 fn merge_spacing(a: Option<SpacingRect>, b: Option<SpacingRect>) -> Option<SpacingRect> {

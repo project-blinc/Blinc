@@ -61,6 +61,14 @@ impl ImportantColors {
             .chain(self.border_color.iter_mut().map(|(p, _)| p))
     }
 
+    fn first_priority(&self) -> Option<Priority> {
+        self.background
+            .as_ref()
+            .map(|(p, _)| *p)
+            .or(self.color.as_ref().map(|(p, _)| *p))
+            .or(self.border_color.as_ref().map(|(p, _)| *p))
+    }
+
     pub(crate) fn latest_order(&self) -> usize {
         self.background
             .iter()
@@ -137,6 +145,21 @@ impl ElementStyle {
             for priority in Arc::make_mut(colors).priorities() {
                 priority.order += offset;
             }
+        }
+    }
+
+    /// Gives this style's `!important` colors the cascade rank of those of `rule`, which holds
+    /// the same declarations, read at another time.
+    pub(crate) fn rank_like(&mut self, rule: &ElementStyle) {
+        let rank = rule
+            .important_colors
+            .as_ref()
+            .and_then(|colors| colors.first_priority());
+        let (Some(rank), Some(colors)) = (rank, &mut self.important_colors) else {
+            return;
+        };
+        for priority in Arc::make_mut(colors).priorities() {
+            *priority = rank;
         }
     }
 

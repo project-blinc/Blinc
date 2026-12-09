@@ -20,6 +20,7 @@ use crate::element_style::ElementStyle;
 use crate::tree::LayoutNodeId;
 
 use super::super::RenderTree;
+use super::custom_scope::ScopeCache;
 use crate::tree::NodeSet;
 
 /// Where a rule sits in the cascade: its tier, then its specificity, then its
@@ -367,7 +368,7 @@ impl RenderTree {
                 continue;
             }
             let all_before = self.matched_before(descendant, stylesheet, &before, &after, &added);
-            let styles = Self::layer_rules(&all_before, added, rules);
+            let styles = self.layer_rules(descendant, stylesheet, &all_before, added);
             self.eased(descendant, stylesheet, ease, |tree| {
                 tree.keep_snapshots(descendant);
                 tree.dynamic_classes
@@ -515,10 +516,14 @@ impl RenderTree {
     /// first of those. The layer goes over the snapshot, which already holds
     /// the earlier rules, so a later one is carried in it to stay on top.
     fn layer_rules(
+        &self,
+        node: LayoutNodeId,
+        stylesheet: &crate::css_parser::Stylesheet,
         before: &[usize],
         added: Vec<usize>,
-        rules: &[(crate::css_parser::ComplexSelector, ElementStyle)],
     ) -> Rules {
+        let rules = stylesheet.complex_rules();
+        let mut scopes = ScopeCache::default();
         let order = |i: usize| {
             let tier = Self::rule_order(&rules[i].0, &rules[i].1);
             (tier.0, tier.1, i)
@@ -529,7 +534,10 @@ impl RenderTree {
         added
             .into_iter()
             .chain(before.iter().copied().filter(|i| order(*i) > first))
-            .map(|i| (order(i), rules[i].1.clone()))
+            .map(|i| {
+                let style = self.rule_style(stylesheet, &rules[i].1, node, &mut scopes);
+                (order(i), style.into_owned())
+            })
             .collect()
     }
 
@@ -567,7 +575,7 @@ impl RenderTree {
             Vec::new()
         } else {
             let all_before = self.matched_before(node, stylesheet, &before, &after, &added);
-            Self::layer_rules(&all_before, added, stylesheet.complex_rules())
+            self.layer_rules(node, stylesheet, &all_before, added)
         };
 
         // What the node is without the class's rules, kept so it can be put

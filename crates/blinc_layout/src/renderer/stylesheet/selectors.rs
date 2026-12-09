@@ -33,6 +33,8 @@ use crate::css_parser::{
 use crate::tree::LayoutNodeId;
 
 use super::super::RenderTree;
+use super::custom_scope::ScopeCache;
+use crate::element_style::ElementStyle;
 use crate::tree::{NodeMap, NodeSet};
 
 impl RenderTree {
@@ -59,6 +61,18 @@ impl RenderTree {
 
         // Check if any complex rules with state exist that could affect this node
         stylesheet.has_complex_state_rules()
+    }
+
+    /// Whether `node` is `ancestor` or lies under it.
+    fn is_within(&self, node: LayoutNodeId, ancestor: LayoutNodeId) -> bool {
+        let mut at = Some(node);
+        while let Some(current) = at {
+            if current == ancestor {
+                return true;
+            }
+            at = self.element_registry.get_parent(current);
+        }
+        false
     }
 
     /// The 1-based position of a node among its siblings, from the first and from the last.
@@ -479,6 +493,7 @@ impl RenderTree {
         // type < class < id. A node is matched against the rules that can match it only.
         {
             let rules = stylesheet.complex_rules();
+            let mut scopes = ScopeCache::default();
             for &node_id in &prev_affected {
                 let mut matched: Vec<usize> = self
                     .candidate_rules_for(&stylesheet, node_id)
@@ -495,9 +510,13 @@ impl RenderTree {
                     })
                     .collect();
                 matched.sort_by_key(|&i| (Self::rule_order(&rules[i].0, &rules[i].1), i));
+                let styles: Vec<_> = matched
+                    .iter()
+                    .map(|&i| self.rule_style(&stylesheet, &rules[i].1, node_id, &mut scopes))
+                    .collect();
                 if let Some(mut render_node) = self.render_nodes.get_mut(&node_id) {
-                    for i in matched {
-                        Self::apply_element_style_to_props(&mut render_node.props, &rules[i].1);
+                    for style in &styles {
+                        Self::apply_element_style_to_props(&mut render_node.props, style);
                     }
                 }
             }
@@ -506,12 +525,15 @@ impl RenderTree {
         // Re-apply simple ID rules on top (highest specificity)
         if let Some(stylesheet) = &self.stylesheet {
             let stylesheet = stylesheet.clone();
+            let mut scopes = ScopeCache::default();
             for &node_id in &prev_affected {
                 if let Some(element_id) = self.element_registry.get_id(node_id)
                     && let Some(base_style) = stylesheet.get(&element_id)
-                    && let Some(mut render_node) = self.render_nodes.get_mut(&node_id)
                 {
-                    Self::apply_element_style_to_props(&mut render_node.props, base_style);
+                    let base_style = self.rule_style(&stylesheet, base_style, node_id, &mut scopes);
+                    if let Some(mut render_node) = self.render_nodes.get_mut(&node_id) {
+                        Self::apply_element_style_to_props(&mut render_node.props, &base_style);
+                    }
                 }
             }
         }
@@ -554,6 +576,7 @@ impl RenderTree {
             }
         }
 
+        let mut scopes = ScopeCache::default();
         for (node_id, rules) in matched {
             // Save base styles for nodes affected by state rules (for future reset)
             if !self.base_styles.contains_key(&node_id)
@@ -585,7 +608,7 @@ impl RenderTree {
                 .as_ref()
                 .and_then(|_| self.snapshot_before_keyframe_properties(node_id));
 
-            let cascade = self.state_cascade(node_id, &stylesheet, &rules);
+            let cascade = self.state_cascade(node_id, &stylesheet, &rules, &mut scopes);
             if let Some(mut render_node) = self.render_nodes.get_mut(&node_id) {
                 for style in &cascade {
                     Self::apply_element_style_to_props(&mut render_node.props, style);
@@ -593,7 +616,7 @@ impl RenderTree {
                 self.state_layers
                     .entry(node_id)
                     .or_default()
-                    .extend(cascade.iter().map(|style| (*style).clone()));
+                    .extend(cascade.iter().map(|style| ElementStyle::clone(style)));
                 any_applied = true;
             }
             if cascade.iter().any(|style| style.has_layout_props())
@@ -664,112 +687,6 @@ impl RenderTree {
         any_applied
     }
 
-    /// What goes over a node's base for the state rules `state` that match it, in cascade order
-    /// (a component's own rules first, then by specificity, then as written): those rules, with
-    /// each other rule of the node's that ranks above the first of them. What ranks below is in
-    /// the base already.
-    fn state_cascade<'s>(
-        &self,
-        node: LayoutNodeId,
-        stylesheet: &'s crate::css_parser::Stylesheet,
-        state: &[usize],
-    ) -> Vec<&'s crate::element_style::ElementStyle> {
-        let rules = stylesheet.complex_rules();
-        let rank = |i: usize| (Self::rule_order(&rules[i].0, &rules[i].1), i);
-        let Some(first) = state.iter().map(|&i| rank(i)).min() else {
-            return Vec::new();
-        };
-        let mut ranked: Vec<_> = state
-            .iter()
-            .copied()
-            .chain(
-                self.matching_base_rules(node, stylesheet)
-                    .into_iter()
-                    .filter(|&i| rank(i) > first),
-            )
-            .map(|i| (rank(i), &rules[i].1))
-            .collect();
-        // The `#id` rule is kept apart from the others, with the specificity of one id.
-        if let Some(style) = self
-            .element_registry
-            .get_id(node)
-            .and_then(|id| stylesheet.get(&id))
-        {
-            let id_rank = ((!style.component, (1, 0, 0)), usize::MAX);
-            if id_rank > first {
-                ranked.push((id_rank, style));
-            }
-        }
-        ranked.sort_by_key(|(rank, _)| *rank);
-        ranked.into_iter().map(|(_, style)| style).collect()
-    }
-
-    /// The nodes a rule with a pointer or focus state can match: those reachable from a node that
-    /// holds the state, through the combinators that follow the state's compound, each step kept
-    /// only if it matches the next compound. A superset of the matches, which
-    /// `complex_selector_matches` then decides, so what the rule matches is what matching every
-    /// node finds, in a cost that follows the nodes holding the state and not the tree.
-    fn state_rule_candidates(
-        &self,
-        selector: &ComplexSelector,
-        holders: &[LayoutNodeId],
-        hovered: &NodeSet,
-        pressed: &NodeSet,
-        focused: Option<LayoutNodeId>,
-    ) -> Vec<LayoutNodeId> {
-        let segments = &selector.segments;
-        let Some(from) = segments
-            .iter()
-            .rposition(|(compound, _)| compound.has_state())
-        else {
-            return Vec::new();
-        };
-        let matches = |compound: &CompoundSelector, node: LayoutNodeId| {
-            self.compound_matches(compound, node, hovered, pressed, focused)
-        };
-        let mut frontier: Vec<LayoutNodeId> = holders
-            .iter()
-            .copied()
-            .filter(|n| matches(&segments[from].0, *n))
-            .collect();
-        for i in from..segments.len() - 1 {
-            if frontier.is_empty() {
-                break;
-            }
-            let combinator = segments[i].1.unwrap_or(Combinator::Descendant);
-            let next = &segments[i + 1].0;
-            let mut reached: Vec<LayoutNodeId> = Vec::new();
-            for &node in &frontier {
-                match combinator {
-                    Combinator::Child => reached.extend(self.element_registry.get_children(node)),
-                    Combinator::Descendant => {
-                        let mut stack = self.element_registry.get_children(node);
-                        while let Some(n) = stack.pop() {
-                            // Only what matches the next compound is kept, but the walk goes on
-                            // through everything under the node.
-                            stack.extend(self.element_registry.get_children(n));
-                            reached.push(n);
-                        }
-                    }
-                    Combinator::AdjacentSibling => reached.extend(
-                        self.element_registry
-                            .get_following_siblings(node)
-                            .into_iter()
-                            .take(1),
-                    ),
-                    Combinator::GeneralSibling => {
-                        reached.extend(self.element_registry.get_following_siblings(node))
-                    }
-                }
-            }
-            reached.retain(|n| matches(next, *n));
-            reached.sort_unstable();
-            reached.dedup();
-            frontier = reached;
-        }
-        frontier
-    }
-
     /// The indices of the stylesheet's complex rules that can match `node`, from what the node
     /// has: its id, its classes and attributes, its element type. A superset of the matches, in
     /// the order the rules were written; see `Stylesheet::candidate_rules`.
@@ -796,15 +713,20 @@ impl RenderTree {
         if rules.is_empty() {
             return;
         }
+        let mut scopes = ScopeCache::default();
         for &node_id in nodes {
             let mut matched = self.matching_base_rules(node_id, stylesheet);
             if matched.is_empty() {
                 continue;
             }
             matched.sort_by_key(|&i| (Self::rule_order(&rules[i].0, &rules[i].1), i));
+            let styles: Vec<_> = matched
+                .iter()
+                .map(|&i| self.rule_style(stylesheet, &rules[i].1, node_id, &mut scopes))
+                .collect();
             if let Some(mut render_node) = self.render_nodes.get_mut(&node_id) {
-                for i in matched {
-                    Self::apply_element_style_to_props(&mut render_node.props, &rules[i].1);
+                for style in &styles {
+                    Self::apply_element_style_to_props(&mut render_node.props, style);
                 }
             }
         }
@@ -898,6 +820,7 @@ impl RenderTree {
         let focused_node: Option<LayoutNodeId> = router.focused();
 
         let mut any_applied = false;
+        let mut scopes = ScopeCache::default();
         for (selector, style) in complex_rules {
             if !selector.has_state() {
                 continue;
@@ -926,12 +849,13 @@ impl RenderTree {
                     self.base_taffy_styles.insert(node_id, taffy_style);
                 }
                 self.complex_state_affected.insert(node_id);
+                let style = self.rule_style(&stylesheet, style, node_id, &mut scopes);
                 if let Some(mut render_node) = self.render_nodes.get_mut(&node_id) {
-                    Self::apply_element_style_to_props(&mut render_node.props, style);
+                    Self::apply_element_style_to_props(&mut render_node.props, &style);
                     self.state_layers
                         .entry(node_id)
                         .or_default()
-                        .push(style.clone());
+                        .push(style.into_owned());
                     any_applied = true;
                 }
             }

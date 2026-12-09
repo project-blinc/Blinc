@@ -16,6 +16,11 @@ use nom::Finish;
 use crate::element_style::ElementStyle;
 use crate::parser::*;
 
+mod rule_index;
+
+pub use rule_index::RuleKey;
+use rule_index::{RuleIndex, RuleIndexCell};
+
 /// Known SVG shape tag names for CSS tag-name selectors targeting SVG sub-elements.
 pub const SVG_TAG_NAMES: &[&str] = &[
     "path", "circle", "rect", "ellipse", "line", "polygon", "polyline", "g",
@@ -132,145 +137,6 @@ impl PlanPart {
             .is_some_and(|plan| plan.parts.len() == 1 && plan.parts[0].blocks() == self.blocks());
         same.then_some(sheet)
     }
-}
-
-/// The index over a stylesheet's complex rules, made the first time it is asked for and dropped
-/// when the rules change.
-#[derive(Clone, Default, Debug)]
-struct RuleIndexCell(std::sync::OnceLock<RuleIndex>);
-
-/// The complex rules of a stylesheet, each filed under the most selective thing its subject
-/// (the compound the selector ends in) needs: an id, a class, an attribute name or an element
-/// type; a subject that needs none of them, a `*` or a bare pseudo-class, is in every element's
-/// candidates. An element's candidates are the rules filed under its id, its classes, the names
-/// of its attributes and its type, and the rest, which are a superset of the rules that can match
-/// it: a rule not among them asks for something the element does not have.
-#[derive(Clone, Default, Debug)]
-struct RuleIndex {
-    by_id: HashMap<String, Vec<u32>>,
-    by_class: HashMap<String, Vec<u32>>,
-    by_attribute: HashMap<String, Vec<u32>>,
-    by_type: HashMap<String, Vec<u32>>,
-    universal: Vec<u32>,
-    /// Per rule: whether it sets a layout property and needs no interaction state.
-    stateless_layout: Vec<bool>,
-    /// Whether a stateless layout rule reads where one of its subject's ancestors sits among
-    /// its siblings.
-    layout_reads_ancestor_position: bool,
-    /// Whether any rule reads where one of its subject's ancestors sits among its siblings.
-    reads_ancestor_position: bool,
-}
-
-/// What a rule's subject needs of an element, as far as the index is concerned.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum RuleKey<'a> {
-    Id(&'a str),
-    Class(&'a str),
-    /// The name of an attribute, which an element has as a `name=value` class entry.
-    Attribute(&'a str),
-    Type(&'a str),
-    /// Nothing the index can tell: any element may match.
-    Universal,
-}
-
-impl RuleKey<'_> {
-    fn of(selector: &ComplexSelector) -> RuleKey<'_> {
-        let Some((subject, _)) = selector.segments.last() else {
-            return RuleKey::Universal;
-        };
-        let find = |want: fn(&SelectorPart) -> Option<&str>| subject.parts.iter().find_map(want);
-        if let Some(id) = find(|p| match p {
-            SelectorPart::Id(id) => Some(id.as_str()),
-            _ => None,
-        }) {
-            RuleKey::Id(id)
-        } else if let Some(class) = find(|p| match p {
-            SelectorPart::Class(c) => Some(c.as_str()),
-            _ => None,
-        }) {
-            RuleKey::Class(class)
-        } else if let Some(name) = find(|p| match p {
-            SelectorPart::Attribute { name, .. } => Some(name.as_str()),
-            _ => None,
-        }) {
-            RuleKey::Attribute(name)
-        } else if let Some(element) = find(|p| match p {
-            SelectorPart::Type(t) => Some(t.as_str()),
-            _ => None,
-        }) {
-            RuleKey::Type(element)
-        } else {
-            RuleKey::Universal
-        }
-    }
-}
-
-impl RuleIndex {
-    fn of(rules: &[(ComplexSelector, ElementStyle)]) -> Self {
-        let mut index = RuleIndex::default();
-        index.stateless_layout = rules
-            .iter()
-            .map(|(selector, style)| style.has_layout_props() && !selector.has_state())
-            .collect();
-        index.layout_reads_ancestor_position = rules
-            .iter()
-            .zip(&index.stateless_layout)
-            .any(|((selector, _), layout)| *layout && reads_ancestor_position(selector));
-        index.reads_ancestor_position = rules
-            .iter()
-            .any(|(selector, _)| reads_ancestor_position(selector));
-        for (i, (selector, _)) in rules.iter().enumerate() {
-            let i = i as u32;
-            match RuleKey::of(selector) {
-                RuleKey::Id(id) => index.by_id.entry(id.to_string()).or_default().push(i),
-                RuleKey::Class(class) => {
-                    index.by_class.entry(class.to_string()).or_default().push(i)
-                }
-                RuleKey::Attribute(name) => index
-                    .by_attribute
-                    .entry(name.to_string())
-                    .or_default()
-                    .push(i),
-                RuleKey::Type(element) => index
-                    .by_type
-                    .entry(element.to_string())
-                    .or_default()
-                    .push(i),
-                RuleKey::Universal => index.universal.push(i),
-            }
-        }
-        index
-    }
-}
-
-/// Whether `selector` reads where an ancestor of its subject sits among its siblings: a compound
-/// before the subject with a structural pseudo-class (or a `:not`, `:is` or `:has`, which may
-/// hold one), or a sibling combinator between two compounds before the subject.
-fn reads_ancestor_position(selector: &ComplexSelector) -> bool {
-    let n = selector.segments.len();
-    selector
-        .segments
-        .iter()
-        .enumerate()
-        .any(|(i, (compound, combinator))| {
-            let before_subject = i + 1 < n;
-            let positional = compound.parts.iter().any(|part| {
-                matches!(
-                    part,
-                    SelectorPart::PseudoClass(_)
-                        | SelectorPart::Not(_)
-                        | SelectorPart::Is(_)
-                        | SelectorPart::Has(_)
-                )
-            });
-            // The combinator after compound `i` joins it to compound `i + 1`.
-            let sibling_between_ancestors = i + 2 < n
-                && matches!(
-                    combinator,
-                    Some(Combinator::AdjacentSibling | Combinator::GeneralSibling)
-                );
-            (before_subject && positional) || sibling_between_ancestors
-        })
 }
 
 impl Stylesheet {
@@ -764,7 +630,7 @@ impl Stylesheet {
     pub fn layout_reads_ancestor_position(&self) -> bool {
         self.rule_index
             .0
-            .get_or_init(|| RuleIndex::of(&self.complex_rules))
+            .get_or_init(|| RuleIndex::of(&self.complex_rules, &self.styles))
             .layout_reads_ancestor_position
     }
 
@@ -773,7 +639,7 @@ impl Stylesheet {
     pub fn reads_ancestor_position(&self) -> bool {
         self.rule_index
             .0
-            .get_or_init(|| RuleIndex::of(&self.complex_rules))
+            .get_or_init(|| RuleIndex::of(&self.complex_rules, &self.styles))
             .reads_ancestor_position
     }
 
@@ -783,8 +649,92 @@ impl Stylesheet {
         &self
             .rule_index
             .0
-            .get_or_init(|| RuleIndex::of(&self.complex_rules))
+            .get_or_init(|| RuleIndex::of(&self.complex_rules, &self.styles))
             .stateless_layout
+    }
+
+    /// The indices into [`Self::complex_rules`] of the rules that set a custom property on the
+    /// elements they match.
+    pub fn custom_property_rules(&self) -> &[u32] {
+        &self
+            .rule_index
+            .0
+            .get_or_init(|| RuleIndex::of(&self.complex_rules, &self.styles))
+            .custom_property_rules
+    }
+
+    /// Whether any rule, a `#id` rule too, sets a custom property on the elements it matches.
+    /// With none, `var()` reads the same for every element and no element needs a
+    /// [`CustomScope`].
+    pub fn sets_custom_properties(&self) -> bool {
+        self.rule_index
+            .0
+            .get_or_init(|| RuleIndex::of(&self.complex_rules, &self.styles))
+            .sets_custom_properties
+    }
+
+    /// Whether any rule reads `currentColor` in a property whose value is read again for each
+    /// element, such as `background` or `border-color`.
+    pub fn reads_current_color(&self) -> bool {
+        self.rule_index
+            .0
+            .get_or_init(|| RuleIndex::of(&self.complex_rules, &self.styles))
+            .reads_current_color
+    }
+
+    /// Whether any rule reads a length in `em`, which is the font size of the element.
+    pub fn reads_em(&self) -> bool {
+        self.rule_index
+            .0
+            .get_or_init(|| RuleIndex::of(&self.complex_rules, &self.styles))
+            .reads_em
+    }
+
+    /// Whether an element needs a [`CustomScope`] to read the rules of this sheet: a rule sets a
+    /// custom property, or reads `currentColor` or a length in `em`.
+    pub fn needs_custom_scopes(&self) -> bool {
+        self.sets_custom_properties() || self.reads_current_color() || self.reads_em()
+    }
+
+    /// The `#id` rule's custom properties, as the rule of the element with that id.
+    pub fn id_rule_custom_properties(&self, id: &str) -> Option<&ElementStyle> {
+        self.styles
+            .get(id)
+            .filter(|style| style.custom_properties.is_some())
+    }
+
+    /// The style of a rule that reads `var()`, as `scope` gives it: the declarations are read
+    /// again with each custom property that `scope` sets, and the style that results goes over
+    /// `style`. `None` when `style` reads none of the custom properties that `scope` sets, since
+    /// `style` is then already what the rule gives.
+    pub fn style_in_scope(
+        &self,
+        style: &ElementStyle,
+        scope: &CustomScope,
+    ) -> Option<ElementStyle> {
+        let deferred = style.deferred.as_ref()?;
+        if !deferred.reads().iter().any(|name| scope.contains(name)) {
+            return None;
+        }
+        let declarations: Vec<(&str, &str)> = deferred
+            .declarations
+            .iter()
+            .map(|(name, value)| (name.as_str(), value.as_str()))
+            .collect();
+        let lookup = |name: &str| {
+            scope
+                .get(name)
+                .map(str::to_owned)
+                .or_else(|| self.variables.get(name).cloned())
+        };
+        let mut resolved =
+            grammar::style_of_declarations(&declarations, &lookup, "", "", &mut Vec::new());
+        resolved.component = style.component;
+        resolved.rank_like(style);
+        let mut read = style.merge(&resolved);
+        read.component = style.component;
+        read.deferred = None;
+        Some(read)
     }
 
     /// What the rule at `index` of [`Self::complex_rules`] needs of the elements it matches, by
@@ -809,7 +759,7 @@ impl Stylesheet {
         let index = self
             .rule_index
             .0
-            .get_or_init(|| RuleIndex::of(&self.complex_rules));
+            .get_or_init(|| RuleIndex::of(&self.complex_rules, &self.styles));
         let mut found: Vec<u32> = index.universal.clone();
         if let Some(rules) = id.and_then(|id| index.by_id.get(id)) {
             found.extend_from_slice(rules);

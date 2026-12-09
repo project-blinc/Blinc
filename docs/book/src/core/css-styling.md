@@ -259,6 +259,26 @@ nearest stops that have one. A position in pixels counts as no position. A stop 
 above 100%. It then lies before the start or past the end of the gradient line, which is the line
 the colors run along.
 
+### currentColor
+
+`currentColor` is the `color` of the element. It works wherever a color does, in `background`,
+`border`, `border-color`, `outline-color`, `fill`, `stroke` and gradient stops, and in `box-shadow`.
+
+```css
+.tag     { color: #3b82f6; border: 1px solid currentColor; }
+.tag-dot { width: 6px; height: 6px; background: currentColor; }
+```
+
+An element reads the `color` of the rules that match it. Without one, it reads the `color` of the
+nearest ancestor that has one. In the example, a `.tag-dot` inside a `.tag` is blue:
+
+```rust
+div().class("tag").child(div().class("tag-dot"))
+```
+
+A `color` that only a `:hover` rule sets is not read. A background that uses `currentColor` keeps the
+color the element has without the hover rule.
+
 ### Border Radius
 
 ```css
@@ -1173,6 +1193,33 @@ Define reusable values with custom properties:
 #el { background: var(--undefined-color, #333); }
 ```
 
+### Setting a Variable on One Element
+
+A rule can set a custom property, a variable such as `--thumb-size`, on any element it matches. The
+elements inside them inherit the value. A `var()` reads the value of the element it styles. The
+nearest setting wins. Of two rules on one element, the same cascade as for any other property picks
+the winner. An element that no rule sets it on reads the `:root` value, or the fallback of the `var()`.
+
+```css
+.switch                 { --thumb-size: 18px; }
+.switch[data-size="sm"] { --thumb-size: 14px; }
+
+.switch-thumb {
+    width: var(--thumb-size);
+    height: var(--thumb-size);
+}
+```
+
+Here a `.switch-thumb` inside a small switch is 14px wide, and one inside any other switch is 18px.
+A custom property can read another one, as in `--track: calc(var(--thumb-size) * 2)`. A custom property
+that reads itself is not set, and a `var()` that reads it takes its fallback.
+
+These cases do not work:
+
+- A rule with a pointer state such as `:hover` does not set a custom property.
+- A class that a signal turns on or off can change a custom property. Until Blinc restyles the element, a rule that already read the property keeps its old value.
+- A `var()` inside `@keyframes` reads only the `:root` values.
+
 ### Accessing Variables in Rust
 
 ```rust
@@ -1477,12 +1524,26 @@ unmatched until you supply the values.
 |------|-------------|---------|
 | `px` | Pixels (default) | `12px` |
 | `%` | Percentage of parent | `50%` |
+| `em` | The font size of the element, or of its parent in `font-size` | `1.5em` |
 | `sp` | Spacing units (1sp = 4px) | `4sp` = 16px |
 | `deg` | Degrees (angles) | `45deg` |
 | `turn` | Full turns (angles) | `0.25turn` = 90deg |
 | `rad` | Radians (angles) | `1.5708rad` ≈ 90deg |
 | `ms` | Milliseconds (time) | `300ms` |
 | `s` | Seconds (time) | `0.3s` |
+
+An `em` is the font size of the element the rule styles. In `font-size` itself, it is the font size
+of the parent. An element takes its font size from the `font-size` of a rule that matches it. Without
+one, the element inherits the font size of its parent. When no rule or ancestor gives one, it is 14px.
+
+```css
+.card      { font-size: 20px; }
+.card-icon { width: 1.5em; height: 1.5em; }   /* 30px inside .card */
+.card-note { font-size: 0.8em; }              /* 16px inside .card */
+```
+
+A `font-size` that only a `:hover` rule sets is not read. In `letter-spacing` and
+`word-spacing`, `em` uses the `font-size` declared in the same rule.
 
 ---
 

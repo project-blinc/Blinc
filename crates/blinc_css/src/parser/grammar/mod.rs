@@ -25,9 +25,11 @@ use nom::{
 use crate::element_style::ElementStyle;
 use crate::parser::*;
 
+mod declarations;
 mod keyframes;
 mod selector;
 
+pub(crate) use declarations::*;
 pub(crate) use keyframes::*;
 pub(crate) use selector::*;
 
@@ -760,36 +762,39 @@ where
             )
         });
 
-        let mut style = ElementStyle::new();
+        // A custom property is not a declaration to apply: a rule sets it on the elements it
+        // matches, and `var()` reads it per element. See `parser::custom`.
+        // A `currentColor` is the color of the element, so it is read per element too.
+        let mut written: Vec<(&str, std::borrow::Cow<str>)> = Vec::new();
+        let mut custom: Vec<(String, String)> = Vec::new();
         for (name, value) in properties {
-            if root_only && name.starts_with("--") {
-                continue;
+            match name.strip_prefix("--") {
+                Some(_) if root_only => {}
+                Some(custom_name) => {
+                    custom.push((custom_name.to_string(), value.trim().to_string()));
+                }
+                None => {
+                    let read = read_current_color(name, value);
+                    let read = read_em(name, read.as_deref().unwrap_or(value)).or(read);
+                    written.push((name, read.map_or(value.into(), Into::into)));
+                }
             }
-            let (value, important) = property_importance(value);
-            if important
-                && !matches!(
-                    name,
-                    "background" | "background-color" | "color" | "border-color"
-                )
-            {
-                let (line, column, _) = calculate_position(original_css, input);
-                errors.push(ParseError::new(Severity::Error,
-                    format!("!important is supported on background, color and border-color; not `{name}`"), line, column));
-                continue;
-            }
-            let resolved_value = resolve_var_references(value, variables);
-            let mut declaration = ElementStyle::new();
-            let target = if important {
-                &mut declaration
-            } else {
-                &mut style
-            };
-            apply_property_with_errors(target, name, &resolved_value, original_css, input, errors);
-            if important {
-                declaration.protect_color(name);
-                style = style.merge(&declaration);
-            }
-            style.restore_important_colors();
+        }
+        let declarations: Vec<(&str, &str)> = written
+            .iter()
+            .map(|(name, value)| (*name, value.as_ref()))
+            .collect();
+
+        let mut style = style_of_declarations(
+            &declarations,
+            &|name| variables.get(name).cloned(),
+            original_css,
+            input,
+            errors,
+        );
+        style.deferred = DeferredStyle::of(&declarations);
+        if !custom.is_empty() {
+            style.custom_properties = Some(custom.into());
         }
 
         // Create a rule for each selector in the comma-separated list
@@ -821,15 +826,6 @@ where
         }
 
         Ok((input, rules))
-    }
-}
-
-fn property_importance(value: &str) -> (&str, bool) {
-    match value.rsplit_once('!') {
-        Some((value, annotation)) if annotation.trim().eq_ignore_ascii_case("important") => {
-            (value.trim_end(), true)
-        }
-        _ => (value, false),
     }
 }
 
@@ -895,72 +891,9 @@ pub(crate) fn try_as_simple_selector(compound: &CompoundSelector) -> Option<Stri
     }
 }
 
-/// Resolve var(--name) references in a value string
+/// Resolve var(--name) references in a value string against `variables`.
 pub(crate) fn resolve_var_references(value: &str, variables: &HashMap<String, String>) -> String {
-    let mut result = value.to_string();
-    let mut iterations = 0;
-    const MAX_ITERATIONS: usize = 10; // Prevent infinite loops from circular references
-
-    // Keep resolving until no more var() references
-    while result.contains("var(") && iterations < MAX_ITERATIONS {
-        iterations += 1;
-
-        // Find var( and its matching )
-        if let Some(start) = result.find("var(") {
-            let after_var = &result[start + 4..];
-
-            // Find matching closing paren (handling nested parens)
-            let mut depth = 1;
-            let mut end_offset = 0;
-            for (i, c) in after_var.char_indices() {
-                match c {
-                    '(' => depth += 1,
-                    ')' => {
-                        depth -= 1;
-                        if depth == 0 {
-                            end_offset = i;
-                            break;
-                        }
-                    }
-                    _ => {}
-                }
-            }
-
-            if depth == 0 {
-                let var_content = &after_var[..end_offset];
-                let full_var = &result[start..start + 4 + end_offset + 1];
-
-                // Parse var content: --name or --name, fallback
-                let resolved = if let Some(comma_pos) = var_content.find(',') {
-                    let var_name = var_content[..comma_pos].trim();
-                    let fallback = var_content[comma_pos + 1..].trim();
-
-                    if let Some(name) = var_name.strip_prefix("--") {
-                        variables
-                            .get(name)
-                            .cloned()
-                            .unwrap_or_else(|| fallback.to_string())
-                    } else {
-                        fallback.to_string()
-                    }
-                } else {
-                    let var_name = var_content.trim();
-                    if let Some(name) = var_name.strip_prefix("--") {
-                        variables.get(name).cloned().unwrap_or_default()
-                    } else {
-                        String::new()
-                    }
-                };
-
-                result = result.replace(full_var, &resolved);
-            } else {
-                // Malformed var(), break to avoid infinite loop
-                break;
-            }
-        }
-    }
-
-    result
+    resolve_var_references_with(value, &|name| variables.get(name).cloned())
 }
 
 // ============================================================================

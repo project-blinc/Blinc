@@ -3,6 +3,9 @@
 ## [Unreleased]
 
 ### Changed
+- Breaking: `ElementStyle` gains `custom_properties` and `deferred`. Exhaustive struct literals need the fields.
+- A custom property in a rule other than `:root` is not reported as an unknown property. The rule sets it on the elements it matches.
+- When its value does not parse, a declaration that reads a `var()` which nothing sets at parse time is not reported. A rule can set the custom property on the element, and the element decides.
 - Breaking: `StructuralPseudo::NthChild`, `NthLastChild`, `NthOfType` and `NthLastOfType` hold an `Nth` where they held a `usize`.
 - Breaking: `SideLength` has a new variant, `Auto`. A `match` on it needs an arm for it.
 - Breaking: `ElementState` has a new variant, `Indeterminate`. A `match` on it needs an arm for it.
@@ -16,6 +19,10 @@
 - Breaking: the sides of `SpacingRect` are `Option<f32>`, and `None` means that the style does not declare that side. `uniform`, `xy` and `new` set all four. `SpacingRect::merge` and `SpacingRect::sides` are new.
 
 ### Added
+- A length in `em` works in any property that takes a length, such as `margin`, `width`, `padding`, `border-radius` and `font-size`. It is the font size of the element, and in `font-size` the font size of its parent. A rule that uses it is read again for each element. `CustomScope::with_font_sizes` gives the scope the two sizes, and `CustomScope::font_size` returns the first. `Stylesheet::reads_em` says whether a sheet uses it. Where no element gives a size, the `em` reads as it does in `calc()`. `letter-spacing` and `word-spacing` keep reading it against the font size of their own rule.
+- `currentColor` works in any property that takes a color, such as `background`, `border`, `border-color`, `outline-color`, `fill` and gradient stops. A rule that uses it is read again for each element, with the `color` of the element. `CustomScope::with_current_color` gives the scope that color, and `CustomScope::current_color` returns it. `Stylesheet::reads_current_color` and `needs_custom_scopes` say whether a sheet uses it. `color`, `box-shadow`, `text-shadow`, `filter` and `outline` take it as before.
+- A rule sets a custom property on the elements it matches, and `var()` reads the value of the element it styles. `ElementStyle::custom_properties` lists what a rule sets. `CustomScope` holds the custom properties of one element. `CustomScope::inside` builds it from the scope of the parent and the rules that match the element. The nearest setting wins, and among rules on one element the highest rank wins.
+- A rule that reads `var()` keeps its declarations as written, in `ElementStyle::deferred`. `Stylesheet::style_in_scope` reads them again with the `CustomScope` of an element and returns the style the rule gives it. `Stylesheet::sets_custom_properties`, `custom_property_rules` and `id_rule_custom_properties` say which rules set custom properties. `@keyframes` are not read again.
 - `Nth` is the `An+B` of `:nth-child`, `:nth-last-child`, `:nth-of-type` and `:nth-last-of-type`. `Nth::parse` reads `even`, `odd`, a number, and forms such as `2n+1` and `-n+3`. `Nth::matches` takes a position that counts from 1.
 - `top`, `right`, `bottom`, `left` and `inset` take `auto`, which `SideLength::Auto` holds. A rule with `auto` replaces an offset that an earlier rule set.
 - `inset` takes one to four values and expands them as `margin` does. It took one value before.

@@ -25,6 +25,7 @@ use std::collections::{HashMap, HashSet};
 use crate::tree::LayoutNodeId;
 
 use super::super::{ElementType, RenderTree};
+use super::custom_scope::ScopeCache;
 use crate::tree::NodeSet;
 
 /// The text properties a child takes from its ancestors when it says
@@ -120,11 +121,13 @@ impl RenderTree {
             .filter_map(|id| self.element_registry.get(&id).map(|node_id| (id, node_id)))
             .collect();
 
+        let mut scopes = ScopeCache::default();
         for (element_id, node_id) in &registered_ids {
-            if let Some(base_style) = stylesheet.get(element_id)
-                && let Some(mut render_node) = self.render_nodes.get_mut(node_id)
-            {
-                Self::apply_element_style_to_props(&mut render_node.props, base_style);
+            if let Some(base_style) = stylesheet.get(element_id) {
+                let base_style = self.rule_style(&stylesheet, base_style, *node_id, &mut scopes);
+                if let Some(mut render_node) = self.render_nodes.get_mut(node_id) {
+                    Self::apply_element_style_to_props(&mut render_node.props, &base_style);
+                }
             }
         }
 
@@ -427,12 +430,15 @@ impl RenderTree {
         }
 
         // Apply simple ID rules (highest specificity, overrides class selectors)
+        let mut scopes = ScopeCache::default();
         for &node_id in subtree_nodes {
             if let Some(element_id) = self.element_registry.get_id(node_id)
                 && let Some(base_style) = stylesheet.get(&element_id)
-                && let Some(mut render_node) = self.render_nodes.get_mut(&node_id)
             {
-                Self::apply_element_style_to_props(&mut render_node.props, base_style);
+                let base_style = self.rule_style(stylesheet, base_style, node_id, &mut scopes);
+                if let Some(mut render_node) = self.render_nodes.get_mut(&node_id) {
+                    Self::apply_element_style_to_props(&mut render_node.props, &base_style);
+                }
             }
         }
 

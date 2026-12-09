@@ -17,7 +17,7 @@ background-color	oklab(60% 0.1 0.1)	reject	reject
 background-color	color(srgb 1 0 0)	reject	reject	
 background-color	color-mix(in srgb, red 30%, blue)	ok	ok	
 background-color	color-mix(in oklab, red, blue)	reject	reject	
-background-color	currentcolor	reject	reject	
+background-color	currentcolor	ok	reject	abi gap: blinc_abi::css rejects currentcolor; edadd7d
 background-color	transparent	ok	ok	
 background-color	rebeccapurple	ok	ok	
 background-color	light-dark(red, blue)	reject	reject	
@@ -27,7 +27,7 @@ background-color	inherit	reject	reject
 background-color	initial	reject	reject	
 width	10px	ok	ok	
 width	50%	ok	ok	
-width	2em	reject	ok	blinc gap; edadd7d steps 1-2
+width	2em	ok	ok	
 width	1.5rem	reject	ok	blinc gap; edadd7d steps 1-2
 width	10vw	ok	ok	
 width	10vh	ok	ok	

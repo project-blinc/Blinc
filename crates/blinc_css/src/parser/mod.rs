@@ -70,6 +70,7 @@
 use nom::{IResult, error::VerboseError};
 
 pub mod animation;
+pub mod custom;
 pub mod error;
 pub mod grammar;
 pub mod keyframes;
@@ -89,6 +90,7 @@ mod tests;
 // private to the original single file are re-exported at crate visibility
 // only, so the split did not widen the public surface.
 pub use animation::*;
+pub use custom::*;
 pub use error::*;
 pub(crate) use grammar::*;
 pub use keyframes::*;

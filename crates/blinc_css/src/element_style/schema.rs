@@ -57,6 +57,12 @@ pub struct ElementStyle {
     /// Declaration priorities for explicitly protected CSS colours.
     #[doc(hidden)]
     pub important_colors: Option<std::sync::Arc<ImportantColors>>,
+    /// The custom properties the rule sets on the elements it matches, as `(name, value)` with
+    /// the name given without `--`. See [`ElementStyle::custom_properties`].
+    pub custom_properties: Option<std::sync::Arc<[(String, String)]>>,
+    /// The declarations of the rule that read `var()`, kept as written to be read again for each
+    /// element. See [`DeferredStyle`](crate::parser::DeferredStyle).
+    pub deferred: Option<std::sync::Arc<crate::parser::DeferredStyle>>,
     // =========================================================================
     // Visual Properties
     // =========================================================================
@@ -377,6 +383,18 @@ impl ElementStyle {
     /// Create a new empty style
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// The custom properties the rule sets on the elements it matches, as `(name, value)`. The
+    /// name has no `--`, and the value is as written.
+    pub fn custom_properties(&self) -> &[(String, String)] {
+        self.custom_properties.as_deref().unwrap_or(&[])
+    }
+
+    /// Whether the rule reads `var()`, so that what it sets can differ from one element to
+    /// another, as the custom properties of the element differ.
+    pub fn reads_custom_properties(&self) -> bool {
+        self.deferred.is_some()
     }
 }
 
