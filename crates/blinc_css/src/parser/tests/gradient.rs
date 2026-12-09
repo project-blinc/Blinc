@@ -376,6 +376,59 @@ fn test_gradient_with_named_colors() {
     }
 }
 
+/// The offsets of the stops of the linear gradient in `#a { background: <value> }`.
+fn stop_offsets(value: &str) -> Vec<f32> {
+    let css = format!("#a {{ background: {value}; }}");
+    let result = Stylesheet::parse_with_errors(&css);
+    assert!(result.errors.is_empty(), "{:?}", result.errors);
+    match &result.stylesheet.get("a").unwrap().background {
+        Some(Brush::Gradient(Gradient::Linear { stops, .. })) => {
+            stops.iter().map(|stop| stop.offset).collect()
+        }
+        other => panic!("not a linear gradient: {other:?}"),
+    }
+}
+
+#[test]
+fn stops_before_zero_and_after_one_keep_their_positions() {
+    assert_eq!(
+        stop_offsets("linear-gradient(90deg, red -60%, blue -30%, red 0%)"),
+        [-0.6, -0.3, 0.0]
+    );
+    assert_eq!(
+        stop_offsets("linear-gradient(90deg, red 100%, blue 130%, red 160%)"),
+        [1.0, 1.3, 1.6]
+    );
+}
+
+#[test]
+fn a_stop_placed_before_an_earlier_one_takes_the_earlier_position() {
+    assert_eq!(
+        stop_offsets("linear-gradient(red 50%, blue 20%, green 80%)"),
+        [0.5, 0.5, 0.8]
+    );
+    assert_eq!(
+        stop_offsets("linear-gradient(red -20%, blue -50%)"),
+        [-0.2, -0.2]
+    );
+}
+
+#[test]
+fn the_end_stops_default_to_the_ends_and_the_rest_share_the_gap() {
+    assert_eq!(
+        stop_offsets("linear-gradient(red 30%, blue, green)"),
+        [0.3, 0.65, 1.0]
+    );
+    assert_eq!(
+        stop_offsets("linear-gradient(red, blue, green 60%, white)"),
+        [0.0, 0.3, 0.6, 1.0]
+    );
+    assert_eq!(
+        stop_offsets("linear-gradient(red, blue 20%, green)"),
+        [0.0, 0.2, 1.0]
+    );
+}
+
 // =========================================================================
 // Length Unit Tests
 // =========================================================================

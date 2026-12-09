@@ -7,6 +7,7 @@ All notable changes to `blinc_core` will be documented in this file.
 - Focus requests enter a queue for the runtime to apply after layout. Resolved focus updates do not create another request.
 
 ### Changed
+- `GradientStop::offset` can lie below 0 or above 1 when a struct literal sets it, as a CSS gradient allows. The stop then sits before the start or past the end of the gradient line. `GradientStop::new` still clamps.
 - `BlurQuality` levels are all Gaussians of the blur's radius, trading cost for accuracy: `Low` shrinks the content early, `Medium` (the default, used by CSS) and `High` later.
 
 ### Added

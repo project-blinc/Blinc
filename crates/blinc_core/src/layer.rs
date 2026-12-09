@@ -657,7 +657,9 @@ impl Default for Color {
 /// Gradient stop
 #[derive(Clone, Copy, Debug)]
 pub struct GradientStop {
-    /// Position along the gradient (0.0 to 1.0)
+    /// Position along the gradient line: 0.0 is its start and 1.0 its end. A value outside
+    /// that range puts the stop before the start or past the end, as CSS allows.
+    /// [`GradientStop::new`] clamps to 0.0 to 1.0.
     pub offset: f32,
     /// Color at this stop
     pub color: Color,

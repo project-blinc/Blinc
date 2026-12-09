@@ -221,6 +221,7 @@ In `rgb()`, numbers use the 0 to 255 scale, while percentages use the 0% to
 #el { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); }
 #el { background: linear-gradient(to right, red, blue); }
 #el { background: linear-gradient(to bottom right, #fff, #000); }
+#el { background: linear-gradient(90deg, #ddd -60%, #fff -30%, #ddd 0%); }
 
 /* Radial gradient */
 #el { background: radial-gradient(circle, red, blue); }
@@ -232,6 +233,12 @@ In `rgb()`, numbers use the 0 to 255 scale, while percentages use the 0% to
 /* Background image */
 #el { background: url("path/to/image.jpg"); }
 ```
+
+A color stop can name a position as a percentage. The first stop starts at 0% and the last stop ends
+at 100%, unless that stop names a position. Stops with no position are spaced evenly between the
+nearest stops that have one. A position in pixels counts as no position. A stop can sit below 0% or
+above 100%. It then lies before the start or past the end of the gradient line, which is the line
+the colors run along.
 
 ### Border Radius
 

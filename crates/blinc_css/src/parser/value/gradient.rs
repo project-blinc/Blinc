@@ -277,49 +277,77 @@ pub fn gradient_points_to_angle(start: Point, end: Point) -> f32 {
     ((css_deg % 360.0) + 360.0) % 360.0
 }
 
-/// Parse color stops from gradient parts
+/// Parse color stops from gradient parts.
+///
+/// Positions follow the CSS fix-up: the first stop defaults to the start and the last to the
+/// end, a stop placed before an earlier one takes the earlier position, and stops with no
+/// position share the gap between the stops that have one. Positions outside 0 to 1 are kept,
+/// since a gradient line can start before the box and end after it.
 pub(crate) fn parse_color_stops(parts: &[String]) -> Option<Vec<GradientStop>> {
-    if parts.is_empty() {
-        return None;
-    }
-
-    let mut stops = Vec::new();
-    let total = parts.len();
-
-    for (i, part) in parts.iter().enumerate() {
-        if let Some(stop) = parse_single_color_stop(part, i, total) {
-            stops.push(stop);
-        }
-    }
+    let mut stops: Vec<(blinc_core::Color, Option<f32>)> = parts
+        .iter()
+        .filter_map(|part| parse_single_color_stop(part))
+        .collect();
 
     // Ensure we have at least 2 stops
     if stops.len() < 2 {
         return None;
     }
 
-    // Fill in missing positions (evenly distributed)
-    distribute_stop_positions(&mut stops);
-
-    Some(stops)
+    place_stops(&mut stops);
+    Some(
+        stops
+            .into_iter()
+            .map(|(color, offset)| GradientStop {
+                offset: offset.unwrap_or(0.0),
+                color,
+            })
+            .collect(),
+    )
 }
 
-/// Parse a single color stop (e.g., "red", "#667eea 50%", "rgba(255,0,0,0.5) 25%")
-pub(crate) fn parse_single_color_stop(
-    part: &str,
-    index: usize,
-    total: usize,
-) -> Option<GradientStop> {
-    let part = part.trim();
+/// Gives every stop a position, as CSS does for the stops that name none.
+fn place_stops(stops: &mut [(blinc_core::Color, Option<f32>)]) {
+    let last = stops.len() - 1;
+    stops[0].1.get_or_insert(0.0);
+    stops[last].1.get_or_insert(1.0);
 
-    // Try to find a percentage or length at the end
-    let (color_str, position) = extract_color_and_position(part, index, total);
+    let mut furthest = f32::NEG_INFINITY;
+    for position in stops.iter_mut().filter_map(|stop| stop.1.as_mut()) {
+        if *position < furthest {
+            *position = furthest;
+        }
+        furthest = *position;
+    }
 
-    let color = parse_color(color_str)?;
-    Some(GradientStop::new(position, color))
+    let mut at = 0;
+    while at < stops.len() {
+        if stops[at].1.is_some() {
+            at += 1;
+            continue;
+        }
+        let first = at;
+        while stops[at].1.is_none() {
+            at += 1;
+        }
+        let from = stops[first - 1].1.unwrap_or(0.0);
+        let to = stops[at].1.unwrap_or(1.0);
+        let slots = (at - first + 1) as f32;
+        for (n, stop) in stops[first..at].iter_mut().enumerate() {
+            stop.1 = Some(from + (to - from) * (n + 1) as f32 / slots);
+        }
+    }
 }
 
-/// Extract color and position from a color stop string
-pub(crate) fn extract_color_and_position(part: &str, index: usize, total: usize) -> (&str, f32) {
+/// Parse a single color stop (e.g., "red", "#667eea 50%", "rgba(255,0,0,0.5) 25%"): its color,
+/// and its position when it names one.
+pub(crate) fn parse_single_color_stop(part: &str) -> Option<(blinc_core::Color, Option<f32>)> {
+    let (color_str, position) = extract_color_and_position(part.trim());
+    Some((parse_color(color_str)?, position))
+}
+
+/// Extract color and position from a color stop string. A length in pixels names no position.
+pub(crate) fn extract_color_and_position(part: &str) -> (&str, Option<f32>) {
     // Check for percentage at the end
     if let Some(pct_pos) = part.rfind('%') {
         // Find where the number starts (work backwards from %)
@@ -328,52 +356,33 @@ pub(crate) fn extract_color_and_position(part: &str, index: usize, total: usize)
             before_pct.rfind(|c: char| !c.is_ascii_digit() && c != '.' && c != '-')
         {
             let num_str = &part[space_pos + 1..pct_pos];
-            if let Ok(pct) = num_str.trim().parse::<f32>() {
+            if let Ok(pct) = num_str.trim().parse::<f32>()
+                && pct.is_finite()
+            {
                 let color_str = part[..=space_pos].trim();
-                return (color_str, pct / 100.0);
+                return (color_str, Some(pct / 100.0));
             }
-        } else {
+        } else if let Ok(pct) = before_pct.trim().parse::<f32>()
+            && pct.is_finite()
+        {
             // The whole thing before % is a number
-            if let Ok(pct) = before_pct.trim().parse::<f32>() {
-                // This shouldn't happen for valid color stops, but handle it
-                return (part, pct / 100.0);
-            }
+            // This shouldn't happen for valid color stops, but handle it
+            return (part, Some(pct / 100.0));
         }
     }
 
-    // Check for pixel value at the end (less common in CSS but valid)
+    // A pixel position is valid CSS, but it needs the length of the gradient line.
     if let Some(px_pos) = part.rfind("px") {
         let before_px = &part[..px_pos];
         if let Some(space_pos) =
             before_px.rfind(|c: char| !c.is_ascii_digit() && c != '.' && c != '-')
+            && part[space_pos + 1..px_pos].trim().parse::<f32>().is_ok()
         {
-            let num_str = &part[space_pos + 1..px_pos];
-            if let Ok(_px) = num_str.trim().parse::<f32>() {
-                // For now, ignore pixel values and use default positioning
-                let color_str = part[..=space_pos].trim();
-                return (color_str, default_position(index, total));
-            }
+            return (part[..=space_pos].trim(), None);
         }
     }
 
-    // No explicit position - use default
-    (part, default_position(index, total))
-}
-
-/// Calculate default position for a color stop
-pub(crate) fn default_position(index: usize, total: usize) -> f32 {
-    if total <= 1 {
-        0.0
-    } else {
-        index as f32 / (total - 1) as f32
-    }
-}
-
-/// Fill in missing/default positions with even distribution
-pub(crate) fn distribute_stop_positions(_stops: &mut [GradientStop]) {
-    // The positions are already set during parsing
-    // This function could be enhanced to handle "auto" positions
-    // For now, we rely on default_position during parsing
+    (part, None)
 }
 
 /// Parse position keywords (for radial/conic gradients)
