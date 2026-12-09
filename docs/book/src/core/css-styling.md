@@ -137,8 +137,9 @@ Blinc matches these pseudo-classes as the element's state changes.
 ```
 
 `:hover`, `:active` and `:focus` follow the pointer and the keyboard. `:disabled`, `:checked` and
-`:indeterminate` instead match attributes of the element. A rule that uses them is an ordinary rule,
-and Blinc restyles it when the attribute changes. In Rust, `Div::attr("indeterminate", "")` sets one.
+`:indeterminate` instead match attributes of the element. A rule that uses them is an ordinary rule.
+When the attribute changes, Blinc restyles the element. In Rust, `Div::attr("indeterminate", "")`
+sets one.
 
 ### Structural Pseudo-Classes
 
@@ -165,9 +166,9 @@ and Blinc restyles it when the attribute changes. In Rust, `Div::attr("indetermi
 of the element. `:nth-last-child()` counts from the last sibling. Blinc has one element type, so
 `:nth-of-type()` counts the same siblings as `:nth-child()`.
 
-A selector with a pseudo-class that Blinc does not support is invalid, as in a browser. Blinc skips
-the whole rule and reports a warning, which `Stylesheet::parse_with_errors` returns. `:focus-within`
-and `:user-invalid` are not supported yet. See [Error Handling](#error-handling).
+Blinc's CSS engine skips a rule whose selector has an unsupported pseudo-class, and reports a
+warning. A browser skips such a rule too. `Stylesheet::parse_with_errors` returns the warning. See
+[Error Handling](#error-handling). `:focus-within` and `:user-invalid` are not supported yet.
 
 ### Functional Pseudo-Classes
 
