@@ -29,11 +29,6 @@ fn a_rule_that_reads_a_known_selector_paints() {
 }
 
 #[test]
-fn focus_within_does_not_paint_an_element_nothing_focuses() {
-    assert!(!painted(".x:focus-within { background: #ff0000; }"));
-}
-
-#[test]
 fn user_invalid_does_not_paint_every_element() {
     assert!(!painted("div.x:user-invalid { background: #ff0000; }"));
 }
@@ -77,6 +72,6 @@ fn a_selector_list_with_checked_and_indeterminate_keeps_both() {
 #[test]
 fn a_later_rule_still_applies_after_a_skipped_one() {
     assert!(painted(
-        ".x:focus-within { background: #00ff00; } .x { background: #ff0000; }"
+        ".x:user-invalid { background: #00ff00; } .x { background: #ff0000; }"
     ));
 }

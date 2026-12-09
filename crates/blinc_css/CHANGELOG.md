@@ -8,8 +8,8 @@
 - When its value does not parse, a declaration that reads a `var()` which nothing sets at parse time is not reported. A rule can set the custom property on the element, and the element decides.
 - Breaking: `StructuralPseudo::NthChild`, `NthLastChild`, `NthOfType` and `NthLastOfType` hold an `Nth` where they held a `usize`.
 - Breaking: `SideLength` has a new variant, `Auto`. A `match` on it needs an arm for it.
-- Breaking: `ElementState` has a new variant, `Indeterminate`. A `match` on it needs an arm for it.
-- A selector with a pseudo-class that the parser does not know, such as `:focus-within` or `:user-invalid`, is invalid. The parser skips the rule with a warning. It ignored the pseudo-class before, so `input:user-invalid` applied to every input.
+- Breaking: `ElementState` has new variants, `Indeterminate` and `FocusWithin`. A `match` on it needs an arm for each.
+- A selector with a pseudo-class that the parser does not know, such as `:user-invalid`, is invalid. The parser skips the rule with a warning. It ignored the pseudo-class before, so `input:user-invalid` applied to every input.
 - `:nth-child` and the other `:nth-*` selectors skip the rule, with a warning, when the argument is missing or is not `An+B`. A missing argument was ignored before, so the rule matched without it.
 - Breaking: the sides of `SpacingRect` and the fields `ElementStyle::gap`, `row_gap`, `column_gap`, `top`, `right`, `bottom` and `left` are `Option<SideLength>`, which is pixels or a share of the parent plus pixels, where they were `Option<f32>`. `SpacingRect::uniform`, `xy` and `new` still take pixels, `SpacingRect::of` takes sides, and `SideLength::px` gives the pixels of a plain length. The builder methods that take pixels are unchanged.
 - Breaking: `Viewport` has a field `environment`, a `MediaEnvironment`. `Viewport::new(width, height)` reports nothing in it, and a struct literal needs the field. `Viewport::with_environment` sets it.
@@ -26,6 +26,7 @@
 - `Nth` is the `An+B` of `:nth-child`, `:nth-last-child`, `:nth-of-type` and `:nth-last-of-type`. `Nth::parse` reads `even`, `odd`, a number, and forms such as `2n+1` and `-n+3`. `Nth::matches` takes a position that counts from 1.
 - `top`, `right`, `bottom`, `left` and `inset` take `auto`, which `SideLength::Auto` holds. A rule with `auto` replaces an offset that an earlier rule set.
 - `inset` takes one to four values and expands them as `margin` does. It took one value before.
+- `:focus-within` parses as `ElementState::FocusWithin`, which matches an element that has the focus or has a descendant that has it.
 - `:indeterminate` parses as `ElementState::Indeterminate`. Like `:checked`, it matches an attribute of the element, here `indeterminate`, so a rule that uses it is an ordinary rule.
 - An `@media` block can hold another `@media` block, and it applies while both queries match. `MediaQueryList::matches` tests the queries of the enclosing blocks too. When blocks sit between other rules of a sheet, they keep the order they were written in.
 - An `@media` block can sit inside `@layer`. Its rules belong to the layer, so the rules of the application win over them.

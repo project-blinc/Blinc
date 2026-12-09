@@ -130,6 +130,9 @@ impl RenderTree {
                         ElementState::FocusVisible => {
                             focused && crate::event_router::focus_visible_node() == Some(node_id)
                         }
+                        ElementState::FocusWithin => {
+                            focused_node.is_some_and(|focus| self.is_within(focus, node_id))
+                        }
                         // Properties of the element, set as the `disabled`, `checked` and
                         // `indeterminate` attributes.
                         ElementState::Disabled => self
@@ -451,11 +454,18 @@ impl RenderTree {
 
         // The nodes that hold a pointer or focus state now: a rule with a state can only match
         // what is reachable from them.
+        // The node that has the focus and its ancestors, which `:focus-within` matches.
+        let mut focus_chain = Vec::new();
+        let mut at = focused_node;
+        while let Some(node) = at {
+            focus_chain.push(node);
+            at = self.element_registry.get_parent(node);
+        }
         let mut holders: Vec<LayoutNodeId> = hovered_nodes
             .iter()
             .chain(pressed_nodes.iter())
             .copied()
-            .chain(focused_node)
+            .chain(focus_chain)
             .collect();
         holders.sort_unstable();
         holders.dedup();

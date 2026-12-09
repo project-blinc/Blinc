@@ -10,7 +10,6 @@ fn rule_count(sheet: &Stylesheet) -> usize {
 #[test]
 fn a_rule_with_an_unknown_pseudo_class_is_skipped_with_a_warning() {
     for selector in [
-        ".x:focus-within",
         "input.x:user-invalid",
         ".x:hover:bogus",
         ".x:lang(en)",
@@ -40,7 +39,7 @@ fn one_unknown_pseudo_class_skips_the_whole_selector_list() {
 fn the_rules_around_a_skipped_rule_still_parse() {
     let result = Stylesheet::parse_with_errors(
         ".a { opacity: 0.1; } .b:bogus(.x) { opacity: 0.2; } .c:hover { opacity: 0.3; } \
-         .d:focus-within { opacity: 0.4; } .e:checked { opacity: 0.5; }",
+         .d:user-invalid { opacity: 0.4; } .e:checked { opacity: 0.5; }",
     );
     assert_eq!(rule_count(&result.stylesheet), 3);
 }
@@ -51,6 +50,7 @@ fn the_pseudo_classes_that_are_known_still_parse() {
         ".x:hover",
         ".x:active",
         ".x:focus",
+        ".x:focus-within",
         ".x:focus-visible",
         ".x:disabled",
         ".x:checked",

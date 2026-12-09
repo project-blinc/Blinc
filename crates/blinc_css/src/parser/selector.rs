@@ -18,6 +18,8 @@ pub enum ElementState {
     Focus,
     /// :focus-visible pseudo-class (keyboard input)
     FocusVisible,
+    /// :focus-within pseudo-class (the element or a descendant has the focus)
+    FocusWithin,
     /// :disabled pseudo-class
     Disabled,
     /// :checked pseudo-class (checkboxes, radios)
@@ -46,6 +48,7 @@ impl ElementState {
             "active" => Some(ElementState::Active),
             "focus" => Some(ElementState::Focus),
             "focus-visible" => Some(ElementState::FocusVisible),
+            "focus-within" => Some(ElementState::FocusWithin),
             "disabled" => Some(ElementState::Disabled),
             "checked" => Some(ElementState::Checked),
             "indeterminate" => Some(ElementState::Indeterminate),
@@ -61,6 +64,7 @@ impl std::fmt::Display for ElementState {
             ElementState::Active => write!(f, "active"),
             ElementState::Focus => write!(f, "focus"),
             ElementState::FocusVisible => write!(f, "focus-visible"),
+            ElementState::FocusWithin => write!(f, "focus-within"),
             ElementState::Disabled => write!(f, "disabled"),
             ElementState::Checked => write!(f, "checked"),
             ElementState::Indeterminate => write!(f, "indeterminate"),

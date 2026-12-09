@@ -131,15 +131,20 @@ Blinc matches these pseudo-classes as the element's state changes.
 #button:hover   { transform: scale(1.02); }
 #button:active  { transform: scale(0.98); }
 #button:focus   { box-shadow: 0 0 0 3px #3b82f6; }
+.field:focus-within { border-color: #3b82f6; }
 #button:disabled { opacity: 0.5; }
 #checkbox:checked { background: #3b82f6; }
 #checkbox:indeterminate { background: #93c5fd; }
 ```
 
-`:hover`, `:active` and `:focus` follow the pointer and the keyboard. `:disabled`, `:checked` and
-`:indeterminate` instead match attributes of the element. A rule that uses them is an ordinary rule.
-When the attribute changes, Blinc restyles the element. In Rust, `Div::attr("indeterminate", "")`
-sets one.
+`:hover` and `:active` follow the pointer. `:focus` and `:focus-within` follow the keyboard focus. When
+the user clicks an element that takes the focus, such as a text input, or presses Tab, the focus
+moves. `:focus` matches the element that has the focus. `:focus-within` matches that element and each
+of its ancestors. While an input in a field has the focus, `.field:focus-within` styles the field.
+
+`:disabled`, `:checked` and `:indeterminate` match attributes of the element, not the pointer or the
+focus. When the attribute changes, Blinc restyles the element. In Rust,
+`Div::attr("indeterminate", "")` sets one on a `div()`.
 
 ### Structural Pseudo-Classes
 
@@ -168,7 +173,7 @@ of the element. `:nth-last-child()` counts from the last sibling. Blinc has one 
 
 Blinc's CSS engine skips a rule whose selector has an unsupported pseudo-class, and reports a
 warning. A browser skips such a rule too. `Stylesheet::parse_with_errors` returns the warning. See
-[Error Handling](#error-handling). `:focus-within` and `:user-invalid` are not supported yet.
+[Error Handling](#error-handling). `:user-invalid` is not supported yet.
 
 ### Functional Pseudo-Classes
 

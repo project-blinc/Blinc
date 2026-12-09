@@ -24,6 +24,7 @@ mod css_class_animation;
 mod css_component_layer;
 mod css_corner_shape;
 mod css_custom_properties;
+mod css_focus_within;
 mod css_font_inheritance;
 mod css_font_style;
 mod css_inset_auto;
