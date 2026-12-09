@@ -1109,7 +1109,8 @@ fn the_core_shader_draws_a_curved_border_all_round() {
 
 /// A scene for the core shader: fills, borders, shadows, rotation and 3D tilt, clips (including a
 /// polygon whose vertices are read from the auxiliary data at index 1600), a mask and a filter,
-/// and with `mesh` triangles with per-vertex colours, whose data sits at index 1700.
+/// and with `mesh` triangles, whose data sits at index 1700, one of them with a gradient of three
+/// stops from a stop table.
 fn scene_core(mesh: bool) -> (Vec<GpuPrimitive>, Vec<[f32; 4]>) {
     let mut conic = GpuPrimitive::rect(72.0, 6.0, 48.0, 36.0).with_color(0.9, 0.3, 0.1, 1.0);
     conic.type_info[1] = 3;
@@ -1150,13 +1151,12 @@ fn scene_core(mesh: bool) -> (Vec<GpuPrimitive>, Vec<[f32; 4]>) {
     let mut aux = vec![[0.0; 4]; 1600];
     aux.extend([[-10.0, -10.0, 60.0, -10.0], [25.0, 50.0, 0.0, 0.0]]);
     if mesh {
-        // Two triangles, one drawn with its three vertex colours and silhouette flags set.
-        let triangle = |bounds: [f32; 4], offset: f32, corners: [f32; 2], colors: bool| {
+        // Three triangles: one with a gradient of three stops, a plain one, and a degenerate one.
+        let triangle = |bounds: [f32; 4], offset: f32| {
             let mut p = GpuPrimitive::rect(bounds[0], bounds[1], bounds[2], bounds[3]);
             p.type_info[0] = 9;
-            p.type_info[3] = u32::from(colors);
             p.border = [0.0, 1.0, offset, 0.0];
-            p.corner_radius = [1.0, 1.0, 1.0, corners[0] + corners[1]];
+            p.corner_radius = [1.0, 1.0, 1.0, 0.0];
             p.color = [0.2, 0.7, 0.9, 1.0];
             p
         };
@@ -1164,24 +1164,30 @@ fn scene_core(mesh: bool) -> (Vec<GpuPrimitive>, Vec<[f32; 4]>) {
         aux.extend([
             [60.0, 90.0, 120.0, 98.0],
             [96.0, 124.0, 0.0, 0.0],
-            [1.0, 0.0, 0.0, 1.0],
-            [0.0, 1.0, 0.0, 1.0],
-            [0.0, 0.0, 1.0, 1.0],
             [8.0, 96.0, 44.0, 126.0],
             [20.0, 112.0, 0.0, 0.0],
-            [0.0; 4],
-            [0.0; 4],
-            [0.0; 4],
             // A degenerate triangle: its vertices are on a line.
             [100.0, 4.0, 110.0, 14.0],
             [120.0, 24.0, 0.0, 0.0],
+            // The stop table: red at 0, green at 0.5, blue at 1.
+            [3.0, 0.0, 0.0, 0.0],
+            [1.0 / 3.0; 4],
             [1.0, 0.0, 0.0, 1.0],
+            [0.0, 0.0, 0.0, 0.0],
             [0.0, 1.0, 0.0, 1.0],
+            [0.5, 0.0, 0.0, 0.0],
             [0.0, 0.0, 1.0, 1.0],
+            [1.0, 0.0, 0.0, 0.0],
         ]);
-        prims.push(triangle([100.0, 4.0, 22.0, 22.0], 1710.0, [0.0, 0.0], true));
-        prims.push(triangle([60.0, 90.0, 60.0, 34.0], 1700.0, [0.0, 0.0], true));
-        prims.push(triangle([8.0, 96.0, 36.0, 30.0], 1705.0, [0.0, 0.0], false));
+        let mut graded = triangle([60.0, 90.0, 60.0, 34.0], 1700.0);
+        graded.type_info[1] = 1;
+        graded.color = [1.0, 0.0, 0.0, 1.0];
+        graded.color2 = [0.0, 0.0, 1.0, 1.0];
+        graded.gradient_params = [60.0, 90.0, 120.0, 90.0];
+        graded.gradient_table = [1707.0, 0.0, 0.0, 0.0];
+        prims.push(triangle([100.0, 4.0, 22.0, 22.0], 1704.0));
+        prims.push(graded);
+        prims.push(triangle([8.0, 96.0, 36.0, 30.0], 1702.0));
     }
     (prims, aux)
 }
@@ -1225,7 +1231,7 @@ fn the_core_fallback_tiers_draw_what_the_storage_tier_draws() {
 }
 
 #[test]
-fn the_fallback_tiers_draw_mesh_triangles_with_their_vertex_colours() {
+fn the_fallback_tiers_draw_mesh_triangles_with_a_stop_table() {
     let Some((device, queue)) = device() else {
         eprintln!("no adapter with vertex storage: skipped");
         return;
@@ -1236,21 +1242,22 @@ fn the_fallback_tiers_draw_mesh_triangles_with_their_vertex_colours() {
         (Tier::DataTexture, crate::sdf_russl::sdf_core_dt::WGSL),
     ] {
         let pixels = draw_in_tier(&device, &queue, tier, source, &[], &prims, &aux);
-        // The coloured triangle blends its red, green and blue corners and the plain one is the
-        // primitive's colour; the degenerate one has no area, so nothing off its line is drawn.
+        // The graded triangle takes its stop table (red, green, blue along x) and the plain one is
+        // the primitive's colour; the degenerate one has no area, so nothing off its line is drawn.
         let at = |x: u32, y: u32| {
             let i = ((y * SIZE + x) * 4) as usize;
             [pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]]
         };
-        let coloured = at(92, 104);
+        let graded = at(92, 104);
         assert!(
-            coloured[3] > 0 && (coloured[0] > 0 || coloured[1] > 0 || coloured[2] > 0),
-            "the coloured triangle is not drawn: {coloured:?}"
+            graded[3] > 0,
+            "the graded triangle is not drawn: {graded:?}"
         );
-        // The probe is next to the triangle's centroid, where each corner weighs a third.
+        // The probe is 53% of the way along the gradient, just past the green stop. A blend of
+        // the first and last colours alone would be purple.
         assert!(
-            coloured[..3].iter().all(|c| c.abs_diff(85) <= 6),
-            "the corner colours are not weighted evenly at the centroid: {coloured:?}"
+            graded[1] > 200 && graded[0] < 30,
+            "the stop table is not read: {graded:?}"
         );
         assert!(at(24, 112)[3] > 0, "the plain triangle is not drawn");
         assert_eq!(at(121, 10)[3], 0, "a degenerate triangle drew something");

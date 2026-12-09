@@ -532,8 +532,7 @@ impl GpuRenderer {
         // triangle, leaving the tight texture empty. Build a translated
         // copy of `aux_data` for this pass: clone the original, then
         // subtract the offset from the position vec4s of every mesh
-        // primitive in the layer range. The optional per-vertex colour
-        // entries that follow (when `type_info[3] == 1`) stay unchanged.
+        // primitive in the layer range.
         let mut needs_aux_upload = super::overlay::translate_clip_frames(
             &mut tight_aux_data,
             offset_primitives

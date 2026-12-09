@@ -647,18 +647,14 @@ impl NodeRows {
 
     /// Say, on each primitive that has a clip, which rows move it. `false` when one cannot, or
     /// when a path must move and `paths` says nothing here can take it back.
-    fn follow_clips(&mut self, prims: &mut [GpuPrimitive], paths: bool, on_gpu: bool) -> bool {
+    fn follow_clips(&mut self, prims: &mut [GpuPrimitive], paths: bool) -> bool {
         for p in prims {
             let Some(row) = p.node_slot() else { continue };
             // A mesh triangle's corners are positions in the aux rows. The rows move them, in
             // `resolve_batch` on the CPU and in the vertex stage with the table. One clipped by a
             // polygon, or in a frame of its own, is tested against its bounds, which the rows do
-            // not keep. With the table the colours of its vertices, also aux rows, are not faded.
-            if p.type_info[0] == 9
-                && (p.type_info[2] == 4
-                    || p.local_clip_bounds[2] > 0.0
-                    || (on_gpu && p.type_info[3] == 1))
-            {
+            // not keep.
+            if p.type_info[0] == 9 && (p.type_info[2] == 4 || p.local_clip_bounds[2] > 0.0) {
                 return false;
             }
             // A rect cut by a clip that stays cannot be moved whole; the painter makes the part
@@ -1276,7 +1272,7 @@ impl NodeRows {
             self.epoch = epoch;
             self.rows.clear();
             let mut primitives = std::mem::take(&mut batch.primitives);
-            let followed = self.follow_clips(&mut primitives, true, on_gpu);
+            let followed = self.follow_clips(&mut primitives, true);
             batch.primitives = primitives;
             if !followed || !self.give_dynamic_image_slots(batch, &by_ordinal) {
                 return self.decline(true, batch, text, bindings);
@@ -1287,7 +1283,7 @@ impl NodeRows {
                 }
                 text.node_slots_epoch = epoch;
                 let mut primitives = std::mem::take(&mut text.primitives);
-                let followed = self.follow_clips(&mut primitives, true, on_gpu);
+                let followed = self.follow_clips(&mut primitives, true);
                 text.primitives = primitives;
                 if !followed {
                     return self.decline(true, batch, Some(text), bindings);

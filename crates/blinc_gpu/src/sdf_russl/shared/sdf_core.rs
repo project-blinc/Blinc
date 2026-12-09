@@ -630,87 +630,56 @@ russl::russl! {
 
         // Determine fill color
         let mut fill_color: Vec4;
-        // PRIM_MESH with `type_info.w == 1u32` carries per-vertex colours
-        // packed into `AUX_DATA[offset+2..+5]` right after the triangle
-        // positions. Barycentric interpolation reproduces authored
-        // multi-stop gradients across the triangle without needing a
-        // gradient atlas — fidelity tracks tessellation density. Honour
-        // this before the fill_type match so the 2-stop `mix` path
-        // stays the precise per-fragment default.
-        if prim.type_info.x == 9u32 && prim.type_info.w == 1u32 {
-            let aux_off = ((prim.border.z) as u32);
-            let c0 = aux(aux_off + 2u32);
-            let c1 = aux(aux_off + 3u32);
-            let c2 = aux(aux_off + 4u32);
-            #if TIER == 0
-            let mb = input.mesh_bary;
-            fill_color = c0 * mb.x + c1 * mb.y + c2 * mb.z;
-            #else
-            // Barycentric weights from the fragment's position in the triangle.
-            let pack0 = aux(aux_off);
-            let pack1 = aux(aux_off + 1u32);
-            let v0 = pack0.xy;
-            let v1 = pack0.zw;
-            let v2 = pack1.xy;
-            let denom = (v1.y - v2.y) * (v0.x - v2.x) + (v2.x - v1.x) * (v0.y - v2.y);
-            let safe_denom = if denom.abs() < 1e-6 { 1e-6 } else { denom };
-            let w0 = ((v1.y - v2.y) * (sp.x - v2.x) + (v2.x - v1.x) * (sp.y - v2.y)) / safe_denom;
-            let w1 = ((v2.y - v0.y) * (sp.x - v2.x) + (v0.x - v2.x) * (sp.y - v2.y)) / safe_denom;
-            let w2 = 1.0 - w0 - w1;
-            fill_color = c0 * w0 + c1 * w1 + c2 * w2;
-            #endif
-        } else {
-            match if FEAT_GRADIENT { fill_type } else { 0u32 } {
-                0u32 /* FILL_SOLID */ => {
-                    fill_color = prim.color;
-                }
-                1u32 /* FILL_LINEAR_GRADIENT */ => {
-                    // Linear gradient using gradient_params (x1, y1, x2, y2) in user space
-                    let g_start = prim.gradient_params.xy;
-                    let g_end = prim.gradient_params.zw;
-                    let g_dir = g_end - g_start;
-                    let g_len_sq = dot(g_dir, g_dir);
+        match if FEAT_GRADIENT { fill_type } else { 0u32 } {
+            0u32 /* FILL_SOLID */ => {
+                fill_color = prim.color;
+            }
+            1u32 /* FILL_LINEAR_GRADIENT */ => {
+                // Linear gradient using gradient_params (x1, y1, x2, y2) in user space
+                let g_start = prim.gradient_params.xy;
+                let g_end = prim.gradient_params.zw;
+                let g_dir = g_end - g_start;
+                let g_len_sq = dot(g_dir, g_dir);
 
-                    let mut t: f32;
-                    if (g_len_sq > 0.0001) {
-                        // Project current position onto gradient line
-                        let proj = sp - g_start;
-                        t = dot(proj, g_dir) / g_len_sq;
-                    } else {
-                        t = 0.0;
-                    }
-                    if prim.gradient_table.x > 0.5 {
-                        fill_color = gradient_table_color(t, ((prim.gradient_table.x) as u32) - 1u32);
-                    } else {
-                        fill_color = mix(prim.color, prim.color2, clamp(t, 0.0, 1.0));
-                    }
+                let mut t: f32;
+                if (g_len_sq > 0.0001) {
+                    // Project current position onto gradient line
+                    let proj = sp - g_start;
+                    t = dot(proj, g_dir) / g_len_sq;
+                } else {
+                    t = 0.0;
                 }
-                2u32 /* FILL_RADIAL_GRADIENT */ => {
-                    // Radial gradient using gradient_params (cx, cy, radius, 0) in user space
-                    let g_center = prim.gradient_params.xy;
-                    let g_radius = prim.gradient_params.z;
+                if prim.gradient_table.x > 0.5 {
+                    fill_color = gradient_table_color(t, ((prim.gradient_table.x) as u32) - 1u32);
+                } else {
+                    fill_color = mix(prim.color, prim.color2, clamp(t, 0.0, 1.0));
+                }
+            }
+            2u32 /* FILL_RADIAL_GRADIENT */ => {
+                // Radial gradient using gradient_params (cx, cy, radius, 0) in user space
+                let g_center = prim.gradient_params.xy;
+                let g_radius = prim.gradient_params.z;
 
-                    let dist = length(sp - g_center);
-                    let t = dist / max(g_radius, 0.001);
-                    if prim.gradient_table.x > 0.5 {
-                        fill_color = gradient_table_color(t, ((prim.gradient_table.x) as u32) - 1u32);
-                    } else {
-                        fill_color = mix(prim.color, prim.color2, clamp(t, 0.0, 1.0));
-                    }
+                let dist = length(sp - g_center);
+                let t = dist / max(g_radius, 0.001);
+                if prim.gradient_table.x > 0.5 {
+                    fill_color = gradient_table_color(t, ((prim.gradient_table.x) as u32) - 1u32);
+                } else {
+                    fill_color = mix(prim.color, prim.color2, clamp(t, 0.0, 1.0));
                 }
-                3u32 /* FILL_CONIC_GRADIENT */ => {
-                    // Conic gradient using gradient_params (cx, cy, start angle, 0) in user space
-                    let delta = sp - prim.gradient_params.xy;
-                    let t = fract((atan2(delta.x, -delta.y) - prim.gradient_params.z) / 6.283185307179586);
-                    if prim.gradient_table.x > 0.5 {
-                        fill_color = gradient_table_color(t, ((prim.gradient_table.x) as u32) - 1u32);
-                    } else {
-                        fill_color = mix(prim.color, prim.color2, t);
-                    }
+            }
+            3u32 /* FILL_CONIC_GRADIENT */ => {
+                // Conic gradient using gradient_params (cx, cy, start angle, 0) in user space
+                let delta = sp - prim.gradient_params.xy;
+                let t = fract((atan2(delta.x, -delta.y) - prim.gradient_params.z) / 6.283185307179586);
+                if prim.gradient_table.x > 0.5 {
+                    fill_color = gradient_table_color(t, ((prim.gradient_table.x) as u32) - 1u32);
+                } else {
+                    fill_color = mix(prim.color, prim.color2, t);
                 }
-                _ => {
-                    fill_color = prim.color;
-                }
+            }
+            _ => {
+                fill_color = prim.color;
             }
         }
 

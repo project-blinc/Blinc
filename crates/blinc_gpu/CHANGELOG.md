@@ -6,10 +6,10 @@ All notable changes to `blinc_gpu` will be documented in this file.
 
 - A path fill or stroke with a gradient paints every stop at its position, as a rect fill does. Each triangle of the fill takes the stop table in `gradient_table`. The fill painted from the first color to the last before, whatever the stops.
 - A gradient path brush takes the opacity around it. A path fill with a two-stop gradient ignored it.
-- The per-vertex color route for gradient path fills, and its `BLINC_MULTISTOP_VERTEX` switch, are gone. The stop table does what it did, at the precision of a fragment.
+- The per-vertex color route for gradient path fills, and its `BLINC_MULTISTOP_VERTEX` switch, are gone. The stop table does what it did, at the precision of a fragment. The core shader no longer reads vertex colors from the aux rows of a mesh triangle.
 - `GpuImage::byte_size` returns the bytes a texture holds on the GPU. The total includes every mip level.
 
-- `node_table::move_mesh_triangle` and `settle_mesh_triangle` put a mesh triangle where a node's rows draw it, for a renderer that applies the rows on the CPU. They move its corners and the geometry of its gradient, and fade the colours of its vertices.
+- `node_table::move_mesh_triangle` and `settle_mesh_triangle` put a mesh triangle where a node's rows draw it, for a renderer that applies the rows on the CPU. They move its corners and the geometry of its gradient.
 - A node's row no longer scales the silhouette flags of a mesh triangle, which are kept in its corner radius. A scaled node drew the edge of a path fill too dark.
 - The node table moves the triangles of a path fill. The vertex stage of the core shader takes each corner through the rows of the triangle's node, and the row also moves the geometry of a gradient fill and takes the turn out of the triangle's rotation and affine. The passes that apply the rows on the CPU, the overlay and layer passes, move the corners too.
 
