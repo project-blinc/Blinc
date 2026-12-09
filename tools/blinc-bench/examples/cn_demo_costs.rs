@@ -275,9 +275,15 @@ fn find_node(ui: &Headless, selector: &str) -> Option<blinc_layout::tree::Layout
     bars.first().map(|(_, bar)| *bar)
 }
 
-/// Scroll until the node is inside the window, `false` when it never is.
+/// Scroll until the node is inside the window, `false` when it never is. The search starts from
+/// the top of the page, so it does not depend on where the scene before left the scroll.
 fn bring_into_view(ui: &mut Headless, selector: &str) -> bool {
     ui.move_to(4.0, 400.0);
+    for _ in 0..40 {
+        ui.scroll(0.0, 2000.0);
+        ui.advance(16);
+        let _ = ui.paint_timed(true);
+    }
     for _ in 0..200 {
         if let Some(node) = find_node(ui, selector)
             && let Some(b) = ui.tree().get_absolute_bounds(node)
