@@ -1198,7 +1198,7 @@ Define reusable values with custom properties:
 #el { background: var(--undefined-color, #333); }
 ```
 
-### Setting a Variable on One Element
+### Setting a Variable in a Rule
 
 A rule can set a custom property, a variable such as `--thumb-size`, on any element it matches. The
 elements inside them inherit the value. A `var()` reads the value of the element it styles. The
@@ -1219,10 +1219,27 @@ Here a `.switch-thumb` inside a small switch is 14px wide, and one inside any ot
 A custom property can read another one, as in `--track: calc(var(--thumb-size) * 2)`. A custom property
 that reads itself is not set, and a `var()` that reads it takes its fallback.
 
+#### A class that a signal turns on or off
+
+A class or an attribute that a signal turns on or off can set a custom property too. A signal is a
+reactive value that Blinc watches. When the class or the attribute comes on or goes off, the rules
+that read the property read the new value. This holds on that element and inside it. The same holds
+for the `color` that `currentColor` reads and the `font-size` that `em` reads. See
+[Length Units](#length-units) for `em`.
+
+```css
+.switch         { --thumb-size: 18px; }
+.switch:checked { --thumb-size: 24px; }
+```
+
+`:checked` matches a `.switch` that has the `checked` attribute. While a signal keeps that attribute
+on the switch, a `.switch-thumb` inside it is 24px wide. Without the attribute, it is 18px wide.
+
+#### Limits
+
 These cases do not work:
 
 - A rule with a pointer state such as `:hover` does not set a custom property.
-- A class that a signal turns on or off can change a custom property. Until Blinc restyles the element, a rule that already read the property keeps its old value.
 - A `var()` inside `@keyframes` reads only the `:root` values.
 
 ### Accessing Variables in Rust

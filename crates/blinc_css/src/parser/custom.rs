@@ -226,6 +226,23 @@ impl CustomScope {
         self.values.keys().map(String::as_str).collect()
     }
 
+    /// The names that have another value in `other`, or that only one of the two sets. A rule
+    /// that reads none of them reads the same in both scopes.
+    pub fn differing(&self, other: &CustomScope) -> Vec<String> {
+        let changed = |name: &&String| self.values.get(*name) != other.values.get(*name);
+        self.values
+            .keys()
+            .filter(changed)
+            .chain(
+                other
+                    .values
+                    .keys()
+                    .filter(|name| !self.values.contains_key(*name)),
+            )
+            .cloned()
+            .collect()
+    }
+
     /// This scope with the `color` of the element, as a CSS color. A `currentColor` that a rule
     /// reads is this value.
     pub fn with_current_color(mut self, color: impl Into<String>) -> Self {

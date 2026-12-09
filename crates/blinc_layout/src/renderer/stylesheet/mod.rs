@@ -38,6 +38,7 @@
 pub mod apply;
 pub mod base;
 pub mod classes;
+mod custom_classes;
 pub(crate) mod custom_scope;
 mod extra_layout;
 pub mod layout;

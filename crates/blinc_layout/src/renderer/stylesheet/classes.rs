@@ -20,27 +20,28 @@ use crate::element_style::ElementStyle;
 use crate::tree::LayoutNodeId;
 
 use super::super::RenderTree;
+use super::custom_classes::ScopeChange;
 use super::custom_scope::ScopeCache;
 use crate::tree::NodeSet;
 
 /// Where a rule sits in the cascade: its tier, then its specificity, then its
 /// place in the stylesheet.
-type Order = (bool, (u32, u32, u32), usize);
+pub(super) type Order = (bool, (u32, u32, u32), usize);
 
 /// The rules a class brought, each with where it sits in the cascade.
-type Rules = Vec<(Order, ElementStyle)>;
+pub(super) type Rules = Vec<(Order, ElementStyle)>;
 
 /// The classes of one node that follow a signal.
 #[derive(Default)]
 pub(crate) struct DynamicClasses {
     /// The ones the node has now.
-    wanted: HashSet<Arc<str>>,
+    pub(super) wanted: HashSet<Arc<str>>,
     /// The ones whose rules are applied, in the order they were, with the
     /// rules each added.
-    applied: Vec<(Arc<str>, Rules)>,
+    pub(super) applied: Vec<(Arc<str>, Rules)>,
     /// Rules this node gained because an ancestor gained a class, by the
     /// ancestor and the class.
-    inherited: Vec<((LayoutNodeId, Arc<str>), Rules)>,
+    pub(super) inherited: Vec<((LayoutNodeId, Arc<str>), Rules)>,
 }
 
 impl DynamicClasses {
@@ -58,7 +59,7 @@ impl DynamicClasses {
     }
 
     /// The stylesheet index of every rule in the layers.
-    fn rule_indices(&self) -> impl Iterator<Item = usize> + '_ {
+    pub(super) fn rule_indices(&self) -> impl Iterator<Item = usize> + '_ {
         self.applied
             .iter()
             .flat_map(|(_, rules)| rules)
@@ -144,7 +145,7 @@ impl RenderTree {
     }
 
     /// The node's descendants, nearest first.
-    fn descendants_of(&self, node: LayoutNodeId) -> Vec<LayoutNodeId> {
+    pub(super) fn descendants_of(&self, node: LayoutNodeId) -> Vec<LayoutNodeId> {
         let mut out = Vec::new();
         let mut queue = std::collections::VecDeque::from(self.layout_tree.children(node));
         while let Some(next) = queue.pop_front() {
@@ -291,7 +292,7 @@ impl RenderTree {
     /// Run `change` on a node, and start the transitions its `transition`
     /// asks for between what it was and what it is, and the animation the
     /// change gives it.
-    fn eased(
+    pub(super) fn eased(
         &mut self,
         node: LayoutNodeId,
         stylesheet: &crate::css_parser::Stylesheet,
@@ -338,7 +339,10 @@ impl RenderTree {
         // Only a rule that names the class in a compound before its subject can change what a
         // descendant matches; with none, the descendants are left alone.
         let reach = rules_naming(stylesheet, &class, Position::Ancestor);
-        let descendants = if reach.is_empty() {
+        // A class that a rule names can change the custom properties, the color or the font size
+        // of the node, and so what the rules that read them give the node and its descendants.
+        let scoped = self.class_reaches_scopes(stylesheet, &class);
+        let descendants = if reach.is_empty() && !scoped {
             Vec::new()
         } else {
             self.descendants_of(node)
@@ -347,6 +351,7 @@ impl RenderTree {
             .iter()
             .map(|d| self.matching_rules_among(*d, &reach))
             .collect();
+        let scopes_before = scoped.then(|| self.scopes_of(stylesheet, node, &descendants));
 
         let own = node;
         let class_for_node = Arc::clone(&class);
@@ -357,7 +362,7 @@ impl RenderTree {
         // The classes registered on the node have changed, so the rules its
         // descendants match may have.
         let rules = stylesheet.complex_rules();
-        for (descendant, before) in descendants.into_iter().zip(before) {
+        for (descendant, before) in descendants.iter().copied().zip(before) {
             let after = self.matching_rules_among(descendant, &reach);
             let added: Vec<usize> = after
                 .iter()
@@ -379,6 +384,10 @@ impl RenderTree {
                 tree.refold_node(descendant);
             });
         }
+        if let Some(scopes_before) = scopes_before {
+            let change = ScopeChange::Added((node, class));
+            self.reread_scopes(stylesheet, node, &descendants, scopes_before, &change, ease);
+        }
     }
 
     fn remove_class_everywhere(
@@ -389,9 +398,13 @@ impl RenderTree {
         ease: bool,
     ) {
         let key = (node, Arc::clone(class));
-        let layered: Vec<LayoutNodeId> = self
-            .descendants_of(node)
-            .into_iter()
+        let everyone = self.descendants_of(node);
+        let scopes_before = self
+            .class_reaches_scopes(stylesheet, class)
+            .then(|| self.scopes_of(stylesheet, node, &everyone));
+        let layered: Vec<LayoutNodeId> = everyone
+            .iter()
+            .copied()
             .filter(|d| {
                 self.dynamic_classes
                     .get(d)
@@ -421,6 +434,10 @@ impl RenderTree {
                 tree.refold_node(descendant);
             });
         }
+        if let Some(scopes_before) = scopes_before {
+            let change = ScopeChange::Removed(key);
+            self.reread_scopes(stylesheet, node, &everyone, scopes_before, &change, ease);
+        }
     }
 
     /// The rules in a node's layers that do not match it now. A rule that names two classes is
@@ -446,7 +463,7 @@ impl RenderTree {
     }
 
     /// What the node is without any class's rules, kept so it can be put back.
-    fn keep_snapshots(&mut self, node: LayoutNodeId) {
+    pub(super) fn keep_snapshots(&mut self, node: LayoutNodeId) {
         if !self.base_styles.contains_key(&node)
             && let Some(render_node) = self.render_nodes.get(&node)
         {
@@ -515,7 +532,7 @@ impl RenderTree {
     /// rule the node matched `before` that sits later in the cascade than the
     /// first of those. The layer goes over the snapshot, which already holds
     /// the earlier rules, so a later one is carried in it to stay on top.
-    fn layer_rules(
+    pub(super) fn layer_rules(
         &self,
         node: LayoutNodeId,
         stylesheet: &crate::css_parser::Stylesheet,
@@ -698,7 +715,7 @@ impl RenderTree {
 
 /// Where in a selector a class is named.
 #[derive(Clone, Copy, PartialEq)]
-enum Position {
+pub(super) enum Position {
     /// In the compound the rule applies to.
     Subject,
     /// In a compound before it, as an ancestor or sibling.
@@ -709,7 +726,7 @@ enum Position {
 /// held as a `name=value` class, so a rule naming the attribute names it. A rule with
 /// `:not`, `:is`, `:has` or a state read from attributes there is counted, since it may
 /// depend on it.
-fn rules_naming<'a>(
+pub(super) fn rules_naming<'a>(
     stylesheet: &'a crate::css_parser::Stylesheet,
     class: &str,
     position: Position,

@@ -34,6 +34,7 @@ mod css_line_height;
 mod css_longhands;
 mod css_nth_child;
 mod css_shorthand_reset;
+mod css_signal_class_scopes;
 mod css_skew;
 mod css_spacing_cascade;
 mod css_state_after_update;
