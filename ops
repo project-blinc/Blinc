@@ -1,1 +1,1 @@
-{"author":{"id":"dec876858d28babbadcead4137861bf586626b8518cbce9c5f4fc52ac3b424b8"},"ops":[{"type":5,"timestamp":1794258780,"nonce":"9f9Tr8jLBksln0DD933nGviZLBs=","added":["perf","area:app"],"removed":null}]}
+{"author":{"id":"dec876858d28babbadcead4137861bf586626b8518cbce9c5f4fc52ac3b424b8"},"ops":[{"type":3,"timestamp":1796813677,"nonce":"8KHaIaDn386+bXas/0OKrqsR13U=","message":"Fixed in 3c036a0564882c45b3b12f61a5ffd9b0613d31e0. The image cache is bounded by bytes as well as by count, and an evicted image drops its load time and fade deadline.","files":null}]}
