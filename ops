@@ -1,1 +1,1 @@
-{"author":{"id":"dec876858d28babbadcead4137861bf586626b8518cbce9c5f4fc52ac3b424b8"},"ops":[{"type":3,"timestamp":1796820054,"nonce":"xwPgDoC+Nc3tkbTd2oVP4yqOG5w=","message":"Fixed in 47ada5ec8d650618ea97523a61421178f2bc597d. What is left is tracked in 4b9a88b: path fills, gradient strokes, and frames for circles, notches and per-side borders. Keyframes that move stops stay in f3b2da2.","files":null}]}
+{"author":{"id":"dec876858d28babbadcead4137861bf586626b8518cbce9c5f4fc52ac3b424b8"},"ops":[{"type":4,"timestamp":1796820054,"nonce":"9fNAzeY3gCJOQSFKYiU+jzRhSoY=","status":2}]}
