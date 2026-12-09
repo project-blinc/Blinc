@@ -1,1 +1,1 @@
-{"author":{"id":"dec876858d28babbadcead4137861bf586626b8518cbce9c5f4fc52ac3b424b8"},"ops":[{"type":3,"timestamp":1796808121,"nonce":"2XQ+Ut3G749xsBSDxCYEEjR98tg=","message":"Fixed in 0b734d251492ffa6eb9b5ef45ced73abeca09a4d. The three scenes now run. A slider drag is then 60 full paints, tracked in 29aec49.","files":null}]}
+{"author":{"id":"dec876858d28babbadcead4137861bf586626b8518cbce9c5f4fc52ac3b424b8"},"ops":[{"type":4,"timestamp":1796808121,"nonce":"y/oVgPfkCaFXx1LjxhmBfCj8qNc=","status":2}]}
