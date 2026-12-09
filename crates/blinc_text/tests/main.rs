@@ -4,6 +4,7 @@
 mod cff_rasterize;
 mod colr;
 mod fallback_layout;
+mod registry_font_file;
 mod subpixel_cost;
 mod variable_weight;
 

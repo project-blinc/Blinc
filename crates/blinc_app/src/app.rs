@@ -778,6 +778,12 @@ impl BlincApp {
         self.ctx.load_font_data_to_registry(data)
     }
 
+    /// Map a font file into the text rendering registry, without copying it into memory.
+    /// A file the registry already holds adds nothing. Returns the number of faces added.
+    pub fn load_font_file_to_registry(&mut self, path: &std::path::Path) -> usize {
+        self.ctx.load_font_file_to_registry(path)
+    }
+
     /// Create a new Blinc application with a window surface
     ///
     /// This creates a GPU renderer optimized for the given window and returns

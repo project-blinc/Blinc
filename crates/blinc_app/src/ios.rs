@@ -2041,36 +2041,21 @@ pub extern "C" fn blinc_init_gpu(
 
     let mut text_ctx = TextRenderingContext::new(device.clone(), queue.clone());
 
-    // Load iOS system fonts into the registry
-    // Note: The FontRegistry already tries to load from KNOWN_FONT_PATHS,
-    // but we also load from system_font_paths() to ensure fonts are available.
+    // Map the iOS system fonts into the registry. The registry maps the ones in its known list
+    // when it is made, and a file it already holds adds nothing, so this only picks up the rest.
+    // Mapping keeps the files out of the heap.
     let mut fonts_loaded = 0;
     for font_path in IOSApp::system_font_paths() {
         let path = std::path::Path::new(font_path);
-        tracing::debug!("Checking font path: {}", font_path);
         if path.exists() {
-            match std::fs::read(path) {
-                Ok(data) => {
-                    tracing::info!("Loading font from: {} ({} bytes)", font_path, data.len());
-                    // Use load_font_data_to_registry to add to the font registry
-                    // (not load_font_data which only sets the default font)
-                    let loaded = text_ctx.load_font_data_to_registry(data);
-                    if loaded > 0 {
-                        tracing::info!("Successfully loaded {} faces from: {}", loaded, font_path);
-                        fonts_loaded += loaded;
-                    } else {
-                        tracing::warn!("No faces loaded from font {}", font_path);
-                    }
-                }
-                Err(e) => {
-                    tracing::warn!("Failed to read font file {}: {}", font_path, e);
-                }
-            }
+            let loaded = text_ctx.load_font_file_to_registry(path);
+            tracing::debug!("Font {}: {} faces added", font_path, loaded);
+            fonts_loaded += loaded;
         } else {
             tracing::debug!("Font path does not exist: {}", font_path);
         }
     }
-    tracing::info!("Loaded {} font faces total", fonts_loaded);
+    tracing::info!("Mapped {} more system font faces", fonts_loaded);
 
     // Preload common fonts with iOS family names
     // Note: iOS uses ".SF UI" family names (with leading dot for system fonts)
@@ -2306,18 +2291,9 @@ pub extern "C" fn blinc_load_bundled_font(
             return 0;
         }
 
-        match std::fs::read(path) {
-            Ok(data) => {
-                tracing::info!("Read {} bytes from bundled font", data.len());
-                let loaded = gpu.app.load_font_data_to_registry(data);
-                tracing::info!("Loaded {} font faces from bundled font", loaded);
-                loaded as u32
-            }
-            Err(e) => {
-                tracing::error!("blinc_load_bundled_font: failed to read font: {}", e);
-                0
-            }
-        }
+        let loaded = gpu.app.load_font_file_to_registry(path);
+        tracing::info!("Loaded {} font faces from bundled font", loaded);
+        loaded as u32
     }
 }
 

@@ -241,6 +241,12 @@ impl TextRenderingContext {
         self.renderer.load_font_data_to_registry(data)
     }
 
+    /// Map a font file into the registry, without copying it into memory. A file the registry
+    /// already holds adds nothing. Returns the number of font faces added.
+    pub fn load_font_file_to_registry(&mut self, path: &std::path::Path) -> usize {
+        self.renderer.load_font_file_to_registry(path)
+    }
+
     /// Set the default font
     pub fn set_font(&mut self, font: blinc_text::FontFace) {
         self.renderer.set_default_font(font);

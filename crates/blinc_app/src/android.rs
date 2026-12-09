@@ -2112,21 +2112,14 @@ impl AndroidApp {
             let path = std::path::Path::new(font_path);
             tracing::debug!("Checking font path: {}", font_path);
             if path.exists() {
-                match std::fs::read(path) {
-                    Ok(data) => {
-                        tracing::info!("Loading font from: {} ({} bytes)", font_path, data.len());
-                        match text_ctx.load_font_data(data) {
-                            Ok(_) => {
-                                tracing::info!("Successfully loaded font: {}", font_path);
-                                fonts_loaded += 1;
-                            }
-                            Err(e) => {
-                                tracing::warn!("Failed to load font {}: {:?}", font_path, e);
-                            }
-                        }
+                // Maps the file instead of reading it into the heap.
+                match text_ctx.load_font(path) {
+                    Ok(()) => {
+                        tracing::info!("Successfully loaded font: {}", font_path);
+                        fonts_loaded += 1;
                     }
                     Err(e) => {
-                        tracing::warn!("Failed to read font file {}: {}", font_path, e);
+                        tracing::warn!("Failed to load font {}: {:?}", font_path, e);
                     }
                 }
             } else {

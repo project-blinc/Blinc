@@ -8,6 +8,7 @@ All notable changes to `blinc_text` will be documented in this file.
 - `LayoutOptions::word_spacing` adds pixels after each word separator. A `LayoutOptions` literal without `..Default::default()` needs the field.
 - `FaceChoice::Joined` and `FallbackFaces::apply_to`; see the emoji sequence fix below. A `match` on `FaceChoice` needs the new arm.
 - `use_fontconfig_sans()`, opt-in: on Linux it asks `fc-match` for fontconfig's default sans and makes it the face `system-ui` resolves to, through the new `FontRegistry::set_system_ui_family`. Nothing changes unless an app calls it; the default stays the built-in list, which costs nothing at startup. Call it once before drawing text.
+- `FontRegistry::load_font_file` maps a font file into the database, as `FontRegistry::new` maps the known system fonts. The file stays on disk and its pages are clean memory. A file that is already loaded adds nothing. The method returns the number of faces added. `TextRenderer::load_font_file_to_registry` calls it.
 
 ### Changed
 - Text shaping uses HarfRust. `shape_with_features` accepts `blinc_text::Feature`, re-exported from HarfRust. Font bytes remain shared and the same variable weight is applied to shaping and rasterization.

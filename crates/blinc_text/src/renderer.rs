@@ -258,6 +258,14 @@ impl TextRenderer {
         registry.load_font_data(data)
     }
 
+    /// Map a font file into the registry. Unlike [`Self::load_font_data_to_registry`] it does not
+    /// copy the file into memory, and a file the registry already holds adds nothing. Returns the
+    /// number of font faces added.
+    pub fn load_font_file_to_registry(&mut self, path: &std::path::Path) -> usize {
+        let mut registry = self.font_registry.lock().unwrap();
+        registry.load_font_file(path)
+    }
+
     /// Get the glyph atlas (grayscale)
     pub fn atlas(&self) -> &GlyphAtlas {
         &self.atlas

@@ -4,6 +4,7 @@ All notable changes to `blinc_gpu` will be documented in this file.
 
 ## [Unreleased]
 
+- `TextRenderingContext::load_font_file_to_registry` maps a font file into the text registry and does not copy the file into memory.
 - A path fill or stroke with a gradient paints every stop at its position, as a rect fill does. Each triangle of the fill takes the stop table in `gradient_table`. The fill painted from the first color to the last before, whatever the stops.
 - A gradient path brush takes the opacity around it. A path fill with a two-stop gradient ignored it.
 - The per-vertex color route for gradient path fills, and its `BLINC_MULTISTOP_VERTEX` switch, are gone. The stop table does what it did, at the precision of a fragment. The core shader no longer reads vertex colors from the aux rows of a mesh triangle.

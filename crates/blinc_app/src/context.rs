@@ -812,6 +812,12 @@ impl RenderContext {
         self.text_ctx.load_font_data_to_registry(data)
     }
 
+    /// Map a font file into the text rendering registry, without copying it into memory.
+    /// A file the registry already holds adds nothing. Returns the number of faces added.
+    pub fn load_font_file_to_registry(&mut self, path: &std::path::Path) -> usize {
+        self.text_ctx.load_font_file_to_registry(path)
+    }
+
     /// Get device arc
     pub fn device(&self) -> &Arc<wgpu::Device> {
         &self.device

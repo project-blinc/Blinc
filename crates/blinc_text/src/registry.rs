@@ -244,6 +244,30 @@ impl FontRegistry {
         loaded
     }
 
+    /// Map a font file into the database, as the known system fonts are: the file stays on disk
+    /// and its pages are clean memory the system can drop. A file that is already loaded adds
+    /// nothing. Returns the number of faces added.
+    pub fn load_font_file(&mut self, path: impl AsRef<Path>) -> usize {
+        let path = path.as_ref();
+        let loaded = self.db.faces().any(|face| match &face.source {
+            Source::File(file) | Source::SharedFile(file, _) => file == path,
+            Source::Binary(_) => false,
+        });
+        if loaded {
+            return 0;
+        }
+        let before = self.db.faces().count();
+        if let Err(error) = self.db.load_font_file(path) {
+            tracing::debug!("Font file {:?} not loaded: {}", path, error);
+            return 0;
+        }
+        let added = self.db.faces().count() - before;
+        if added > 0 {
+            self.generation += 1;
+        }
+        added
+    }
+
     /// Register a parsed face under an adapter-owned, unique name. Its variation axes
     /// are already selected by the caller. Every weight/style lookup of this name
     /// returns this face; CSS family matching remains the adapter's responsibility.
