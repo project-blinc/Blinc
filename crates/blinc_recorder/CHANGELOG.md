@@ -8,6 +8,7 @@
 
 ### Added
 
+- A test paints gradients offscreen and reads the pixels along them to make sure that each stop is painted where it sits.
 - `Headless::set_media_environment` sets what the surface reports to the media features beyond the size. A surface reports nothing until it is set. A block on the pointer, the scheme or the pixel density does not match until then. When a change flips a block, the session builds the page again.
 - `Headless::rebuild_on_resize(false)` makes `Headless::resize` lay the page out without running the build, as a window with `WindowConfig::rebuild_on_resize` set to `false` does. A flipped `@media` block, an open overlay or a toast on screen still builds.
 - A headless session follows `@media` queries as a window does. `Headless::resize` builds a new tree when the new size flips a query, and a new tree takes the rules of its size.

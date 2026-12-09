@@ -25,6 +25,7 @@ All notable changes to `blinc_gpu` will be documented in this file.
 - A machine whose EGL has no display no longer panics as the renderer looks for an OpenGL adapter. The renderer keeps the adapter it has.
 
 ### Fixed
+- A gradient fill on a rect, a rect with per-side borders, a notch or a circle paints every stop at its position. A gradient with more than two stops gets a stop table for the shader, as in the display list. So does a gradient whose stops do not run from 0 to 1, or whose spread repeats or reflects. The native fill painted from the first color to the last, whatever the stops.
 - A notch shape draws its top and bottom modifiers (scoop, bulge, cut, peak) on drivers that run a switched-off corner flare anyway. The ellipse distance keeps its radii above zero, so the flare cannot spoil the distance with a division by zero.
 
 ### Breaking

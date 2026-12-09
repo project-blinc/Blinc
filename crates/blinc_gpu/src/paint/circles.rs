@@ -37,6 +37,7 @@ impl GpuPaintContext<'_> {
         }
 
         let (color, color2, gradient_params, fill_type) = self.brush_to_colors(&brush);
+        let gradient_table = self.gradient_table(&brush);
         let (clip_bounds, clip_radius, clip_corner_shape, clip_type) = self.get_clip_data();
 
         // Convert OBB (0..1) gradient coords to circle bounding rect pixel coords
@@ -96,7 +97,7 @@ impl GpuPaintContext<'_> {
             side_color_right: [0.0; 4],
             side_color_bottom: [0.0; 4],
             side_color_left: [0.0; 4],
-            gradient_table: [0.0; 4],
+            gradient_table,
             local_clip_bounds: [0.0; 4],
             local_clip_radius: [0.0; 4],
             clip_fade_bounds: self.get_clip_fade_bounds(),

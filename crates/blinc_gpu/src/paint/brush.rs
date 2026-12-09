@@ -87,6 +87,57 @@ impl GpuPaintContext<'_> {
         }
     }
 
+    /// The stop table of a gradient that the two-color fill cannot hold: one with more than two
+    /// stops, or stops that do not run from 0 to 1, or a spread that repeats or reflects. The
+    /// rows go in the aux data of the batch, in the layout the shader reads (a header with the
+    /// count and the spread, the mean color, then a color row and an offset row for each stop),
+    /// and the result is what `gradient_table` of the primitive holds. `[0.0; 4]` for any other
+    /// brush, which is filled from `color` to `color2`.
+    pub(super) fn gradient_table(&mut self, brush: &Brush) -> [f32; 4] {
+        let Brush::Gradient(gradient) = brush else {
+            return [0.0; 4];
+        };
+        let stops = gradient.stops();
+        let spread = match gradient {
+            blinc_core::Gradient::Linear { spread, .. }
+            | blinc_core::Gradient::Radial { spread, .. } => *spread,
+            blinc_core::Gradient::Conic { .. } => blinc_core::GradientSpread::Pad,
+        };
+        let ends_at_the_edges = matches!(
+            (stops.first(), stops.last()),
+            (Some(first), Some(last)) if first.offset == 0.0 && last.offset == 1.0
+        );
+        let plain = stops.len() == 2
+            && ends_at_the_edges
+            && matches!(spread, blinc_core::GradientSpread::Pad);
+        if stops.len() < 2 || plain {
+            return [0.0; 4];
+        }
+        let opacity = self.combined_opacity();
+        let colours: Vec<[f32; 4]> = stops
+            .iter()
+            .map(|s| [s.color.r, s.color.g, s.color.b, s.color.a * opacity])
+            .collect();
+        let mean = std::array::from_fn(|c| {
+            colours.iter().map(|colour| colour[c]).sum::<f32>() / colours.len() as f32
+        });
+        let spread = match spread {
+            blinc_core::GradientSpread::Pad => 0.0,
+            blinc_core::GradientSpread::Repeat => 1.0,
+            blinc_core::GradientSpread::Reflect => 2.0,
+        };
+        let aux = &mut self.active_batch_mut().aux_data;
+        let header = aux.len();
+        aux.push([stops.len() as f32, spread, 0.0, 0.0]);
+        aux.push(mean);
+        for (stop, colour) in stops.iter().zip(colours) {
+            aux.push(colour);
+            aux.push([stop.offset, 0.0, 0.0, 0.0]);
+        }
+        // The shader reads one less, so that zero means no table.
+        [(header + 1) as f32, 0.0, 0.0, 0.0]
+    }
+
     /// Transform gradient parameters by the current transform
     /// For linear gradients, transforms (x1, y1, x2, y2) to screen space
     /// For radial gradients, transforms (cx, cy, radius, 0) to screen space

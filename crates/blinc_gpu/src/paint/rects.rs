@@ -279,6 +279,7 @@ impl GpuPaintContext<'_> {
         }
 
         let (color, color2, gradient_params, fill_type) = self.brush_to_colors(&brush);
+        let gradient_table = self.gradient_table(&brush);
         let (clip_bounds, clip_radius, clip_corner_shape, clip_type) = self.get_clip_data();
 
         // Convert OBB (0..1) gradient coords to rect-local pixel coords
@@ -366,7 +367,7 @@ impl GpuPaintContext<'_> {
             side_color_right: [0.0; 4],
             side_color_bottom: [0.0; 4],
             side_color_left: [0.0; 4],
-            gradient_table: [0.0; 4],
+            gradient_table,
             local_clip_bounds: [0.0; 4],
             local_clip_radius: [0.0; 4],
             clip_fade_bounds: self.get_clip_fade_bounds(),
@@ -466,6 +467,7 @@ impl GpuPaintContext<'_> {
         let scaled_bottom_mod = scale_mod(bottom_mod);
 
         let (color, color2, gradient_params, fill_type) = self.brush_to_colors(&brush);
+        let gradient_table = self.gradient_table(&brush);
         let (clip_bounds, clip_radius, clip_corner_shape, clip_type) = self.get_clip_data();
 
         // Transform gradient params into rect-local then screen space, just
@@ -550,7 +552,7 @@ impl GpuPaintContext<'_> {
             side_color_right: [0.0; 4],
             side_color_bottom: [0.0; 4],
             side_color_left: [0.0; 4],
-            gradient_table: [0.0; 4],
+            gradient_table,
             local_clip_bounds: [0.0; 4],
             local_clip_radius: [0.0; 4],
             clip_fade_bounds: self.get_clip_fade_bounds(),
@@ -573,6 +575,7 @@ impl GpuPaintContext<'_> {
         let transformed = self.transform_rect(rect);
         let scaled_radius = self.scale_corner_radius(corner_radius);
         let (color, color2, gradient_params, fill_type) = self.brush_to_colors(&brush);
+        let gradient_table = self.gradient_table(&brush);
         let (clip_bounds, clip_radius, clip_corner_shape, clip_type) = self.get_clip_data();
 
         // Scale border widths by transform
@@ -652,7 +655,7 @@ impl GpuPaintContext<'_> {
             side_color_right: [0.0; 4],
             side_color_bottom: [0.0; 4],
             side_color_left: [0.0; 4],
-            gradient_table: [0.0; 4],
+            gradient_table,
             local_clip_bounds: [0.0; 4],
             local_clip_radius: [0.0; 4],
             clip_fade_bounds: self.get_clip_fade_bounds(),
