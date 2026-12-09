@@ -472,6 +472,18 @@ mod tests {
     }
 
     #[test]
+    fn no_rule_of_the_sheet_is_skipped() {
+        let result = crate::css_parser::Stylesheet::parse_with_errors(UA_STYLES);
+        let skipped: Vec<_> = result
+            .errors
+            .iter()
+            .filter(|e| e.message.contains("Rule skipped"))
+            .map(|e| e.message.as_str())
+            .collect();
+        assert!(skipped.is_empty(), "{skipped:?}");
+    }
+
+    #[test]
     fn drawing_colours_follow_a_variable_the_stylesheet_sets() {
         let css = ":root { --blinc-media-progress: #ff0000; --primary: #0000ff; }";
         let sheet = crate::css_parser::Stylesheet::parse(css).unwrap();

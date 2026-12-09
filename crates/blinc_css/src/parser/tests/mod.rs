@@ -10,11 +10,13 @@ mod insets;
 mod keyframes;
 mod length;
 mod media;
+mod nth;
 mod parsing;
 mod properties;
 mod rule_index;
 mod selectors;
 mod stylesheet;
+mod unknown_pseudo;
 mod variables;
 
 /// Holds the window size that viewport units resolve against. The size is shared by every

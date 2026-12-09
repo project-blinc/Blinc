@@ -14,6 +14,7 @@ mod button_transition;
 mod checkbox_activation;
 mod checkbox_checked_class;
 mod checkbox_states;
+mod cn_styles_parse;
 mod collapsible_in_place;
 mod combobox_in_place;
 mod dropdown_trigger_in_place;

@@ -510,7 +510,7 @@ pub mod prelude {
     pub use crate::css_parser::{
         AnimationDirection, AnimationFillMode, AnimationTiming, Combinator, ComplexSelector,
         CompoundSelector, CssAnimation, CssKeyframe, CssKeyframes, CssParseResult, CssSelector,
-        ElementState as CssElementState, ParseError as CssParseError, SelectorPart,
+        ElementState as CssElementState, Nth, ParseError as CssParseError, SelectorPart,
         Severity as CssSeverity, StructuralPseudo, Stylesheet,
     };
 

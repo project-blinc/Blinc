@@ -133,7 +133,12 @@ Blinc matches these pseudo-classes as the element's state changes.
 #button:focus   { box-shadow: 0 0 0 3px #3b82f6; }
 #button:disabled { opacity: 0.5; }
 #checkbox:checked { background: #3b82f6; }
+#checkbox:indeterminate { background: #93c5fd; }
 ```
+
+`:hover`, `:active` and `:focus` follow the pointer and the keyboard. `:disabled`, `:checked` and
+`:indeterminate` instead match attributes of the element. A rule that uses them is an ordinary rule,
+and Blinc restyles it when the attribute changes. In Rust, `Div::attr("indeterminate", "")` sets one.
 
 ### Structural Pseudo-Classes
 
@@ -142,14 +147,27 @@ Blinc matches these pseudo-classes as the element's state changes.
 .item:last-child      { border-radius: 0 0 12px 12px; }
 .item:only-child      { border-radius: 12px; }
 .item:nth-child(2)    { background: #f0f0f0; }
+.item:nth-child(even) { background: #f6f6f6; }
+.item:nth-child(3n+1) { opacity: 0.8; }
+.item:nth-child(-n+3) { font-weight: bold; }
 .item:nth-last-child(1) { font-weight: bold; }
 .item:first-of-type   { color: red; }
 .item:last-of-type    { color: blue; }
 .item:nth-of-type(3)  { opacity: 0.5; }
+.item:nth-last-of-type(2) { opacity: 0.5; }
 .item:only-of-type    { border: 2px solid green; }
 :empty                { display: none; }
 :root                 { --primary: #3b82f6; }
 ```
+
+`:nth-child()`, `:nth-last-child()`, `:nth-of-type()` and `:nth-last-of-type()` take a number,
+`even`, `odd`, or a form `An+B` such as `3n+1` or `-n+3`. Positions count from 1 among the siblings
+of the element. `:nth-last-child()` counts from the last sibling. Blinc has one element type, so
+`:nth-of-type()` counts the same siblings as `:nth-child()`.
+
+A selector with a pseudo-class that Blinc does not support is invalid, as in a browser. Blinc skips
+the whole rule and reports a warning, which `Stylesheet::parse_with_errors` returns. `:focus-within`
+and `:user-invalid` are not supported yet. See [Error Handling](#error-handling).
 
 ### Functional Pseudo-Classes
 

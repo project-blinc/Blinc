@@ -5,6 +5,8 @@ All notable changes to `blinc_layout` will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- `:nth-child()`, `:nth-last-child()`, `:nth-of-type()` and `:nth-last-of-type()` take `An+B`, `even` and `odd`, as in `tr:nth-child(even)` and `li:nth-child(-n+3)`. `Nth` is exported with `StructuralPseudo`.
+- `:indeterminate` matches an element that has the `indeterminate` attribute, as `:checked` matches the `checked` attribute. Set it with `Div::attr("indeterminate", "")`.
 - An inset takes `auto`. A rule with `right: auto` or `inset: auto` gives the box the place it has with no offset, in place of an offset that an earlier rule set.
 - Padding, margin, gap and the insets take a percentage, a `calc()` with one, or `min()`, `max()` and `clamp()` with one, and follow the parent when it changes. Transitions and keyframes animate pixel lengths only, and a sticky element's `top` and `bottom` stay pixels.
 - A size that depends on the parent, such as `width: calc(100% - 40px)` or `width: min(50%, 300px)`, is laid out against the parent and follows it when the parent changes. It works in `width`, `height`, `min-*`, `max-*` and `flex-basis`. taffy is built with its `calc` feature for it.
@@ -137,6 +139,7 @@ All notable changes to `blinc_layout` will be documented in this file.
 - Touch momentum on iOS decays at 2 per second (`ScrollConfig::deceleration` 1000, UIKit's normal deceleration rate) instead of 3, so a flick glides about 1.5 times as far. Other platforms keep 1500.
 
 ### Fixed
+- `:nth-last-child(N)` and `:nth-last-of-type(N)` with an `N` above the number of siblings overflowed a subtraction. `:nth-child(0)` matched the first child. Neither matches now.
 - A `ScrollRef` reports the new offset after moving focus scrolls its container.
 - Closing a menu, popover or dialog hands focus back without scrolling to it. Hovering from one menubar menu to the next jumped the page to a control that had focus before.
 - `VisualAnimationConfig::height()` animates the height only, and `width()` the width only. Both animated the two, so a cn tree in a scroll that widened as a folder opened also eased the width of its groups.

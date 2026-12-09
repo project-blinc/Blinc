@@ -747,8 +747,24 @@ where
         // Parse the rule block (shared by all selectors)
         let (input, properties) = context("CSS rule block", rule_block)(remaining)?;
 
+        // The custom properties of a `:root` rule are variables, collected before the rules
+        // are parsed, so the rule has no declaration to apply for them.
+        let root_only = selectors.iter().all(|selector| {
+            matches!(
+                selector.segments.as_slice(),
+                [(compound, _)]
+                    if matches!(
+                        compound.parts.as_slice(),
+                        [SelectorPart::PseudoClass(StructuralPseudo::Root)]
+                    )
+            )
+        });
+
         let mut style = ElementStyle::new();
         for (name, value) in properties {
+            if root_only && name.starts_with("--") {
+                continue;
+            }
             let (value, important) = property_importance(value);
             if important
                 && !matches!(
@@ -836,10 +852,10 @@ pub(crate) fn try_as_simple_selector(compound: &CompoundSelector) -> Option<Stri
                 if state.is_some() {
                     return None; // Multiple states
                 }
-                // `:checked` and `:disabled` are attributes of the element: the complex-selector
-                // rules match them, order them by specificity against the widgets' own rules, and
-                // follow them as they change.
-                if matches!(s, ElementState::Checked | ElementState::Disabled) {
+                // `:checked`, `:disabled` and `:indeterminate` are attributes of the element: the
+                // complex-selector rules match them, order them by specificity against the
+                // widgets' own rules, and follow them as they change.
+                if !s.is_pointer_driven() {
                     return None;
                 }
                 state = Some(s);

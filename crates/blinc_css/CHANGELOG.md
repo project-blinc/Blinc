@@ -3,7 +3,11 @@
 ## [Unreleased]
 
 ### Changed
+- Breaking: `StructuralPseudo::NthChild`, `NthLastChild`, `NthOfType` and `NthLastOfType` hold an `Nth` where they held a `usize`.
 - Breaking: `SideLength` has a new variant, `Auto`. A `match` on it needs an arm for it.
+- Breaking: `ElementState` has a new variant, `Indeterminate`. A `match` on it needs an arm for it.
+- A selector with a pseudo-class that the parser does not know, such as `:focus-within` or `:user-invalid`, is invalid. The parser skips the rule with a warning. It ignored the pseudo-class before, so `input:user-invalid` applied to every input.
+- `:nth-child` and the other `:nth-*` selectors skip the rule, with a warning, when the argument is missing or is not `An+B`. A missing argument was ignored before, so the rule matched without it.
 - Breaking: the sides of `SpacingRect` and the fields `ElementStyle::gap`, `row_gap`, `column_gap`, `top`, `right`, `bottom` and `left` are `Option<SideLength>`, which is pixels or a share of the parent plus pixels, where they were `Option<f32>`. `SpacingRect::uniform`, `xy` and `new` still take pixels, `SpacingRect::of` takes sides, and `SideLength::px` gives the pixels of a plain length. The builder methods that take pixels are unchanged.
 - Breaking: `Viewport` has a field `environment`, a `MediaEnvironment`. `Viewport::new(width, height)` reports nothing in it, and a struct literal needs the field. `Viewport::with_environment` sets it.
 - `ElementStyle` gains `word_spacing`. Exhaustive struct literals need the field.
@@ -12,8 +16,10 @@
 - Breaking: the sides of `SpacingRect` are `Option<f32>`, and `None` means that the style does not declare that side. `uniform`, `xy` and `new` set all four. `SpacingRect::merge` and `SpacingRect::sides` are new.
 
 ### Added
+- `Nth` is the `An+B` of `:nth-child`, `:nth-last-child`, `:nth-of-type` and `:nth-last-of-type`. `Nth::parse` reads `even`, `odd`, a number, and forms such as `2n+1` and `-n+3`. `Nth::matches` takes a position that counts from 1.
 - `top`, `right`, `bottom`, `left` and `inset` take `auto`, which `SideLength::Auto` holds. A rule with `auto` replaces an offset that an earlier rule set.
 - `inset` takes one to four values and expands them as `margin` does. It took one value before.
+- `:indeterminate` parses as `ElementState::Indeterminate`. Like `:checked`, it matches an attribute of the element, here `indeterminate`, so a rule that uses it is an ordinary rule.
 - An `@media` block can hold another `@media` block, and it applies while both queries match. `MediaQueryList::matches` tests the queries of the enclosing blocks too. When blocks sit between other rules of a sheet, they keep the order they were written in.
 - An `@media` block can sit inside `@layer`. Its rules belong to the layer, so the rules of the application win over them.
 - When an `@media` block sets `:root` variables, every rule that reads them takes the block's value, in the block or outside it. While the block matches, `Stylesheet::resolve_media` reads the sheet again with the variables, and a later matching block wins over an earlier one. A sheet keeps its text and its external variables for this, but only if one of its blocks sets a variable. After a merge, a block still changes only the rules of its own sheet.
@@ -33,6 +39,7 @@
 - `ElementStyle::inset_shadow`, `inset_shadow_stack` and `shadow_inner` set inset shadows, and `shadow_none` clears them.
 
 ### Fixed
+- A `:root` rule with custom properties beside other declarations no longer warns about them. It warned about each as an unknown property.
 - A color stop in a gradient keeps a position below 0% or above 100%. It was clamped to that range, so `linear-gradient(90deg, red -60%, blue -30%, red 0%)` put every stop at the start.
 - Gradient stops take their positions as CSS gives them. The first stop starts at 0% and the last at 100% unless they name a position. A stop placed before an earlier stop takes the earlier position. Stops with no position share the gap between the stops that have one.
 - A `calc()` that holds a percentage, such as `width: calc(100% - 40px)`, is a size that depends on the parent. It was a length with the percentage taken as 0. `StyleDimension::Calc` holds it as a `PercentCalc`: `Linear` for a share of the parent plus pixels, and `Expr` for a percentage under `min`, `max` or `clamp`. A `calc()` with a percentage in `border-width` is an error, where it was 0 px. `calc()` in `width` and `height` reads viewport units against the window, as the other lengths do.

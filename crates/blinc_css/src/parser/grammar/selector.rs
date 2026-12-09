@@ -5,13 +5,28 @@
 //! run of type, id, class, attribute and pseudo-class parts.
 
 use nom::{
-    bytes::complete::take_while1,
+    bytes::complete::take_until,
     character::complete::char,
     combinator::{cut, opt},
-    error::{ParseError as NomParseError, VerboseError, context},
+    error::{ErrorKind, ParseError as NomParseError, VerboseError, context},
 };
 
 use crate::parser::*;
+
+/// The `(An+B)` after `:nth-child` and the other `:nth-*` selectors. An argument that is not `An+B` fails, so the
+/// rule is skipped as CSS drops a rule with an invalid selector.
+fn nth_argument(input: &str) -> ParseResult<Nth> {
+    let (rest, _) = char('(')(input)?;
+    let (rest, argument) = take_until(")")(rest)?;
+    let (rest, _) = char(')')(rest)?;
+    match Nth::parse(argument) {
+        Some(nth) => Ok((rest, nth)),
+        None => Err(nom::Err::Error(VerboseError::from_error_kind(
+            input,
+            ErrorKind::Verify,
+        ))),
+    }
+}
 
 /// Parse an ID selector: #identifier or #identifier:state
 pub(crate) fn id_selector(input: &str) -> ParseResult<CssSelector> {
@@ -295,44 +310,17 @@ pub(crate) fn parse_compound_selector(input: &str) -> ParseResult<CompoundSelect
                     parts.push(SelectorPart::PseudoClass(StructuralPseudo::Root));
                     remaining = rest;
                 }
-                "nth-child" => {
-                    // Parse nth-child(N)
-                    if rest.starts_with('(') {
-                        let (rest2, _) = char('(')(rest)?;
-                        let (rest2, _) = ws::<VerboseError<&str>>(rest2)?;
-                        let (rest2, n_str) =
-                            take_while1::<_, _, VerboseError<&str>>(|c: char| c.is_ascii_digit())(
-                                rest2,
-                            )?;
-                        let (rest2, _) = ws::<VerboseError<&str>>(rest2)?;
-                        let (rest2, _) = char(')')(rest2)?;
-                        if let Ok(n) = n_str.parse::<usize>() {
-                            parts.push(SelectorPart::PseudoClass(StructuralPseudo::NthChild(n)));
-                        }
-                        remaining = rest2;
-                    } else {
-                        remaining = rest;
-                    }
-                }
-                "nth-last-child" => {
-                    // Parse nth-last-child(N)
-                    if rest.starts_with('(') {
-                        let (rest2, _) = char('(')(rest)?;
-                        let (rest2, _) = ws::<VerboseError<&str>>(rest2)?;
-                        let (rest2, n_str) =
-                            take_while1::<_, _, VerboseError<&str>>(|c: char| c.is_ascii_digit())(
-                                rest2,
-                            )?;
-                        let (rest2, _) = ws::<VerboseError<&str>>(rest2)?;
-                        let (rest2, _) = char(')')(rest2)?;
-                        if let Ok(n) = n_str.parse::<usize>() {
-                            parts
-                                .push(SelectorPart::PseudoClass(StructuralPseudo::NthLastChild(n)));
-                        }
-                        remaining = rest2;
-                    } else {
-                        remaining = rest;
-                    }
+                "nth-child" | "nth-last-child" | "nth-of-type" | "nth-last-of-type" => {
+                    let (after, nth) = nth_argument(rest)?;
+                    parts.push(SelectorPart::PseudoClass(
+                        match name.to_lowercase().as_str() {
+                            "nth-child" => StructuralPseudo::NthChild(nth),
+                            "nth-last-child" => StructuralPseudo::NthLastChild(nth),
+                            "nth-of-type" => StructuralPseudo::NthOfType(nth),
+                            _ => StructuralPseudo::NthLastOfType(nth),
+                        },
+                    ));
+                    remaining = after;
                 }
                 "not" => {
                     // Parse :not(selector)
@@ -408,66 +396,19 @@ pub(crate) fn parse_compound_selector(input: &str) -> ParseResult<CompoundSelect
                     parts.push(SelectorPart::PseudoClass(StructuralPseudo::OnlyOfType));
                     remaining = rest;
                 }
-                "nth-of-type" => {
-                    if rest.starts_with('(') {
-                        let (rest2, _) = char('(')(rest)?;
-                        let (rest2, _) = ws::<VerboseError<&str>>(rest2)?;
-                        let (rest2, n_str) =
-                            take_while1::<_, _, VerboseError<&str>>(|c: char| c.is_ascii_digit())(
-                                rest2,
-                            )?;
-                        let (rest2, _) = ws::<VerboseError<&str>>(rest2)?;
-                        let (rest2, _) = char(')')(rest2)?;
-                        if let Ok(n) = n_str.parse::<usize>() {
-                            parts.push(SelectorPart::PseudoClass(StructuralPseudo::NthOfType(n)));
-                        }
-                        remaining = rest2;
-                    } else {
-                        remaining = rest;
-                    }
-                }
-                "nth-last-of-type" => {
-                    if rest.starts_with('(') {
-                        let (rest2, _) = char('(')(rest)?;
-                        let (rest2, _) = ws::<VerboseError<&str>>(rest2)?;
-                        let (rest2, n_str) =
-                            take_while1::<_, _, VerboseError<&str>>(|c: char| c.is_ascii_digit())(
-                                rest2,
-                            )?;
-                        let (rest2, _) = ws::<VerboseError<&str>>(rest2)?;
-                        let (rest2, _) = char(')')(rest2)?;
-                        if let Ok(n) = n_str.parse::<usize>() {
-                            parts.push(SelectorPart::PseudoClass(StructuralPseudo::NthLastOfType(
-                                n,
-                            )));
-                        }
-                        remaining = rest2;
-                    } else {
-                        remaining = rest;
-                    }
-                }
                 _ => {
-                    // Try as element state
-                    if let Some(state) = ElementState::parse_state(name) {
-                        parts.push(SelectorPart::State(state));
-                    }
-                    // Skip any functional argument list `(...)` so an
-                    // unknown pseudo like `:unknown(.x)` doesn't leak its
-                    // open-paren into the rest of the selector, which
-                    // would later poison `rule_block` and (via the
-                    // stylesheet loop's break-on-error recovery) drop
-                    // every rule after the offending one. Same hardening
-                    // approach as :is/:has — consume the balanced parens
-                    // even though we have no semantic for them.
-                    if rest.starts_with('(') {
-                        if let Some(close) = find_matching_paren(rest) {
-                            remaining = &rest[close + 1..];
-                        } else {
-                            remaining = rest;
-                        }
-                    } else {
-                        remaining = rest;
-                    }
+                    // A pseudo-class that is not known makes the selector invalid, and the
+                    // stylesheet loop skips the rule, as CSS drops it. Ignoring it would match
+                    // elements that the rule does not mean, such as every input for
+                    // `input:user-invalid`.
+                    let Some(state) = ElementState::parse_state(name) else {
+                        return Err(nom::Err::Error(VerboseError::from_error_kind(
+                            input,
+                            ErrorKind::Verify,
+                        )));
+                    };
+                    parts.push(SelectorPart::State(state));
+                    remaining = rest;
                 }
             }
         } else {

@@ -206,18 +206,14 @@ fn test_state_modifier_with_variables() {
 }
 
 #[test]
-fn test_unknown_state_modifier_ignored() {
-    // Unknown pseudo-class should parse the ID part but not set state
+fn test_unknown_state_modifier_skips_the_rule() {
+    // An unknown pseudo-class makes the selector invalid, so the rule is dropped. It must not
+    // become a rule for every `#button`.
     let css = "#button:unknown { opacity: 0.5; }";
     let result = Stylesheet::parse_with_errors(css);
 
-    // The selector "#button:unknown" where "unknown" is not a valid state
-    // should still be stored, but with the state part as None
-    // Actually, since we parse :unknown but it's not a known state,
-    // the state will be None, so it just becomes "button"
-    assert!(result.stylesheet.contains("button"));
-    let style = result.stylesheet.get("button").unwrap();
-    assert_eq!(style.opacity, Some(0.5));
+    assert!(!result.stylesheet.contains("button"));
+    assert!(result.has_warnings());
 }
 
 #[test]

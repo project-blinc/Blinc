@@ -61,6 +61,14 @@ impl RenderTree {
         stylesheet.has_complex_state_rules()
     }
 
+    /// The 1-based position of a node among its siblings, from the first and from the last.
+    /// `None` for a node with no parent.
+    fn sibling_position(&self, node_id: LayoutNodeId) -> Option<(usize, usize)> {
+        let index = self.element_registry.get_child_index(node_id)?;
+        let count = self.element_registry.get_sibling_count(node_id)?;
+        (index < count).then(|| (index + 1, count - index))
+    }
+
     /// Check if a compound selector matches a given node
     pub(crate) fn compound_matches(
         &self,
@@ -108,8 +116,8 @@ impl RenderTree {
                         ElementState::FocusVisible => {
                             focused && crate::event_router::focus_visible_node() == Some(node_id)
                         }
-                        // Properties of the element, set as the `disabled` and
-                        // `checked` attributes.
+                        // Properties of the element, set as the `disabled`, `checked` and
+                        // `indeterminate` attributes.
                         ElementState::Disabled => self
                             .element_registry
                             .attribute(node_id, "disabled")
@@ -117,6 +125,10 @@ impl RenderTree {
                         ElementState::Checked => self
                             .element_registry
                             .attribute(node_id, "checked")
+                            .is_some(),
+                        ElementState::Indeterminate => self
+                            .element_registry
+                            .attribute(node_id, "indeterminate")
                             .is_some(),
                     };
                     if !matches {
@@ -196,20 +208,12 @@ impl RenderTree {
                                 _ => false,
                             }
                         }
-                        StructuralPseudo::NthChild(n) => {
-                            // nth-child is 1-based in CSS
-                            self.element_registry.get_child_index(node_id)
-                                == Some(n.saturating_sub(1))
-                        }
-                        StructuralPseudo::NthLastChild(n) => {
-                            // nth-last-child is 1-based from the end
-                            let index = self.element_registry.get_child_index(node_id);
-                            let count = self.element_registry.get_sibling_count(node_id);
-                            match (index, count) {
-                                (Some(i), Some(c)) if c > 0 => i == c - n,
-                                _ => false,
-                            }
-                        }
+                        StructuralPseudo::NthChild(n) => self
+                            .sibling_position(node_id)
+                            .is_some_and(|(from_start, _)| n.matches(from_start)),
+                        StructuralPseudo::NthLastChild(n) => self
+                            .sibling_position(node_id)
+                            .is_some_and(|(_, from_end)| n.matches(from_end)),
                         StructuralPseudo::OnlyChild => {
                             self.element_registry.get_sibling_count(node_id) == Some(1)
                         }
@@ -227,18 +231,12 @@ impl RenderTree {
                                 _ => false,
                             }
                         }
-                        StructuralPseudo::NthOfType(n) => {
-                            self.element_registry.get_child_index(node_id)
-                                == Some(n.saturating_sub(1))
-                        }
-                        StructuralPseudo::NthLastOfType(n) => {
-                            let index = self.element_registry.get_child_index(node_id);
-                            let count = self.element_registry.get_sibling_count(node_id);
-                            match (index, count) {
-                                (Some(i), Some(c)) if c > 0 => i == c - n,
-                                _ => false,
-                            }
-                        }
+                        StructuralPseudo::NthOfType(n) => self
+                            .sibling_position(node_id)
+                            .is_some_and(|(from_start, _)| n.matches(from_start)),
+                        StructuralPseudo::NthLastOfType(n) => self
+                            .sibling_position(node_id)
+                            .is_some_and(|(_, from_end)| n.matches(from_end)),
                         StructuralPseudo::OnlyOfType => {
                             self.element_registry.get_sibling_count(node_id) == Some(1)
                         }

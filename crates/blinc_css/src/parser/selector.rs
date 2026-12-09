@@ -22,16 +22,21 @@ pub enum ElementState {
     Disabled,
     /// :checked pseudo-class (checkboxes, radios)
     Checked,
+    /// :indeterminate pseudo-class (a checkbox that is neither on nor off)
+    Indeterminate,
 }
 
 impl ElementState {
     /// Whether the state follows the pointer or focus and is applied as the
-    /// user interacts. `:disabled` and `:checked` describe the element
-    /// itself instead: they match the `disabled` and `checked` attributes,
-    /// so a rule using them is an ordinary rule, restyled when the attribute
-    /// changes.
+    /// user interacts. `:disabled`, `:checked` and `:indeterminate` describe the
+    /// element itself instead: they match the `disabled`, `checked` and
+    /// `indeterminate` attributes, so a rule using them is an ordinary rule,
+    /// restyled when the attribute changes.
     pub fn is_pointer_driven(self) -> bool {
-        !matches!(self, ElementState::Disabled | ElementState::Checked)
+        !matches!(
+            self,
+            ElementState::Disabled | ElementState::Checked | ElementState::Indeterminate
+        )
     }
 
     /// Parse a state from a pseudo-class string
@@ -43,6 +48,7 @@ impl ElementState {
             "focus-visible" => Some(ElementState::FocusVisible),
             "disabled" => Some(ElementState::Disabled),
             "checked" => Some(ElementState::Checked),
+            "indeterminate" => Some(ElementState::Indeterminate),
             _ => None,
         }
     }
@@ -57,6 +63,7 @@ impl std::fmt::Display for ElementState {
             ElementState::FocusVisible => write!(f, "focus-visible"),
             ElementState::Disabled => write!(f, "disabled"),
             ElementState::Checked => write!(f, "checked"),
+            ElementState::Indeterminate => write!(f, "indeterminate"),
         }
     }
 }
@@ -100,6 +107,76 @@ impl CssSelector {
 // Complex Selector Types (Phase 4: Selector Hierarchy)
 // ============================================================================
 
+/// The `An+B` of an `:nth-*` pseudo-class. An element at the 1-based position `p` matches when
+/// `p = a * n + b` for some whole `n >= 0`. A plain number `k` is `a = 0, b = k`, `even` is
+/// `2n` and `odd` is `2n+1`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Nth {
+    pub a: i32,
+    pub b: i32,
+}
+
+impl Nth {
+    /// Reads the argument of `:nth-child()` and the other `:nth-*` selectors: `even`, `odd`, a number, or `An+B`
+    /// with optional spaces around the sign of `B`. `None` when it is none of these.
+    pub fn parse(argument: &str) -> Option<Self> {
+        let text = argument.trim().to_ascii_lowercase();
+        match text.as_str() {
+            "even" => return Some(Self { a: 2, b: 0 }),
+            "odd" => return Some(Self { a: 2, b: 1 }),
+            _ => {}
+        }
+        let Some((head, tail)) = text.split_once('n') else {
+            return Some(Self {
+                a: 0,
+                b: signed_integer(&text)?,
+            });
+        };
+        let a = match head {
+            "" | "+" => 1,
+            "-" => -1,
+            digits => signed_integer(digits)?,
+        };
+        let tail = tail.trim_start();
+        if tail.is_empty() {
+            return Some(Self { a, b: 0 });
+        }
+        let (sign, digits) = match (tail.strip_prefix('+'), tail.strip_prefix('-')) {
+            (Some(digits), _) => (1, digits),
+            (_, Some(digits)) => (-1, digits),
+            _ => return None,
+        };
+        let digits = digits.trim_start();
+        if !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+            return None;
+        }
+        Some(Self {
+            a,
+            b: sign * signed_integer(digits)?,
+        })
+    }
+
+    /// Whether an element at the 1-based `position` matches.
+    pub fn matches(self, position: usize) -> bool {
+        let position = position as i64;
+        let (a, b) = (i64::from(self.a), i64::from(self.b));
+        if a == 0 {
+            return position == b;
+        }
+        let steps = position - b;
+        steps % a == 0 && steps / a >= 0
+    }
+}
+
+/// A whole number with an optional sign and no spaces or fraction.
+fn signed_integer(text: &str) -> Option<i32> {
+    let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
+    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    text.parse().ok()
+}
+
 /// Structural pseudo-class selectors
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum StructuralPseudo {
@@ -107,10 +184,10 @@ pub enum StructuralPseudo {
     FirstChild,
     /// :last-child
     LastChild,
-    /// :nth-child(n) — 1-based index
-    NthChild(usize),
-    /// :nth-last-child(n) — 1-based from end
-    NthLastChild(usize),
+    /// :nth-child(An+B), counted from the first sibling
+    NthChild(Nth),
+    /// :nth-last-child(An+B), counted from the last sibling
+    NthLastChild(Nth),
     /// :only-child
     OnlyChild,
     /// :empty — no children
@@ -121,10 +198,10 @@ pub enum StructuralPseudo {
     FirstOfType,
     /// :last-of-type — equivalent to :last-child in single-type DOM (Blinc)
     LastOfType,
-    /// :nth-of-type(n) — equivalent to :nth-child(n) in single-type DOM (Blinc)
-    NthOfType(usize),
-    /// :nth-last-of-type(n) — equivalent to :nth-last-child(n) in single-type DOM (Blinc)
-    NthLastOfType(usize),
+    /// :nth-of-type(An+B) — equivalent to :nth-child(An+B) in single-type DOM (Blinc)
+    NthOfType(Nth),
+    /// :nth-last-of-type(An+B) — equivalent to :nth-last-child(An+B) in single-type DOM (Blinc)
+    NthLastOfType(Nth),
     /// :only-of-type — equivalent to :only-child in single-type DOM (Blinc)
     OnlyOfType,
 }
@@ -188,7 +265,7 @@ pub enum SelectorPart {
     },
     /// :hover, :active, :focus, :disabled
     State(ElementState),
-    /// :first-child, :last-child, :nth-child(n), :only-child, :empty, :root
+    /// :first-child, :last-child, :nth-child(An+B), :only-child, :empty, :root
     PseudoClass(StructuralPseudo),
     /// :not(selector) — negation pseudo-class
     Not(Box<CompoundSelector>),

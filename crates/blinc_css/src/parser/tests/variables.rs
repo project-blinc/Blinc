@@ -20,6 +20,24 @@ fn root_aliases_use_the_final_theme_override() {
 }
 
 #[test]
+fn custom_properties_beside_other_declarations_in_root_are_variables_without_a_warning() {
+    let css = ":root { color: #ff0000; --amount: 0.3; }\n#panel { opacity: var(--amount); }";
+    let result = Stylesheet::parse_with_errors(css);
+    assert!(result.errors.is_empty(), "{:?}", result.errors);
+    assert_eq!(result.stylesheet.get("panel").unwrap().opacity, Some(0.3));
+}
+
+#[test]
+fn a_custom_property_in_another_rule_is_still_reported() {
+    let result = Stylesheet::parse_with_errors(".panel { --amount: 0.3; opacity: 0.5; }");
+    assert!(
+        result.errors.iter().any(|e| e.message.contains("--amount")),
+        "{:?}",
+        result.errors
+    );
+}
+
+#[test]
 fn root_collection_keeps_line_comments_out_of_the_grammar() {
     let sheet = Stylesheet::parse("// } an editor note\n#panel { opacity: var(--amount); }\n// palette\n:root { --amount: 0.6; }").unwrap();
     assert_eq!(sheet.get("panel").unwrap().opacity, Some(0.6));
