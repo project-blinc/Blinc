@@ -1,6 +1,6 @@
 [package]
 name = "blinc-bench"
-description = "Window harnesses for frame cost and animation paths (scroll_bench, flip_window_check, node_table_repro). Not published, and not part of the examples page."
+description = "Harnesses for frame cost, animation paths and GPU cache growth (scroll_bench, flip_window_check, node_table_repro, cache_growth). Not published, and not part of the examples page."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
