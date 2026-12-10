@@ -161,6 +161,7 @@ impl GpuPaintContext<'_> {
 
         // Create and push the particle viewport
         let viewport = ParticleViewport3D {
+            id: particle_data.id,
             emitter,
             forces,
             max_particles: particle_data.max_particles,

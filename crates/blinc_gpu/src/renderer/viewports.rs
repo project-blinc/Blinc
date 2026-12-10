@@ -359,15 +359,17 @@ impl GpuRenderer {
         self.particle_systems.advance();
 
         for (vp_index, vp) in viewports.iter().enumerate() {
-            // Generate a stable hash key for this particle system based on emitter config
-            // This allows us to reuse the same GPU buffers across frames
+            // The key names the system, not where its emitter is, so an emitter that moves keeps
+            // its buffers and its particles. Viewports that share an id and a size are told
+            // apart by their order in the batch.
+            let ordinal = viewports[..vp_index]
+                .iter()
+                .filter(|p| p.id == vp.id && p.max_particles == vp.max_particles)
+                .count();
             let mut hasher = std::collections::hash_map::DefaultHasher::new();
-            vp_index.hash(&mut hasher);
+            vp.id.hash(&mut hasher);
             vp.max_particles.hash(&mut hasher);
-            // Hash emitter position components to differentiate systems at different positions
-            (vp.emitter.position_shape[0].to_bits()).hash(&mut hasher);
-            (vp.emitter.position_shape[1].to_bits()).hash(&mut hasher);
-            (vp.emitter.position_shape[2].to_bits()).hash(&mut hasher);
+            ordinal.hash(&mut hasher);
             let system_key = hasher.finish();
 
             // A paused system keeps its state, so it is not counted idle.

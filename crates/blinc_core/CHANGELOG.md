@@ -11,6 +11,7 @@ All notable changes to `blinc_core` will be documented in this file.
 - `BlurQuality` levels are all Gaussians of the blur's radius, trading cost for accuracy: `Low` shrinks the content early, `Medium` (the default, used by CSS) and `High` later.
 
 ### Added
+- `ParticleSystemData::id` names a particle system across frames. The GPU keeps one simulation for each id. A system whose emitter moves keeps its particles. The default is 0. If a frame draws more than one system, give each its own id. Exhaustive struct literals need the new field.
 - `BuildScope::keep_until_next` holds a merged build that built no node until the next merge takes its own handlers, and `BuildScope::discard` disposes a merged build the tree took nothing from. `keep` is for a merge that built nodes, as before. A run of merges, a live window resize above all, no longer holds every build until the next fresh tree.
 - `DrawContext::bg_aux_len` and `motion_node_ordinal`. Contexts that do not track them return zero.
 - `GlassStyle` gains `aberration` and `bevel`, which shape the rim of liquid glass, with builder methods of the same names. Exhaustive struct literals need both fields.

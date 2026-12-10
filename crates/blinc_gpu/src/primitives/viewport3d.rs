@@ -87,6 +87,8 @@ pub struct Viewport3D {
 /// GPU particle viewport for rendering particle systems
 #[derive(Clone, Debug)]
 pub struct ParticleViewport3D {
+    /// Identity of the system across frames
+    pub id: u64,
     /// Emitter configuration
     pub emitter: crate::particles::GpuEmitter,
     /// Force affectors
@@ -116,6 +118,7 @@ pub struct ParticleViewport3D {
 impl Default for ParticleViewport3D {
     fn default() -> Self {
         Self {
+            id: 0,
             emitter: crate::particles::GpuEmitter::default(),
             forces: Vec::new(),
             max_particles: 10000,

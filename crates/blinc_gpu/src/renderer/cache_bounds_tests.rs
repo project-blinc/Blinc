@@ -146,7 +146,7 @@ fn draws_particles(r: &GpuRenderer) -> bool {
 }
 
 #[test]
-fn an_emitter_that_moves_does_not_leave_a_system_behind_for_each_position() {
+fn an_emitter_that_moves_keeps_one_system() {
     let Some(mut r) = renderer(None) else {
         return;
     };
@@ -156,9 +156,44 @@ fn an_emitter_that_moves_does_not_leave_a_system_behind_for_each_position() {
     let view = target(&r);
     for i in 0..100 {
         r.render_particle_viewports(&view, &[particles(i as f32, true)]);
+        assert_eq!(r.particle_systems.len(), 1, "frame {i}");
     }
-    assert_ne!(r.particle_systems.len(), 0);
-    assert!(r.particle_systems.len() as u64 <= PARTICLE_IDLE_TICKS + 1);
+}
+
+#[test]
+fn systems_with_different_ids_are_kept_apart_while_they_move() {
+    let Some(mut r) = renderer(None) else {
+        return;
+    };
+    if !draws_particles(&r) {
+        return;
+    }
+    let view = target(&r);
+    for i in 0..(PARTICLE_IDLE_TICKS * 3) {
+        let mut a = particles(i as f32, true);
+        let mut b = particles(-(i as f32), true);
+        a.id = 1;
+        b.id = 2;
+        r.render_particle_viewports(&view, &[a, b]);
+    }
+    assert_eq!(r.particle_systems.len(), 2);
+}
+
+#[test]
+fn a_system_with_a_new_id_is_a_new_system() {
+    let Some(mut r) = renderer(None) else {
+        return;
+    };
+    if !draws_particles(&r) {
+        return;
+    }
+    let view = target(&r);
+    for id in 0..5 {
+        let mut p = particles(0.0, true);
+        p.id = id;
+        r.render_particle_viewports(&view, &[p]);
+    }
+    assert_eq!(r.particle_systems.len(), 5);
 }
 
 #[test]

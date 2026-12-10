@@ -370,3 +370,20 @@ fn circle_shadows_scale_with_the_display() {
         assert_eq!(primitive.shadow, [2.0, 4.0, 6.0, 8.0]);
     }
 }
+
+#[test]
+fn a_particle_system_keeps_its_id_in_the_batch() {
+    use blinc_core::{ParticleSystemData, Vec3};
+
+    let mut ctx = GpuPaintContext::new(800.0, 600.0);
+    let data = ParticleSystemData {
+        id: 7,
+        emitter_position: Vec3::new(1.0, 2.0, 3.0),
+        ..Default::default()
+    };
+    ctx.draw_particles(Rect::new(0.0, 0.0, 100.0, 100.0), &data);
+
+    let batch = ctx.take_batch();
+    assert_eq!(batch.particle_viewports.len(), 1);
+    assert_eq!(batch.particle_viewports[0].id, 7);
+}

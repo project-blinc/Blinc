@@ -2172,6 +2172,9 @@ pub enum ParticleBlendMode {
 /// component for submission to the GPU renderer.
 #[derive(Clone, Debug)]
 pub struct ParticleSystemData {
+    /// Identity of this system across frames. The GPU keeps one simulation per id, so an
+    /// emitter that moves keeps its particles. Give each system drawn in a frame its own id.
+    pub id: u64,
     /// Maximum number of particles
     pub max_particles: u32,
     /// Emitter shape
@@ -2227,6 +2230,7 @@ pub struct ParticleSystemData {
 impl Default for ParticleSystemData {
     fn default() -> Self {
         Self {
+            id: 0,
             max_particles: 10000,
             emitter: ParticleEmitterShape::Point,
             emitter_position: Vec3::ZERO,
