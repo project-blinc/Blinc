@@ -491,22 +491,37 @@ impl GpuRenderer {
         let offset_x = layer_pos.0 - effect_expansion.0;
         let offset_y = layer_pos.1 - effect_expansion.1;
 
-        let offset_primitives: Vec<GpuPrimitive> = primitives
-            .iter()
-            .map(|p| {
-                // Rows are in the frame of the window; this pass draws in the layer's.
-                let mut op = self.resolve_node_slot(p);
-                op.bounds[0] -= offset_x;
-                op.bounds[1] -= offset_y;
-                // Also offset clip bounds if they're valid (not the "no clip" default)
-                let has_real_clip = op.clip_bounds[0] > -5000.0 && op.clip_bounds[2] < 90000.0;
-                if has_real_clip {
-                    op.clip_bounds[0] -= offset_x;
-                    op.clip_bounds[1] -= offset_y;
-                }
-                op
-            })
-            .collect();
+        // The aux rows of this pass: a mesh triangle under a node's rows has a copy of its own
+        // with the corners moved, as the rows draw it in the frame of the window.
+        let mut tight_aux_data: Vec<[f32; 4]> = batch.aux_data.clone();
+        let offset_primitives: Vec<GpuPrimitive> = {
+            let rows = self.node_rows_cpu.lock().unwrap();
+            primitives
+                .iter()
+                .map(|p| {
+                    // Rows are in the frame of the window; this pass draws in the layer's.
+                    let mut moved = *p;
+                    crate::node_table::move_mesh_triangle(&rows, &mut moved, &mut tight_aux_data);
+                    let mut op = match moved.node_slot() {
+                        Some(_) => {
+                            let mut op = crate::node_table::resolve_primitive(&rows, &moved);
+                            crate::node_table::settle_mesh_triangle(&mut op, &tight_aux_data);
+                            op
+                        }
+                        None => moved,
+                    };
+                    op.bounds[0] -= offset_x;
+                    op.bounds[1] -= offset_y;
+                    // Also offset clip bounds if they're valid (not the "no clip" default)
+                    let has_real_clip = op.clip_bounds[0] > -5000.0 && op.clip_bounds[2] < 90000.0;
+                    if has_real_clip {
+                        op.clip_bounds[0] -= offset_x;
+                        op.clip_bounds[1] -= offset_y;
+                    }
+                    op
+                })
+                .collect()
+        };
 
         // Mesh primitives (`type_info[0] == 9`) read their triangle
         // vertex positions from `aux_data[aux_offset..aux_offset + 2]`,
@@ -519,7 +534,6 @@ impl GpuRenderer {
         // subtract the offset from the position vec4s of every mesh
         // primitive in the layer range. The optional per-vertex colour
         // entries that follow (when `type_info[3] == 1`) stay unchanged.
-        let mut tight_aux_data: Vec<[f32; 4]> = batch.aux_data.clone();
         let mut needs_aux_upload = super::overlay::translate_clip_frames(
             &mut tight_aux_data,
             offset_primitives

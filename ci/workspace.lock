@@ -1092,6 +1092,7 @@ dependencies = [
  "blinc_media",
  "blinc_text",
  "blinc_theme",
+ "foldhash 0.2.0",
  "html-escape",
  "indexmap",
  "nom 7.1.3",

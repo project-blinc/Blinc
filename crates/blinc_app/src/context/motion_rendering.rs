@@ -26,6 +26,7 @@ impl RenderContext {
     ) -> Result<()> {
         // Once per frame, fast paint or full: frees offscreen targets no recent frame drew.
         self.renderer.next_frame();
+        self.presented_frames = self.presented_frames.wrapping_add(1);
         self.renderer.begin_frame_submission();
         let result = self.render_tree_frame(
             tree,
@@ -425,15 +426,17 @@ impl RenderContext {
             use slotmap::Key as _;
             let key = image.node.data().as_ffi();
             let missing = !self.image_cache.contains(&image.source);
-            // A skeleton moves, and a glass placeholder is in the cached batch, until the
-            // image arrives.
+            // A skeleton moves until the image arrives, and a glass placeholder is in the cached
+            // batch. The skeleton of an image in a motion subtree is drawn by each frame over the
+            // cache, so it moves with no repaint; any other is in the cache, and one captured into
+            // the batch is dealt with below.
             if missing
                 && !self.image_failures.gave_up(&image.source)
                 && is_near_view(&image, (width as f32, height as f32), 0.0)
             {
                 skeleton_shown |= image.placeholder_type == 3;
-                self.images_need_repaint |=
-                    image.placeholder_type == 3 || has_backdrop_placeholder(&image);
+                self.images_need_repaint |= has_backdrop_placeholder(&image)
+                    || (image.placeholder_type == 3 && !image.in_motion_subtree);
             }
             if captured_images.contains(&key) {
                 let fading = self

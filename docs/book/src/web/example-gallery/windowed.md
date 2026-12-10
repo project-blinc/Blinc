@@ -10,6 +10,6 @@ Features demonstrated:
 
 <div class="blinc-example" data-example="windowed" data-title="Blinc windowed example"></div>
 
-> **Tip:** Some demos are best viewed in a full browser window. Click "Open in a new tab" below for the full experience.
+To give the demo more room, open it in a new tab.
 
 [Open in a new tab](../../examples/windowed/index.html) · [View source on GitHub](https://github.com/project-blinc/Blinc/blob/main/examples/blinc_app_examples/examples/windowed.rs)

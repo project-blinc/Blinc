@@ -40,9 +40,13 @@ pub(crate) struct WindowState {
     pub build_scope: blinc_core::owner::BuildScope,
     /// Whether layout needs recomputing
     pub needs_relayout: bool,
-    /// The window changed size since the last build: the build runs again and its diff is merged
-    /// into the tree that is there, which is laid out for the new size.
+    /// The window changed size since the last frame. The build runs again and its diff is merged
+    /// into the tree that is there, which is laid out for the new size. Without a build
+    /// (`rebuild_on_resize` is off), the tree is laid out as it stands.
     pub resized: bool,
+    /// Whether a resize runs the build closure. `false` lets a resize that crosses no `@media`
+    /// breakpoint lay the tree out without building.
+    pub rebuild_on_resize: bool,
     /// When the window last changed size. Frames drawn soon after it are presented in the
     /// same transaction as the resize.
     pub last_resized_at: Option<std::time::Instant>,
@@ -169,6 +173,7 @@ impl WindowState {
             build_scope: blinc_core::owner::BuildScope::new(),
             needs_relayout: false,
             resized: false,
+            rebuild_on_resize: true,
             last_resized_at: None,
             presenting_in_transaction: false,
             hot_reload_restyle: false,

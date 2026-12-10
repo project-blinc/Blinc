@@ -59,7 +59,7 @@ impl WindowsTheme {
                 text_secondary: Color::from_hex(0x616161), // 75% opacity equiv
                 text_tertiary: Color::from_hex(0x8A8A8A), // 60% opacity equiv
                 text_inverse: Color::WHITE,
-                text_link: Color::from_hex(0x0078D4),
+                text_link: Color::from_hex(0x0071C7),
 
                 // Borders
                 border: Color::rgba(0.0, 0.0, 0.0, 0.08), // CardStrokeColorDefault

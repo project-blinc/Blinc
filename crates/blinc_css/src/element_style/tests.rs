@@ -406,10 +406,10 @@ fn test_css_macro_position_inset() {
         z-index: 5;
     };
     assert_eq!(s.position, Some(StylePosition::Absolute));
-    assert_eq!(s.top, Some(10.0));
-    assert_eq!(s.right, Some(20.0));
-    assert_eq!(s.bottom, Some(30.0));
-    assert_eq!(s.left, Some(40.0));
+    assert_eq!(s.top, Some(SideLength::Px(10.0)));
+    assert_eq!(s.right, Some(SideLength::Px(20.0)));
+    assert_eq!(s.bottom, Some(SideLength::Px(30.0)));
+    assert_eq!(s.left, Some(SideLength::Px(40.0)));
     assert_eq!(s.z_index, Some(5));
 }
 
@@ -423,10 +423,10 @@ fn test_style_macro_position_inset() {
     };
     assert_eq!(s.position, Some(StylePosition::Relative));
     // inset overrides top
-    assert_eq!(s.top, Some(0.0));
-    assert_eq!(s.right, Some(0.0));
-    assert_eq!(s.bottom, Some(0.0));
-    assert_eq!(s.left, Some(0.0));
+    assert_eq!(s.top, Some(SideLength::Px(0.0)));
+    assert_eq!(s.right, Some(SideLength::Px(0.0)));
+    assert_eq!(s.bottom, Some(SideLength::Px(0.0)));
+    assert_eq!(s.left, Some(SideLength::Px(0.0)));
     assert_eq!(s.z_index, Some(10));
 }
 
@@ -638,10 +638,10 @@ fn test_css_macro_inset() {
     let s = css_style! {
         inset: 10.0;
     };
-    assert_eq!(s.top, Some(10.0));
-    assert_eq!(s.right, Some(10.0));
-    assert_eq!(s.bottom, Some(10.0));
-    assert_eq!(s.left, Some(10.0));
+    assert_eq!(s.top, Some(SideLength::Px(10.0)));
+    assert_eq!(s.right, Some(SideLength::Px(10.0)));
+    assert_eq!(s.bottom, Some(SideLength::Px(10.0)));
+    assert_eq!(s.left, Some(SideLength::Px(10.0)));
 }
 
 #[test]
@@ -801,7 +801,10 @@ fn three_value_spacing_shorthand_is_top_horizontal_bottom() {
         .get_class("x")
         .and_then(|s| s.padding)
         .expect("padding");
-    assert_eq!(p.sides(), [Some(8.0), Some(12.0), Some(4.0), Some(12.0)]);
+    assert_eq!(
+        p.sides(),
+        [8.0, 12.0, 4.0, 12.0].map(|px| Some(SideLength::Px(px)))
+    );
 }
 
 #[test]
@@ -910,4 +913,59 @@ fn border_radius_takes_one_to_four_corner_values() {
     assert_eq!(r("a"), (0.0, 0.0, 24.0, 24.0));
     assert_eq!(r("b"), (4.0, 8.0, 4.0, 8.0));
     assert_eq!(r("c"), (4.0, 8.0, 12.0, 8.0));
+}
+
+#[test]
+fn percent_calcs_compare_by_form_and_expressions_by_identity() {
+    use crate::calc::{CalcContext, parse_calc};
+    use crate::element_style::{PercentCalc, PercentExpr};
+
+    let linear = PercentCalc::linear(0.5, 4.0);
+    assert_eq!(linear, PercentCalc::linear(0.5, 4.0));
+    assert_ne!(linear, PercentCalc::linear(0.6, 4.0));
+    assert_ne!(linear, PercentCalc::linear(0.5, 5.0));
+
+    let made = |source: &str| {
+        PercentCalc::Expr(PercentExpr::intern(
+            parse_calc(source).unwrap(),
+            &CalcContext::default(),
+        ))
+    };
+    assert_eq!(made("min(50%, 300px)"), made("min(50%, 300px)"));
+    assert_ne!(made("min(50%, 300px)"), made("min(50%, 301px)"));
+    assert_ne!(made("min(50%, 300px)"), linear);
+}
+
+#[test]
+fn an_expression_keeps_its_font_units_and_takes_the_window_when_it_is_resolved() {
+    use crate::calc::{CalcContext, parse_calc};
+    use crate::element_style::{PercentCalc, PercentExpr};
+
+    let with_font = |font_size, source: &str| {
+        let ctx = CalcContext {
+            font_size,
+            ..CalcContext::default()
+        };
+        PercentCalc::Expr(PercentExpr::intern(parse_calc(source).unwrap(), &ctx))
+    };
+    assert_ne!(
+        with_font(16.0, "min(50%, 2em)"),
+        with_font(20.0, "min(50%, 2em)")
+    );
+    assert_eq!(
+        with_font(16.0, "min(50%, 2em)").resolve(1000.0, (0.0, 0.0)),
+        32.0
+    );
+    assert_eq!(
+        with_font(20.0, "min(50%, 2em)").resolve(1000.0, (0.0, 0.0)),
+        40.0
+    );
+
+    let by_window = with_font(16.0, "min(50%, 10vw)");
+    assert_eq!(by_window, with_font(16.0, "min(50%, 10vw)"));
+    assert_eq!(by_window.resolve(1000.0, (800.0, 600.0)), 80.0);
+    assert_eq!(by_window.resolve(1000.0, (2000.0, 600.0)), 200.0);
+    assert!(by_window.uses_viewport());
+    assert!(!with_font(16.0, "min(50%, 10px)").uses_viewport());
+    assert!(!PercentCalc::linear(0.5, 4.0).uses_viewport());
 }

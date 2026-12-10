@@ -28,6 +28,7 @@ pub mod diff;
 pub mod element_type;
 pub mod entry;
 pub mod regions;
+pub mod stored_hashes;
 pub mod subtree;
 pub mod text;
 

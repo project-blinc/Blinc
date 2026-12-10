@@ -2,6 +2,7 @@
 //! crate and its dependencies are linked once rather than once per file.
 
 mod animation_paths;
+mod border_sides;
 mod box_shadow_inset;
 mod build_scope;
 mod canvas_order;
@@ -65,12 +66,14 @@ mod hidden_content_culling;
 mod hover_follows_content;
 mod keyboard_nav;
 mod layout_widget_rules;
+mod media_queries;
 mod menubar_hover_scroll;
 mod nested_clips;
 mod overlay_css_active;
 mod overlay_owners;
 mod plain_shader_parity;
 mod resize;
+mod resize_without_build;
 mod scroll_content_clip;
 mod scroll_momentum;
 mod scroll_paint_stale;
@@ -79,4 +82,5 @@ mod shadow_current_color;
 mod stateful_ids;
 mod style_pass_cost;
 mod text_word_spacing;
+mod theme_probes;
 mod virtual_list_gap;

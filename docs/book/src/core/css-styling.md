@@ -1,6 +1,6 @@
 # CSS Styling
 
-Blinc includes a full-featured CSS engine that lets you style your UI with familiar CSS syntax. Write stylesheets with selectors, animations, transitions, filters, 3D transforms, and more — then apply them with a single `ctx.add_css()` call.
+Load a stylesheet with `ctx.add_css()`. To target an element from CSS, give it an ID with `.id()` or a class with `.class()` in Rust.
 
 ## Quick Start
 
@@ -37,11 +37,10 @@ fn build_ui(_ctx: &WindowedContext) -> impl ElementBuilder {
 }
 ```
 
-Rust code defines **structure**. CSS defines **style**.
-
-For replaceable sources, `ctx.set_css("app", css)` replaces one named
-stylesheet instead of appending rules. With the opt-in `css-hot-reload`
-feature, `ctx.watch_css("app", path)` reloads a file in debug desktop builds.
+The example loads the stylesheet once because `ctx.add_css()` appends rules on
+each call. Use `ctx.set_css("app", css)` to replace a stylesheet by name. With
+the `css-hot-reload` feature, `ctx.watch_css("app", path)` reloads a file in
+debug desktop builds.
 See [CSS hot reloading](../advanced/hot-reload.md#css-files) for setup and
 embedded release styles.
 
@@ -65,6 +64,7 @@ embedded release styles.
 - [CSS Variables](#css-variables)
 - [Theme Integration](#theme-integration)
 - [Form Styling](#form-styling)
+- [Media Queries](#media-queries)
 - [Length Units](#length-units)
 - [Error Handling](#error-handling)
 - [Scoped Style Macros](#scoped-style-macros)
@@ -75,11 +75,9 @@ embedded release styles.
 
 ## Selectors
 
-Blinc supports a wide range of CSS selectors — from simple IDs to complex combinators.
-
 ### ID Selectors
 
-The most common way to target elements. Attach an `id` in Rust, then style it in CSS:
+Set the element ID in Rust and match it with `#id` in CSS.
 
 ```rust
 div().id("card")        // Rust
@@ -91,7 +89,7 @@ div().id("card")        // Rust
 
 ### Class Selectors
 
-Assign CSS classes with `.class()` in Rust:
+Assign classes with `.class()` in Rust and match them with `.class-name` in CSS.
 
 ```rust
 div().class("icon-wrapper")
@@ -110,7 +108,7 @@ div().class("icon-wrapper")
 
 ### Type / Tag Selectors
 
-Target elements by tag name (primarily used for SVG sub-elements):
+Use a tag selector to match elements such as `path` and `circle` inside an SVG.
 
 ```css
 svg { stroke: #ffffff; fill: none; stroke-width: 2.5; }
@@ -127,7 +125,7 @@ rect { fill: #fef3c7; stroke: #f59e0b; }
 
 ### Pseudo-Classes (States)
 
-Interactive states are matched automatically based on user input:
+Blinc matches these pseudo-classes as the element's state changes.
 
 ```css
 #button:hover   { transform: scale(1.02); }
@@ -170,7 +168,7 @@ Interactive states are matched automatically based on user input:
 
 ### Combinators
 
-Chain selectors for precise targeting:
+Use combinators to match elements by their relationship to other elements.
 
 ```css
 /* Child combinator — direct children only */
@@ -188,7 +186,7 @@ Chain selectors for precise targeting:
 
 ### Complex Selectors
 
-Combine any of the above:
+You can combine an ID, a class, and a pseudo-class in the same selector.
 
 ```css
 #card:hover > .title { color: #ffffff; }
@@ -203,10 +201,12 @@ Combine any of the above:
 
 ### Background
 
-Supports solid colors, gradients, and image URLs. A colour is a hex value in 3, 4, 6 or 8 digits,
-`rgb()` or `rgba()`, `hsl()` or `hsla()` (the comma form, or the space form with `/ alpha`), one of
-CSS's named colours, or `color-mix(in srgb, …)`. `rgb()` components are 0 to 255, so `rgb(1, 1, 1)`
-is nearly black, not white; percentages are read as percentages.
+Use `background` for a solid color, gradient, or image URL. For solid colors,
+Blinc accepts 3-, 4-, 6-, and 8-digit hex values, CSS named colors, and
+`color-mix(in srgb, …)`. It also accepts `rgb()`, `rgba()`, `hsl()`, and `hsla()`
+with comma-separated arguments or space-separated arguments and `/ alpha`.
+In `rgb()`, numbers use the 0 to 255 scale, while percentages use the 0% to
+100% scale. For example, `rgb(1, 1, 1)` is nearly black.
 
 ```css
 /* Solid colors */
@@ -246,7 +246,8 @@ is nearly black, not white; percentages are read as percentages.
 
 ### Corner Shape
 
-Controls the shape of rounded corners using superellipse exponents. Instead of the standard circular arc, you can create beveled, squircle, scooped, or notched corners.
+`border-radius` sets the size of a corner. `corner-shape` sets its profile,
+from a circular arc to a bevel, squircle, scoop, or notch.
 
 ```css
 /* Uniform shape for all corners */
@@ -279,10 +280,11 @@ div().corner_bevel()                                       // Preset: bevel
 div().corner_scoop()                                       // Preset: scoop
 ```
 
-A theme can smooth corners. For example, the Hybrid theme draws large corners as squircles. This
-applies only to an element that sets no corner shape. A shape that you set, round included, stays.
+The theme supplies a default when the element has no explicit corner shape.
+For example, the Hybrid theme uses squircles for large corners. Set an explicit
+shape, including `round`, to override that default.
 
-Corner shape is animatable via transitions and keyframes:
+Animate `corner-shape` with a transition or `@keyframes`.
 
 ```css
 #card {
@@ -295,8 +297,9 @@ Corner shape is animatable via transitions and keyframes:
 }
 ```
 
-An animation draws each shape that it gives, round included. If an element sets no corner shape,
-a transition starts at the corners that the theme draws, and it ends at them.
+Keyframes use the corner shapes they specify, including `round`. If either end
+of a transition leaves `corner-shape` unset, Blinc uses the theme default for
+that end.
 
 ### Border
 
@@ -363,7 +366,7 @@ outer layers removes an inset set by the base rule.
 
 ## Layout Properties
 
-All standard flexbox layout properties can be set from CSS:
+Blinc reads the following sizing, spacing, and flexbox properties from CSS.
 
 ### Sizing
 
@@ -437,7 +440,8 @@ All standard flexbox layout properties can be set from CSS:
 
 ### Overflow Fade
 
-Replaces the hard clip at overflow boundaries with a smooth fade-to-transparent ramp. Each edge can have an independent fade distance in pixels.
+`overflow-fade` fades clipped content to transparent near the edge of its
+container. Set the fade distance in pixels for each edge.
 
 ```css
 /* Uniform: all 4 edges fade over 24px */
@@ -459,7 +463,7 @@ div().overflow_fade_x(16.0)                            // Horizontal only (left 
 div().overflow_fade_edges(24.0, 0.0, 24.0, 0.0)       // Per-edge: top, right, bottom, left
 ```
 
-Overflow fade is animatable — combine with transitions for hover-triggered soft edges:
+To fade the edges on hover, add a transition for `overflow-fade`.
 
 ```css
 #container {
@@ -501,7 +505,10 @@ Overflow fade is animatable — combine with transitions for hover-triggered sof
 }
 ```
 
-Text takes `letter-spacing` and `word-spacing` from its own rule or from a container around it. A `.letter_spacing(..)` or `.word_spacing(..)` call on the text wins over a container. `rich_text` does not follow these properties yet.
+Text can inherit `letter-spacing` and `word-spacing` from a container. A rule
+on the text itself or a `.letter_spacing(..)` or `.word_spacing(..)` call
+overrides the inherited value. These properties apply to plain text. Support
+for `rich_text` is pending.
 
 ---
 
@@ -543,7 +550,8 @@ Chain multiple transforms in a single property:
 
 ## Transitions
 
-Smoothly animate property changes on state transitions (e.g., hover):
+Use `transition` to animate a property when its value changes. This card
+animates its transform, shadow, and background on hover.
 
 ```css
 #card {
@@ -578,18 +586,14 @@ transition-timing-function: ease-in-out;
 transition-delay: 100ms;
 ```
 
-Behaves as it does on the web:
-
-- With no property named, `transition: 200ms` means `all`.
+- Omit the property name to apply the transition to `all`.
 - Each property runs over its own duration, delay and timing function.
-- The last entry that names a property governs it, so `all 100ms, opacity 400ms` gives `opacity` 400ms.
-- A shorthand or per-side name covers what it animates: `background-color`, `border-top-color`, `padding-left`, `translate`, `inset`, `outline`.
+- The last matching entry wins. In `all 100ms, opacity 400ms`, opacity takes 400ms.
+- A shorthand such as `inset` or `outline` covers its constituent properties. You can also target `padding-left`, `border-top-color`, `background-color`, or `translate` directly.
 - A transition that is running keeps going when a different property changes.
-- A layout property bound to a signal (`.w(..)`, `.h(..)`, `.flex_grow_value(..)`) eases to each new value by the element's `transition`, as a change of rule does. Without one it lands at once.
+- Signal-bound layout properties such as `.w(..)`, `.h(..)`, and `.flex_grow_value(..)` use the same transitions as stylesheet changes. Without a matching transition, the new value takes effect immediately.
 
 ### Animatable Properties
-
-Almost every visual and layout property can be transitioned:
 
 - **Visual**: `opacity`, `background`, `border-color`, `border-width`, `border-radius`, `corner-shape`, `box-shadow`, `text-shadow`, `outline-color`, `outline-width`
 - **Transform**: `transform` (rotate, scale, translate, skew)
@@ -612,7 +616,8 @@ Almost every visual and layout property can be transitioned:
 
 ### Layout Transitions
 
-Layout properties animate with automatic layout recalculation:
+When a transition changes a layout property, Blinc recalculates layout at
+each animation step.
 
 ```css
 #panel {
@@ -758,7 +763,8 @@ uses. `High` is the closest to an exact blur and costs the most.
 
 ## Backdrop Filters & Glass Effects
 
-Apply effects to the area behind an element — essential for glassmorphism:
+`backdrop-filter` applies effects to the pixels behind an element. Blur and
+tint can give a translucent surface a frosted-glass appearance.
 
 ```css
 /* Simple blur: a Gaussian of 12 px, as for `filter` */
@@ -791,16 +797,17 @@ a `BlurQuality` for a backdrop. CSS rules use `Medium`.
 
 ### Liquid Glass Rim
 
-The rim of liquid glass bends what is behind it. Three values shape the rim. You
-can set them in `liquid-glass()` or as properties of their own.
+The liquid glass rim refracts the backdrop near the edge of the element.
+Set the rim parameters in `liquid-glass()` or as separate properties.
 
 | In `liquid-glass()` | Property | Values | Default |
 |---------------------|----------|--------|---------|
-| `aberration()` | `glass-aberration` | 0 to 1, or 0% to 100%. How far red and blue part at the rim. | 0 |
-| `bevel()` | `glass-bevel` | The width and strength of the rim: 0 to 1, or 0% to 100%. 0 removes the rim. | 1 |
+| `aberration()` | `glass-aberration` | Color separation at the rim, from 0 to 1 or 0% to 100%. | 0 |
+| `bevel()` | `glass-bevel` | Rim width and strength, from 0 to 1 or 0% to 100%. A value of 0 removes the rim. | 1 |
 | a negative `bevel()` | `glass-curvature` | `outset` or `inset`. `inset` curves the rim inward. | `outset` |
 
-`bevel()` takes -1 to 1, because the sign gives the curve.
+Inside `liquid-glass()`, `bevel()` accepts values from -1 to 1. A negative
+value curves the rim inward.
 
 ```css
 #lens {
@@ -817,10 +824,9 @@ can set them in `liquid-glass()` or as properties of their own.
 }
 ```
 
-The properties change the glass that the element already has. A
-`backdrop-filter: blur()` has no liquid rim, so they do not show on it. You can
-animate `glass-aberration` and `glass-bevel` with a transition or with
-`@keyframes`. A `transition` of `backdrop-filter` also covers them.
+These properties require a `liquid-glass()` backdrop filter. Animate
+`glass-aberration` and `glass-bevel` directly with `transition` or `@keyframes`.
+A transition on `backdrop-filter` also covers both properties.
 
 ### Backdrop Filter Transitions
 
@@ -927,7 +933,7 @@ Apply gradient masks to fade or reveal parts of an element:
 
 ## SVG Styling
 
-Style SVG elements using CSS — including fills, strokes, and path animations.
+CSS can set SVG fills and strokes and animate SVG paths.
 
 ### SVG Properties
 
@@ -1033,7 +1039,8 @@ This enables complex effects like hamburger-to-X menu icon animations:
 
 ## 3D Shapes & Lighting
 
-Blinc can render 3D SDF shapes directly via CSS — no mesh files needed.
+Use CSS to define 3D shapes that Blinc renders with signed distance fields
+(SDFs). Blinc generates these shapes without a mesh asset.
 
 ### 3D Shape Properties
 
@@ -1143,8 +1150,9 @@ if let Some(value) = stylesheet.get_variable("brand-color") {
 
 ## Theme Integration
 
-The theme's design tokens are `:root` variables, so a rule reads them with `var()` and they follow
-the current app theme and colour scheme:
+Use `var()` to read theme tokens such as `--primary` and `--radius-lg`. Blinc
+exposes them as `:root` variables and updates them with the app's theme and
+color scheme.
 
 ```css
 #card {
@@ -1163,13 +1171,14 @@ the current app theme and colour scheme:
 }
 ```
 
-The variables are published by the app's theme (`ThemeState::to_css_variable_map()`) and by the
-user-agent stylesheet, and a `--shadow-*` variable is the real `box-shadow` list, so it can be
-used anywhere a shadow can. The `theme()` function that earlier versions had is gone.
+The user-agent stylesheet and `ThemeState::to_css_variable_map()` provide
+these variables. Each `--shadow-*` variable contains a `box-shadow` value.
+If you are updating an older stylesheet, replace `theme()` with `var()`.
 
 ### Available Theme Tokens
 
-Each is the variable of that name, `--primary`, `--radius-lg`, `--shadow-md`.
+Prefix each token name with `--` to get the variable name. For example, use
+`var(--primary)` for `primary`.
 
 **Colors:**
 
@@ -1268,6 +1277,165 @@ Control how images fill their container:
 
 ---
 
+## Media Queries
+
+Rules inside `@media` apply while the query matches. Queries use the window's
+width and height in logical pixels, the same units as CSS pixels. They can
+also test features such as pointer type and color scheme.
+
+```css
+.row { flex-direction: column; }
+
+@media (min-width: 700px) {
+    .row { flex-direction: row; }
+}
+
+@media (min-width: 1000px) and (orientation: landscape) {
+    .page { padding: 32px; }
+}
+```
+
+Use `@media` to change the layout without reading `ctx.width` in the build
+function. That lets Blinc skip the build on some resizes. See
+[Resizing](#resizing) for the configuration and run `media_queries_demo` to try it.
+
+```bash
+cargo run -p blinc_app_examples --example media_queries_demo --release
+```
+
+`@media` works in any stylesheet Blinc parses, such as one passed to `ctx.add_css`.
+
+### Queries
+
+- Use `all` or `screen` as the media type. Other types, such as `print`, never match. Blinc accepts `only` and ignores it.
+- Query `width`, `height`, `aspect-ratio`, or `orientation`. For the first three, `min-` and `max-` include the boundary value. For example, `(min-width: 600px)` matches exactly 600px. Write an aspect ratio as a number or a fraction such as `16/9`.
+- Use comparisons such as `(width >= 600px)` and `(400px <= width <= 700px)`.
+- Combine queries with `and`, `or`, and `not`. Use parentheses to group expressions. A comma between queries means `or`.
+- Query `hover`, `pointer`, `resolution`, `prefers-color-scheme`, and `prefers-reduced-motion`. `resolution` also accepts `min-` and `max-`. `any-hover` and `any-pointer` behave like `hover` and `pointer`. See [device features](#the-device) for the source of each value.
+- Use `px`, `em`, `rem`, `pt`, `pc`, `in`, `cm`, or `mm` for lengths. One `em` or `rem` is 16px. For resolution, use `dppx`, `x`, `dpi`, or `dpcm`. For example, `1dppx`, `1x`, and `96dpi` are equivalent.
+
+Unknown features never match, even with `not`. For example, neither
+`(color-gamut: p3)` nor `not (color-gamut: p3)` matches. A feature that the
+device does not report also never matches. If a query fails to parse, Blinc
+warns and skips that block. The rest of the stylesheet still applies.
+
+### Device features { #the-device }
+
+- `hover` and `pointer` default to `hover` and `fine` on desktop, and `none` and `coarse` on mobile. On the web, the browser supplies both values.
+- `resolution` uses the scale factor, which is the number of device pixels per logical pixel. A scale factor of 2 is `2dppx`.
+- `prefers-color-scheme` uses the app's theme. The theme follows the system until the app sets a color scheme.
+- Blinc reads `prefers-reduced-motion` at startup on macOS, on Linux with GNOME settings, and in the browser. Windows, iOS, and Android leave this value unset.
+
+```css
+.card { background: #ffffff; }
+@media (prefers-color-scheme: dark) { .card { background: #23253a; } }
+@media (pointer: coarse) { .button { min-height: 48px; } }
+@media (prefers-reduced-motion: reduce) { .card { transition: none; } }
+```
+
+When the theme changes its color scheme, the window builds the page again with the rules of the new scheme.
+
+### Nested queries { #blocks-in-blocks }
+
+Nest one `@media` block inside another to apply rules only when both queries
+match. You can also put `@media` inside `@layer`.
+
+```css
+@media (min-width: 700px) {
+    .row { flex-direction: row; }
+    @media (pointer: coarse) { .button { min-height: 48px; } }
+}
+```
+
+Rules inside `@media` keep the precedence of their enclosing `@layer`. In
+this example, the unlayered `.card` rule sets the padding to `4px` at every
+width.
+
+```css
+.card { padding: 4px; }   /* The application's rule wins over both paddings below */
+@layer card {
+    .card { padding: 8px; }
+    @media (min-width: 700px) { .card { padding: 16px; } }
+}
+```
+
+### Variables
+
+A matching `@media` block can override a `:root` variable anywhere in the
+same stylesheet. When two matching blocks set the same variable, the later
+block wins.
+
+```css
+:root { --gap: 8px; }
+.card { padding: var(--gap); }
+@media (min-width: 700px) { :root { --gap: 24px; } }
+```
+
+### Order
+
+`@media` does not change selector specificity. For rules with equal
+specificity in the same layer, the later rule wins.
+
+```css
+.card { padding: 8px; }
+@media (min-width: 700px) { .card { padding: 16px; } }
+.card { padding: 4px; }   /* wins at every width */
+```
+
+### Resizing
+
+A breakpoint is a window size at which a query starts or stops matching.
+When a resize crosses a breakpoint, Blinc rebuilds the tree and preserves
+scroll positions. Changes to device features such as color scheme also
+trigger a rebuild if they change which queries match.
+
+By default, between breakpoints, Blinc runs the build function and merges
+the result into the existing tree. If your build function does not read
+`ctx.width` or `ctx.height`, set `rebuild_on_resize` to `false` to skip that
+build.
+
+```rust
+let config = WindowConfig {
+    rebuild_on_resize: false,
+    ..Default::default()
+};
+```
+
+With this option, Blinc updates the root size and runs layout on the existing
+tree. Percentage sizes and flex layouts adjust to the new size. Values
+computed from `ctx.width` or `ctx.height` in the build function stay at
+their last built values. Blinc still runs the build while an overlay or toast
+is visible because its layer depends on the window size.
+
+### Embedding
+
+If you host your own `RenderTree`, call `RenderTree::set_viewport` with the
+window size before applying styles. Media queries only match after you set
+the viewport. If the call returns `true`, the matching blocks changed and
+your runner needs to rebuild the tree.
+
+If your build function does not depend on the window size, call
+`RenderTree::resize_in_place(width, height)` to try a layout-only resize.
+It returns `true` if it updated the size and ran layout. If it returns
+`false`, it recorded the new size and your runner needs to rebuild the tree.
+
+Pass a `MediaEnvironment` to `RenderTree::set_media_environment` to set the
+pointer capabilities, pixel density, color scheme, and motion preference.
+Leave fields unset when the device does not report them. Like
+`set_viewport`, this method returns `true` if the matching blocks changed.
+
+Blinc windows use `blinc_app::media_environment(scale_factor)` to construct
+this value. For a headless test, set the device features with
+`Headless::set_media_environment` from `blinc_recorder`. Device queries stay
+unmatched until you supply the values.
+
+### Limits
+
+- A change in the matching blocks builds a new tree. See [Resizing](#resizing).
+- When Blinc does not know a feature, such as `color-gamut` or `prefers-contrast`, a query on it never matches, and neither does its `not`.
+
+---
+
 ## Length Units
 
 | Unit | Description | Example |
@@ -1285,7 +1453,7 @@ Control how images fill their container:
 
 ## Calc Expressions & Math Functions
 
-Blinc supports CSS `calc()` with full arithmetic, standard CSS math functions, and shader-inspired extensions. Any property that accepts a numeric value can use `calc()`.
+Blinc supports CSS `calc()` with full arithmetic, standard CSS math functions, and shader-inspired extensions. Any property that accepts a numeric value can use `calc()`. A `%` inside it has limits, which [Percentage Values](#percentage-values) lists.
 
 ### Basic Arithmetic
 
@@ -1295,7 +1463,7 @@ Standard `+`, `-`, `*`, `/` with mixed units:
 #panel {
     width: calc(100% - 40px);
     padding: calc(2 * 8px);
-    margin: calc(100% / 3);
+    max-width: calc(100% / 3);
     height: calc(50vh - 20px);
 }
 ```
@@ -1311,6 +1479,18 @@ rotate: calc(45deg + 0.25turn);
 transition-duration: calc(200ms + 0.1s);
 ```
 
+A `vw` or `vh` length is a share of the window size. For example, `1vw` is 1% of the window width.
+
+Blinc recalculates `vw` and `vh` during layout for `width`, `height`,
+`min-width`, `max-width`, `min-height`, `max-height`, `flex-basis`, `padding`,
+`margin`, `gap`, `top`, `right`, `bottom`, and `left`. You can use these units
+for those properties in stylesheets that load before the window exists.
+
+For other properties, such as `font-size`, `border-radius`, `letter-spacing`,
+and `border-width`, Blinc resolves `vw` and `vh` when it reads the stylesheet.
+The value stays fixed on resize. If the window does not exist when Blinc
+reads the stylesheet, Blinc reports an error and drops the declaration.
+
 Multiply unitless values by a unit literal to produce a dimension:
 
 ```css
@@ -1325,21 +1505,25 @@ rotate: calc(env(pointer-x) * 25deg);
 
 | Function | Syntax | Description |
 | --- | --- | --- |
-| `min` | `min(a, b)` | Smaller of two values |
-| `max` | `max(a, b)` | Larger of two values |
+| `min` | `min(a, b, ...)` | Smallest of one or more values |
+| `max` | `max(a, b, ...)` | Largest of one or more values |
 | `clamp` | `clamp(min, val, max)` | Constrain value to range |
+
+You can use a math function directly as a property value, or inside `calc()`. If the `min` of `clamp()` is above its `max`, the `min` wins, as in CSS.
 
 ```css
 #card {
     width: clamp(200px, 50%, 600px);
-    font-size: min(2em, 24px);
+    font-size: max(14px, 1rem);
     padding: max(8px, 2%);
 }
 ```
 
+A `%` inside these functions means what it means elsewhere: the property decides which size it is a share of, as [Percentage Values](#percentage-values) describes.
+
 ### Blinc Extension Functions
 
-These shader-inspired functions are available inside `calc()` for expressive, animation-friendly math:
+Blinc adds four functions you can use inside `calc()`.
 
 #### `mix(a, b, t)` — Linear Interpolation
 
@@ -1355,9 +1539,11 @@ border-radius: calc(mix(4, 48, env(pointer-inside)) * 1px);
 
 #### `smoothstep(edge0, edge1, x)` — Hermite Interpolation
 
-Returns a smooth 0→1 S-curve. Result is 0 when `x <= edge0`, 1 when `x >= edge1`, and smoothly interpolated between. Uses the Hermite formula: `t*t*(3 - 2*t)`.
+When `edge0 < edge1`, the result is 0 at or below `edge0` and 1 at or above
+`edge1`. Between the edges, it follows the Hermite curve `t*t*(3 - 2*t)`.
 
-When `edge0 > edge1`, the curve inverts — useful for proximity effects (1 when close, 0 when far):
+Pass the larger edge first to invert the curve. For example, a proximity
+effect can return 1 near the pointer and fade to 0 as the distance increases.
 
 ```css
 /* Fade in as pointer approaches (distance 1.8→0 maps to opacity 0→1) */
@@ -1401,18 +1587,82 @@ See the [Pointer Query](../advanced/pointer-query.md) chapter for the full list 
 
 ### Percentage Values
 
-`%` in calc resolves against the parent dimension (width for horizontal properties, height for vertical):
+A percentage resolves against a size that depends on the property. Use
+`calc()` to combine a percentage with a fixed length.
+
+- `width`, `min-width` and `max-width`: the width of the parent.
+- `height`, `min-height` and `max-height`: the height of the parent.
+- `flex-basis`: the size of the parent along the flex direction, which is its width for a row and its height for a column.
+- `padding` and `margin`, on every side including top and bottom: the width of the parent, as in CSS.
+- `left` and `right`: the width of the parent. `top` and `bottom`: its height. A sticky element is an exception, described at the end of this section.
+- `column-gap`: the content width of the container that sets the gap, which is its width without padding. `row-gap`: its content height. `gap` sets both.
+
+Blinc works out a percentage each time it lays out the page. For example, a box with `width: 50%` stays half as wide as its parent when the window is resized.
+
+If you use a percentage for `row-gap`, give the container a definite height,
+such as `height: 200px`. Without one, the gap has no reliable basis for its
+calculation, and Blinc does not report an error.
 
 ```css
-width: calc(50% - 20px);
-margin-left: calc(100% / 6);
+.panel {
+    width: calc(50% - 20px);
+    padding: 5%;
+    margin-left: calc(10% + 4px);
+    display: flex;
+    column-gap: 2%;
+}
+
+.card {
+    position: relative;
+}
+
+.badge {
+    position: absolute;  /* a child of .card */
+    top: 50%;
+    left: calc(100% - 8px);
+}
 ```
+
+A `calc()` or a math function can hold a percentage in the ways CSS allows. You can add and subtract, and you can multiply or divide by a number that has no unit. You can also choose between values with `min()`, `max()` and `clamp()`. These all work:
+
+```css
+width: calc(100% - 40px);
+width: min(50%, 300px);
+width: clamp(200px, 50%, 600px);
+padding: max(8px, 2%);
+```
+
+Blinc reports an error in these cases:
+
+- You multiply or divide two percentages.
+- You pass a percentage to `mix()`, `smoothstep()`, `step()`, or `remap()`.
+- You combine a percentage with an [`env()`](../advanced/pointer-query.md) pointer variable in the same `calc()` expression.
+
+For example:
+
+```css
+width: calc(50% * 50%);        /* error */
+width: calc(100px / 50%);      /* error */
+width: calc(mix(0, 1, 50%) * 100px);  /* error */
+```
+
+Blinc drops the invalid declaration and applies the rest of the rule.
+`Stylesheet::parse_with_errors` returns the diagnostic. See
+[Error Handling](#error-handling).
+
+`border-width` takes no percentage, as in CSS, so a `%` in it is an error too.
+
+A percentage has no effect, and gives no error, in these two places:
+
+- Keyframes and transitions animate pixel lengths only. A percentage in a keyframe is not animated.
+- On a `position: sticky` element, `top` is a distance in pixels from the top of the scroll container. The element scrolls until it reaches that distance and then stays there. When `top` is a percentage, it does not set a distance, so the element scrolls away like any other. `bottom`, `left` and `right` have no effect, with any value.
 
 ---
 
 ## Error Handling
 
-The CSS parser is resilient — it collects errors without stopping:
+Use `Stylesheet::parse_with_errors` to collect CSS diagnostics and keep
+valid declarations.
 
 ```rust
 let result = Stylesheet::parse_with_errors(css);
@@ -1426,7 +1676,7 @@ if result.has_errors() {
 let style = result.stylesheet.get("card").unwrap();
 ```
 
-Individual errors include line/column information:
+Each error includes the line and column of the problem.
 
 ```rust
 for error in &result.errors {
@@ -1439,20 +1689,20 @@ for error in &result.errors {
 
 ## Scoped Style Macros
 
-Blinc provides three macros for styling in Rust. `css_style!` and `style!` build a single `ElementStyle` value, which is ideal for programmatic, scoped styling where you need dynamic values or conditional logic. `css!` builds a whole `Stylesheet` of class rules, described in the next section.
-
-`css_style!` and `style!` produce the same `ElementStyle` type and support all the same properties. The difference is syntax:
+Use `css_style!` or `style!` to build an `ElementStyle` with Rust values.
+Both support the same properties. Use `css!` to write a complete stylesheet
+in a Rust source file.
 
 | | `css_style!` | `style!` |
 |---|---|---|
 | **Naming** | CSS hyphens (`border-radius`) | Rust underscores (`rounded`) |
 | **Separator** | Semicolons | Commas |
 | **Enum values** | Literal keywords (`position: absolute;`) | Rust expressions (`position: StylePosition::Absolute`) |
-| **Best for** | Developers from CSS/web | Rust-native code |
 
 ### Stylesheets in Rust: `css!`
 
-`css!` takes CSS text and returns a `Stylesheet`, so one declaration can define several classes, with pseudo-classes, like a `.css` file:
+`css!` parses a string literal into a `Stylesheet`. The string can contain
+the same class rules and pseudo-classes as a `.css` file.
 
 ```rust
 let sheet = css!(r#"
@@ -1462,15 +1712,24 @@ let sheet = css!(r#"
 "#);
 ```
 
-The argument is a string literal because CSS is not Rust token syntax: a hex colour such as `#1a2b3c` does not survive the Rust lexer, so use a raw string. A stylesheet that fails to parse panics when it is first built. `css!` is the macro form of `Stylesheet::parse`.
+Use a raw string so the Rust compiler passes CSS syntax such as `#1a2b3c`
+through as text. `css!` calls `Stylesheet::parse` and panics when the
+stylesheet fails to parse.
 
-Applying a single `ElementStyle` with `Div::style(&style)` makes it the element's local stylesheet. It is recorded as the element's default tier: an application stylesheet rule overrides it, and a later fluent call such as `.bg()` takes the property over. `Div::set_style` is the element's own write.
+`Div::style(&style)` sets defaults for an element. An application stylesheet
+rule can override those defaults. Call builder methods such as `.bg()`
+after `.style()` to override individual properties. Use `Div::set_style`
+to update the element's own properties in place.
 
-> `css!` used to return a single `ElementStyle`. That form is now `css_style!`; the syntax inside the braces is unchanged.
+> If you used the old `css!` macro to build an `ElementStyle`, rename the
+> call to `css_style!` and keep the arguments inside the braces.
 
 ### Component layers: `@layer`
 
-Rules inside `@layer components { ... }` are a component's own defaults. They sit below every unlayered rule, whatever the specificity or the order the sheets were added in, so an application stylesheet themes a component without matching its selectors. blinc_cn's `CN_STYLES` is such a layer.
+Use `@layer components { ... }` for component defaults, as `blinc_cn` does
+in `CN_STYLES`. Ordinary unlayered rules override those defaults regardless
+of selector specificity or stylesheet order. An application can therefore
+override component styles with a simpler selector.
 
 ```css
 @layer components {
@@ -1480,24 +1739,26 @@ Rules inside `@layer components { ... }` are a component's own defaults. They si
 .card { border-radius: 0; }   /* wins */
 ```
 
-Only the block form is supported, and it is a single level: `@layer a, b;` ordering statements are skipped. Normal Id rules inside a layer are not layered; their important colours retain layer precedence.
+Blinc supports a single level of `@layer` blocks and skips ordering
+statements such as `@layer a, b;`. Ordinary ID rules inside a layer use
+unlayered precedence. Their `!important` color declarations retain layer
+precedence.
 
-### Selected component colours
+### Selected component colors { #selected-component-colours }
 
-Selected, active and checked component colours use `!important` declarations
-to keep their contrast when an application colours ordinary items. A Calendar
-event can be red normally and use the selected day's foreground colour when
-its day is selected. Deselecting restores the application's colour.
+Selected, active, and checked components use `!important` on color
+declarations to preserve contrast. For example, a calendar event styled
+red by the app takes the selected day's foreground color when you select
+that day. Deselect the day to restore the app's color.
 
-Importance is per declaration: protecting `color` leaves properties such as
-padding, corner radius and font size available to ordinary application rules.
-For `background` / `background-color`, `color` and `border-color`, an important
-component-layer declaration wins over unlayered declarations, including
-unlayered important declarations. Within that tier, specificity and source
-order decide. Importance on other properties reports an unsupported-property
-error.
+`!important` applies to one declaration at a time. A protected `color` still
+lets the app override padding, corner radius, and font size. For `background`,
+`background-color`, `color`, and `border-color`, a layered `!important`
+declaration wins over unlayered declarations, even those marked `!important`.
+Within that tier, selector specificity and source order decide. Blinc reports
+an unsupported-property error if you use `!important` on other properties.
 
-Theme variables provide shared selection colours:
+Use theme variables to share selection colors across components.
 
 ```css
 :root {
@@ -1509,8 +1770,8 @@ Theme variables provide shared selection colours:
 }
 ```
 
-For a component variant, place its protected colours in the component layer
-after the default stylesheet:
+For a component variant, place its protected colors in the component layer
+after the default stylesheet.
 
 ```css
 @layer components {
@@ -1521,8 +1782,8 @@ after the default stylesheet:
 }
 ```
 
-Disabled checked controls retain their disabled palette. Colour transitions
-still interpolate to their resolved target.
+Checked controls use their disabled colors when disabled. Color transitions
+still animate to the value that wins in the cascade.
 
 ### Quick Example
 
@@ -1949,7 +2210,7 @@ let s = style! {
 
 ### Conditional & Dynamic Styling
 
-The macros shine when combined with Rust control flow:
+Use Rust expressions to choose values for the style at runtime.
 
 ```rust
 fn card_style(is_selected: bool, scale: f32) -> ElementStyle {
@@ -1972,9 +2233,8 @@ fn card_style(is_selected: bool, scale: f32) -> ElementStyle {
 }
 ```
 
-A class can also follow a signal. `.class_when(name, signal)` adds the
-class while the signal holds; the stylesheet's rules for it apply and stop
-applying in place, with no rebuild:
+Use `.class_when(name, signal)` to add a class while a signal is true. Blinc
+applies or removes the matching styles without rebuilding the element.
 
 ```rust
 let selected = signal(false);
@@ -1999,23 +2259,16 @@ div()
 | **`css!` macro** | A local stylesheet of several classes, written in Rust source |
 | **Builder API** (`.w()`, `.bg()`) | One-off overrides, inline on `Div` builders |
 
-The three approaches compose naturally — CSS provides base styles, macros add scoped overrides, and builder methods fine-tune individual elements.
-
 ---
 
 ## How It Works
 
-Understanding the CSS pipeline helps debug styling issues.
+### Style precedence { #the-three-styling-approaches }
 
-### The Three Styling Approaches
-
-Blinc offers three ways to style elements, in increasing specificity:
-
-1. **Global stylesheet** — `ctx.add_css()` + CSS selectors (recommended for most styling)
-2. **Scoped macros** — `css_style!` / `style!` macros for inline ElementStyle
-3. **Builder API** — `.w()`, `.h()`, `.bg()` etc. for direct property setting
-
-All three can be combined. CSS provides base styles; builder methods add dynamic values.
+Use `.style()` for element defaults and a stylesheet for shared rules.
+Use builder calls such as `.w()`, `.h()`, and `.bg()` to set properties
+directly on an element. The [macro section](#scoped-style-macros) describes
+how these interact with component layers.
 
 ### CSS Pipeline
 
@@ -2034,17 +2287,14 @@ GPU Rendering (SDF shader, image shader, text pipeline)
 
 ### Frame Loop Order
 
-Each frame, CSS processing happens in this order:
+When Blinc builds the tree, it creates the elements, initializes `RenderProps`,
+and applies base styles. CSS properties such as `width`, `padding`, and `gap`
+set inputs for Taffy's layout pass.
 
-1. **Tree build** — Elements are created, `RenderProps` initialized
-2. **Base styles** — Non-state CSS rules applied (complex selectors first, then ID selectors for higher specificity)
-3. **Layout overrides** — CSS layout properties (width, padding, gap, etc.) modify the flexbox tree
-4. **Layout computation** — Flexbox layout calculated via Taffy
-5. **State styles** — Hover/focus/checked states matched, transitions detected
-6. **Animation tick** — CSS `@keyframes` animations advance
-7. **Transition tick** — CSS transitions interpolate toward target
-8. **Layout animation** — If animated properties affect layout, re-compute flexbox
-9. **Render** — Final RenderProps sent to GPU
+Blinc matches state selectors such as `:hover`, `:focus`, and `:checked` and
+starts transitions for changed properties. It advances keyframe animations
+and transitions, then runs layout again if an animation changed a layout
+property. The renderer uses the resulting `RenderProps` to draw the frame.
 
 ### Specificity
 
@@ -2055,13 +2305,14 @@ Rules follow CSS specificity:
 2. If two rules have the same specificity, the later rule wins.
 3. `:hover`, `:active` and `:focus` count as pseudo-classes. They give a rule no other priority. If
    `.box:checked` comes after `.box:hover`, a checked box under the pointer takes the `:checked` value.
-4. Rules in `@layer components` rank below all other rules.
+4. Ordinary rules in `@layer components` rank below unlayered rules. See [selected component colors](#selected-component-colours) for how `!important` changes that order.
 
 ---
 
 ## Property Comparison
 
-The same property expressed across all three approaches:
+The table shows how to set the same property in CSS, in either style macro,
+or with a builder method.
 
 | Global CSS | `css_style!` macro | `style!` macro | Builder API |
 | --- | --- | --- | --- |
@@ -2078,5 +2329,3 @@ The same property expressed across all three approaches:
 | `position: absolute;` | `position: absolute;` | `position: StylePosition::Absolute,` | `.position(StylePosition::Absolute)` |
 | `fill: red;` | `fill: Color::RED;` | `fill: Color::RED,` | `.fill(Color::RED)` |
 | `pointer-events: none;` | `pointer-events: none;` | `pointer_events_none,` | `.pointer_events_none()` |
-
-All three approaches can be combined — CSS provides base styles, macros add scoped overrides, and builder methods fine-tune individual elements.

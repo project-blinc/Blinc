@@ -1,21 +1,19 @@
 # Architecture Overview
 
-Blinc is a high-performance UI framework built from the ground up for GPU-accelerated rendering without virtual DOM overhead. This chapter explains how the major systems work together.
-
 ## Design Philosophy
 
-Blinc follows several key principles:
+Signals track which properties depend on them. When a signal changes, Blinc
+can update those properties directly. When the element tree changes, Blinc
+uses hashes to find and classify the changes.
 
-1. **Fine-grained Reactivity** - Signal-based state management with automatic dependency tracking eliminates the need for virtual DOM diffing
-2. **Layout as Separate Concern** - Tree structure is independent from visual properties, enabling visual-only updates without layout recomputation
-3. **GPU-First Rendering** - SDF shaders provide resolution-independent, smooth rendering with glass/blur effects
-4. **Incremental Updates** - Hash-based diffing with change categories minimizes recomputation
-5. **Background Thread Animations** - Animation scheduler runs independently from the UI thread
+Layout and paint run separately. A change to a color can redraw an element
+without running layout. The GPU draws shapes with signed distance fields
+(SDFs) and composites effects such as blur and glass. The animation scheduler
+runs independently of the UI thread.
 
 ## System Architecture
 
-Each frame runs through five named phases. The phase numbering is
-load-bearing: code, traces, and runbooks all reference it.
+Blinc names and numbers the five frame phases in code and traces.
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
@@ -81,7 +79,7 @@ re-dispatching only the SDF primitives that intersect.
 
 Signal-bound props (`bg(my_signal)`, `w(my_signal)`) go through the same
 in-place patch path. A signal update doesn't necessarily rebuild any
-subtree; it can simply patch the GPU primitive's relevant field.
+subtree. It can patch the field on the GPU primitive directly.
 
 A signal *read* inside a branched expression is the case that rebuilds the
 reading component's subtree (not the whole UI). And off-screen content

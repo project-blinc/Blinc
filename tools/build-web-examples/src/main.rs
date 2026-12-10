@@ -1736,11 +1736,7 @@ fn render_gallery_page(meta: &ExampleMeta) -> String {
     let example_src = format!("../../examples/{name}/index.html", name = meta.name);
 
     let description = if meta.description.trim().is_empty() {
-        String::from(
-            "This example is auto-generated from the cross-target source \
-             in `examples/blinc_app_examples/examples/`. See the linked source file \
-             for the full details.",
-        )
+        String::from("The browser demo uses the same Rust source as the native example.")
     } else {
         meta.description.clone()
     };
@@ -1752,7 +1748,7 @@ fn render_gallery_page(meta: &ExampleMeta) -> String {
 
 <div class="blinc-example" data-example="{name}" data-title="Blinc {name} example"></div>
 
-> **Tip:** Some demos are best viewed in a full browser window. Click "Open in a new tab" below for the full experience.
+To give the demo more room, open it in a new tab.
 
 [Open in a new tab]({example_src}) · [View source on GitHub]({source_url})
 "#,
@@ -1770,18 +1766,11 @@ fn render_gallery_index(examples: &[ExampleMeta]) -> String {
     let mut body = String::new();
     body.push_str(
         "# Example Gallery\n\n\
-         Every example in [`examples/blinc_app_examples/examples/`](https://github.com/project-blinc/Blinc/tree/main/examples/blinc_app_examples/examples)\n\
-         that follows the cross-target convention is auto-built for the web\n\
-         target by `tools/build-web-examples` and embedded below. The same\n\
-         `build_ui` function that runs on desktop, iOS, and Android runs\n\
-         here — no per-target forks. See the\n\
-         [Contributing → Examples](../contributing/examples.md) page for the\n\
-         convention that makes this work.\n\n\
-         Click any card to open the example in a focused view with a\n\
-         lazily started demo. Each demo spawns its own WebGPU context, so\n\
-         loading more than ~8 at once will start hitting Chrome's\n\
-         per-tab GPU context limit — the per-example pages keep that\n\
-         manageable.\n\n\
+         These browser demos share their `build_ui` functions with the desktop,\n\
+         iOS, and Android examples. The [example authoring guide](../contributing/examples.md)\n\
+         shows how to add an example to the gallery.\n\n\
+         Open an example to run it. Each demo needs its own WebGPU context, so\n\
+         the gallery starts them on their individual pages.\n\n\
          ## Examples\n\n",
     );
 

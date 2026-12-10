@@ -21,10 +21,11 @@ use blinc_gpu::primitives::LayerCommand;
 use blinc_gpu::{GpuPrimitive, GpuRenderer, PrimitiveBatch};
 
 use super::cached_text::TextBatch;
+use super::image_rendering::has_backdrop_placeholder;
 use super::{ImageElement, SvgElement};
 use blinc_layout::NodeMap;
 use blinc_layout::motion::MotionBindings;
-use blinc_layout::renderer::{BOX_ORDINAL, CompositeBindingMeta};
+use blinc_layout::renderer::{BOX_ORDINAL, CompositeBindingMeta, Reach};
 use blinc_layout::tree::LayoutNodeId;
 
 mod visual;
@@ -124,9 +125,9 @@ struct Slot {
     ambient_path: f32,
     /// Whether a primitive's clip moves with this node's row, which cannot turn a clip.
     clip_moves: bool,
-    /// How far the node may move from where it was painted, in logical pixels: a scroll container
-    /// has content painted only so far past its viewport.
-    limit: Option<f32>,
+    /// How far the node may move from where it was painted, in logical pixels, in each direction:
+    /// a scroll container has content painted only so far past its viewport.
+    limit: Option<Reach>,
     /// For a node of a visual animation, or its box.
     visual: Option<VisualSlot>,
 }
@@ -241,11 +242,15 @@ impl NodeRows {
     fn row(slot: &Slot, now: &Pose, dpi: f32, text: bool) -> Option<NodeRow> {
         let was = &slot.baseline;
         // Past the content that was painted there is nothing to move into view.
-        if let Some(limit) = slot.limit
-            && ((now.translate.0 - was.translate.0).abs() > limit
-                || (now.translate.1 - was.translate.1).abs() > limit)
-        {
-            return None;
+        if let Some(limit) = slot.limit {
+            // Content that moves right or down brings in what was painted to its left or above.
+            let (dx, dy) = (
+                now.translate.0 - was.translate.0,
+                now.translate.1 - was.translate.1,
+            );
+            if dx > limit.left || -dx > limit.right || dy > limit.top || -dy > limit.bottom {
+                return None;
+            }
         }
         // A group's opacity is a layer command, not a row; glyphs are outside the layer.
         let layered = slot.layer.is_some() && !text;
@@ -642,12 +647,18 @@ impl NodeRows {
 
     /// Say, on each primitive that has a clip, which rows move it. `false` when one cannot, or
     /// when a path must move and `paths` says nothing here can take it back.
-    fn follow_clips(&mut self, prims: &mut [GpuPrimitive], paths: bool) -> bool {
+    fn follow_clips(&mut self, prims: &mut [GpuPrimitive], paths: bool, on_gpu: bool) -> bool {
         for p in prims {
             let Some(row) = p.node_slot() else { continue };
-            // A mesh triangle's corners are positions in the aux rows, which a row does not move
-            // (a chart's pie, drawn once, would stay where it was painted).
-            if p.type_info[0] == 9 {
+            // A mesh triangle's corners are positions in the aux rows. The rows move them, in
+            // `resolve_batch` on the CPU and in the vertex stage with the table. One clipped by a
+            // polygon, or in a frame of its own, is tested against its bounds, which the rows do
+            // not keep. With the table the colours of its vertices, also aux rows, are not faded.
+            if p.type_info[0] == 9
+                && (p.type_info[2] == 4
+                    || p.local_clip_bounds[2] > 0.0
+                    || (on_gpu && p.type_info[3] == 1))
+            {
                 return false;
             }
             // A rect cut by a clip that stays cannot be moved whole; the painter makes the part
@@ -717,8 +728,14 @@ impl NodeRows {
         let mut prims = batch.primitives.clone();
         for p in &mut prims {
             blinc_gpu::node_table::follow_path_clip(&self.rows, p, &mut batch.aux_data);
+            blinc_gpu::node_table::move_mesh_triangle(&self.rows, p, &mut batch.aux_data);
         }
-        let resolved = self.resolve_primitives(&prims);
+        let mut resolved = self.resolve_primitives(&prims);
+        for (before, after) in prims.iter().zip(&mut resolved) {
+            if before.type_info[0] == 9 && before.node_slot().is_some() {
+                blinc_gpu::node_table::settle_mesh_triangle(after, &batch.aux_data);
+            }
+        }
         let placed: Vec<_> = batch
             .dynamic_images
             .iter()
@@ -901,8 +918,8 @@ impl NodeRows {
 
     /// Give each image the text row of the node that owns it, and say from which row its clip
     /// moves. `false`, with the images as they were, when one has no owner or is drawn in a way
-    /// the affine does not carry: a placeholder while its image is not loaded, which is drawn
-    /// at the painted rect. The scroll clip is an ancestor's and stays.
+    /// the affine does not carry: a glass placeholder while its image is not loaded, which is in
+    /// the cached batch. The scroll clip is an ancestor's and stays.
     fn give_image_slots(
         &mut self,
         images: &mut [ImageElement],
@@ -911,7 +928,7 @@ impl NodeRows {
     ) -> bool {
         let mut given = Vec::with_capacity(images.len());
         for image in images.iter() {
-            if image.placeholder_type != 0 && !loaded(&image.source) {
+            if has_backdrop_placeholder(image) && !loaded(&image.source) {
                 return false;
             }
             let Some(slot) = self.owner(image.node, ancestors) else {
@@ -1125,6 +1142,7 @@ impl NodeRows {
         if sx < 1e-6 || sy < 1e-6 {
             return out;
         }
+        out.placed = true;
         // The image's own transform, in device pixels.
         let own = image
             .css_affine
@@ -1216,6 +1234,7 @@ impl NodeRows {
         dpi: f32,
         adopt: bool,
     ) -> Outcome {
+        let on_gpu = renderer.node_table_enabled();
         let has_text = text
             .as_ref()
             .is_some_and(|t| !t.primitives.is_empty() || !t.glyphs.is_empty());
@@ -1257,7 +1276,7 @@ impl NodeRows {
             self.epoch = epoch;
             self.rows.clear();
             let mut primitives = std::mem::take(&mut batch.primitives);
-            let followed = self.follow_clips(&mut primitives, true);
+            let followed = self.follow_clips(&mut primitives, true, on_gpu);
             batch.primitives = primitives;
             if !followed || !self.give_dynamic_image_slots(batch, &by_ordinal) {
                 return self.decline(true, batch, text, bindings);
@@ -1268,7 +1287,7 @@ impl NodeRows {
                 }
                 text.node_slots_epoch = epoch;
                 let mut primitives = std::mem::take(&mut text.primitives);
-                let followed = self.follow_clips(&mut primitives, true);
+                let followed = self.follow_clips(&mut primitives, true, on_gpu);
                 text.primitives = primitives;
                 if !followed {
                     return self.decline(true, batch, Some(text), bindings);
@@ -1323,19 +1342,33 @@ impl NodeRows {
             let mut translated = false;
             let mut visual = false;
             let mut animating = false;
+            // A scroll container is a slot with no binding of its own above the node.
+            let mut under_scroll = false;
             let mut up = Some(index as u32);
             while let Some(i) = up {
                 let ancestor = &self.slots[i as usize];
                 translated |= property(ancestor.node).is_some();
                 visual |= ancestor.visual.is_some();
+                under_scroll |= i as usize != index
+                    && ancestor.visual.is_none()
+                    && property(ancestor.node).is_none()
+                    && motion.get(&ancestor.node).is_none();
                 animating |= motion
                     .get(&ancestor.node)
                     .is_some_and(|b| b.is_any_animating());
                 up = ancestor.parent;
             }
-            // Text of a visual animation is placed as still text is, a half pixel rounded up.
-            if (translated || visual) && !animating {
-                let snap = if visual { 2.0 } else { 1.0 };
+            // Text of a visual animation is placed as still text is, a half pixel rounded up. A
+            // bound node that has stopped inside a scroll container keeps the glyph positions it
+            // had while it moved, which cannot be baked there, so its text snaps the same way.
+            let snap = if (translated || visual) && !animating {
+                Some(if visual { 2.0 } else { 1.0 })
+            } else if under_scroll && !animating && motion.get(&slot.node).is_some() {
+                Some(1.0)
+            } else {
+                None
+            };
+            if let Some(snap) = snap {
                 batch_row.link[1] = snap;
                 text_row.link[1] = snap;
             }
@@ -1343,7 +1376,6 @@ impl NodeRows {
             rows.push(text_row);
         }
         self.set_extents(&mut rows, &grows, dpi);
-        let on_gpu = renderer.node_table_enabled();
         if rows != self.rows {
             if on_gpu && !renderer.set_node_rows(&rows) {
                 return self.decline(true, batch, text, bindings);
@@ -1390,6 +1422,7 @@ impl NodeRows {
         Outcome::Applied { active }
     }
 
+    #[track_caller]
     fn decline(
         &mut self,
         slots_given: bool,
@@ -1397,6 +1430,11 @@ impl NodeRows {
         text: Option<&mut TextBatch>,
         bindings: &mut NodeMap<CompositeBindingMeta>,
     ) -> Outcome {
+        tracing::trace!(
+            target: "blinc_app::node_rows",
+            at = %std::panic::Location::caller(),
+            "declined"
+        );
         if slots_given {
             self.release(batch, text, bindings);
         } else {

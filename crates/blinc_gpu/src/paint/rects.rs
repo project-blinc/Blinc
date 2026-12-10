@@ -2,7 +2,7 @@
 
 use super::GpuPaintContext;
 use crate::primitives::{
-    ClipType, FillType, GlassType, GpuGlassPrimitive, GpuPrimitive, PrimitiveType,
+    ClipType, FillType, GlassType, GpuGlassPrimitive, GpuPrimitive, PrimitiveType, per_side_border,
 };
 use blinc_core::{Brush, Color, CornerRadius, DrawContext, Rect, Shadow, Stroke};
 
@@ -584,12 +584,12 @@ impl GpuPaintContext<'_> {
         let scale_x = (a * a + b * b).sqrt();
         let scale_y = (c * c + d * d).sqrt();
 
-        let scaled_borders = [
+        let scaled_borders = per_side_border([
             border_widths[0] * scale_y, // top (vertical scale)
             border_widths[1] * scale_x, // right (horizontal scale)
             border_widths[2] * scale_y, // bottom (vertical scale)
             border_widths[3] * scale_x, // left (horizontal scale)
-        ];
+        ]);
 
         // Convert OBB (0..1) gradient coords to rect-local pixel coords
         let gradient_params = Self::obb_to_rect_coords(&brush, gradient_params, rect, fill_type);

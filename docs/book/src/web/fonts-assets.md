@@ -1,14 +1,17 @@
 # Fonts & Assets
 
-Browsers can't hand wgpu their system fonts — those live in the compositor's 2D pipeline, not in the WebGPU pipeline. Blinc rasterizes glyphs natively via swash, which needs the actual TTF/OTF bytes in wasm memory. The wasm32 init path **deliberately skips system font discovery** (no filesystem), so the font registry starts empty.
-
-> **Without a registered font, every text element fails to shape glyphs and renders as nothing.** Loading at least one font is mandatory.
+Register at least one font before drawing text in the browser. Blinc uses
+swash to rasterize glyphs, so it needs the TTF or OTF bytes in Wasm memory.
+On wasm32, the font registry starts empty and text stays blank until you
+register a font.
 
 ## Two patterns
 
 ### Pattern 1: bundled font (`include_bytes!`)
 
-The simplest option. Font bytes ship inside the wasm artifact via `include_bytes!`. Adds ~750 KB to the bundle per typical TTF, but the font is "available" the moment `WebApp::new` returns — no extra network round-trip, no fallback flicker.
+Use `include_bytes!` to bundle font bytes in the Wasm file. A typical TTF
+adds about 750 KB to the bundle. The bytes are available at startup, so
+you can register the font without a separate request.
 
 ```rust
 use blinc::app::web::WebApp;

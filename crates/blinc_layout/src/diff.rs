@@ -19,9 +19,10 @@
 //! assert!(!result.changes.layout);     // Width unchanged
 //! ```
 
-use std::collections::hash_map::DefaultHasher;
 use std::collections::{HashMap, HashSet};
-use std::hash::{Hash, Hasher};
+use std::hash::{BuildHasher, Hash, Hasher};
+
+use foldhash::quality::{FixedState, FoldHasher};
 
 use blinc_core::{
     Brush, Color, CornerRadius, GlassStyle, Gradient, GradientStop, ImageBrush, Shadow, Transform,
@@ -50,7 +51,7 @@ impl DivHash {
     /// This is useful for detecting if a node's properties changed
     /// without considering its descendants.
     pub fn compute(div: &Div) -> Self {
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = element_hasher();
         hash_div_props(div, &mut hasher);
         DivHash(hasher.finish())
     }
@@ -60,7 +61,7 @@ impl DivHash {
     /// This produces a unique hash for the entire tree structure,
     /// useful for quick equality checks.
     pub fn compute_tree(div: &Div) -> Self {
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = element_hasher();
         hash_div_tree(div, &mut hasher);
         DivHash(hasher.finish())
     }
@@ -69,7 +70,7 @@ impl DivHash {
     ///
     /// Works with any element type (Div, Text, SVG, etc.)
     pub fn compute_element(element: &dyn ElementBuilder) -> Self {
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = element_hasher();
         hash_element(element, &mut hasher);
         DivHash(hasher.finish())
     }
@@ -110,7 +111,7 @@ impl DivHash {
     /// The tree hash of an element with hash `own` whose children have the tree hashes
     /// `children`, in order.
     pub(crate) fn tree_of(own: DivHash, children: impl ExactSizeIterator<Item = u64>) -> Self {
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = element_hasher();
         own.0.hash(&mut hasher);
         children.len().hash(&mut hasher);
         for child in children {
@@ -128,7 +129,7 @@ impl DivHash {
     /// Used to decide whether a stateful rebuild can take the fast visual-only
     /// update path or needs a full subtree rebuild.
     pub fn compute_structural_tree(element: &dyn ElementBuilder) -> Self {
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = element_hasher();
         hash_element_structural(element, &mut hasher);
         DivHash(hasher.finish())
     }
@@ -162,7 +163,7 @@ impl DivHash {
     /// The part of the topology hash that belongs to `element` alone: its kind, identity and
     /// content, without its children.
     pub(crate) fn own_topology_of(element: &dyn ElementBuilder) -> Self {
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = element_hasher();
         hash_element_topology(element, &mut hasher);
         DivHash(hasher.finish())
     }
@@ -173,14 +174,32 @@ impl DivHash {
         element: &dyn ElementBuilder,
         children: impl ExactSizeIterator<Item = u64>,
     ) -> Self {
-        let mut hasher = DefaultHasher::new();
-        hash_element_topology(element, &mut hasher);
+        Self::topology_with_own(Self::own_topology_of(element), children)
+    }
+
+    /// The topology hash of a node whose own part, see [`Self::own_topology_of`], is `own` and
+    /// whose children have the topology hashes `children`, in order. It is what
+    /// [`Self::topology_of`] gives for the element, so a stored hash can be worked out again
+    /// from the stored hashes of the children.
+    pub(crate) fn topology_with_own(
+        own: DivHash,
+        children: impl ExactSizeIterator<Item = u64>,
+    ) -> Self {
+        let mut hasher = element_hasher();
+        own.0.hash(&mut hasher);
         children.len().hash(&mut hasher);
         for child in children {
             child.hash(&mut hasher);
         }
         DivHash(hasher.finish())
     }
+}
+
+/// A hasher for the element hashes. They only tell two element trees apart inside one process, so
+/// a fixed seed is enough, and the speed matters because an update hashes every element.
+fn element_hasher() -> FoldHasher<'static> {
+    const STATE: FixedState = FixedState::with_seed(0);
+    STATE.build_hasher()
 }
 
 /// What a table of element hashes is keyed by: where the element is, which holds for as long as
@@ -775,8 +794,11 @@ fn hash_element(element: &dyn ElementBuilder, hasher: &mut impl Hasher) {
         0u8.hash(hasher); // Marker that style is absent
     }
 
-    // Hash render props (visual properties)
-    hash_render_props(&element.render_props(), hasher);
+    // Hash render props (visual properties). A Div's come from its fields, with no RenderProps built.
+    match element.as_div() {
+        Some(div) => div.hash_render_inputs(hasher),
+        None => hash_render_props(&element.render_props(), hasher),
+    }
 
     // Classes select the stylesheet rules that apply, so a change of class is a visual change
     // even when nothing else differs.
@@ -997,7 +1019,7 @@ fn hash_render_props(props: &RenderProps, hasher: &mut impl Hasher) {
     hash_corner_shape(corner_shape, hasher);
     corner_shape_locked.hash(hasher);
     corner_shape_animated.hash(hasher);
-    hash_debug(notch, hasher);
+    hash_debug_option(notch, hasher);
     hash_option_color(border_color, hasher);
     hash_f32(*border_width, hasher);
     hash_border_sides(border_sides, hasher);
@@ -1019,17 +1041,17 @@ fn hash_render_props(props: &RenderProps, hasher: &mut impl Hasher) {
     motion_on_ready_callback.is_some().hash(hasher);
     is_stack_layer.hash(hasher);
     is_overlay_root.hash(hasher);
-    hash_debug(cursor, hasher);
+    hash_debug_option(cursor, hasher);
     hash_debug(text_hit_spans, hasher);
     pointer_events_none.hash(hasher);
     is_fixed.hash(hasher);
     is_sticky.hash(hasher);
-    hash_debug(scroll_handler_axis, hasher);
+    hash_debug_option(scroll_handler_axis, hasher);
     hash_option_f32(sticky_top, hasher);
     hash_option_f32(sticky_bottom, hasher);
     z_index.hash(hasher);
     hash_option_floats(text_color, hasher);
-    hash_debug(font_family, hasher);
+    hash_debug_option(font_family, hasher);
     hash_option_f32(font_size, hasher);
     if let Some(shadow) = text_shadow {
         1u8.hash(hasher);
@@ -1037,11 +1059,11 @@ fn hash_render_props(props: &RenderProps, hasher: &mut impl Hasher) {
     } else {
         0u8.hash(hasher);
     }
-    hash_debug(font_weight, hasher);
-    hash_debug(font_style, hasher);
-    hash_debug(text_decoration, hasher);
+    hash_debug_option(font_weight, hasher);
+    hash_debug_option(font_style, hasher);
+    hash_debug_option(text_decoration, hasher);
     hash_option_f32(line_height, hasher);
-    hash_debug(text_align, hasher);
+    hash_debug_option(text_align, hasher);
     hash_option_f32(letter_spacing, hasher);
     hash_option_f32(word_spacing, hasher);
     hash_option_floats(fill, hasher);
@@ -1078,8 +1100,8 @@ fn hash_render_props(props: &RenderProps, hasher: &mut impl Hasher) {
         hash_option_f32(v, hasher);
     }
     hash_option_floats(light_direction, hasher);
-    hash_debug(clip_path, hasher);
-    hash_debug(filter, hasher);
+    hash_debug_option(clip_path, hasher);
+    hash_debug_option(filter, hasher);
     motion_is_exiting.hash(hasher);
     visible.hash(hasher);
     object_fit.hash(hasher);
@@ -1093,24 +1115,24 @@ fn hash_render_props(props: &RenderProps, hasher: &mut impl Hasher) {
     svg_tag_styles.len().hash(hasher);
     let mut entries = 0u64;
     for (tag, style) in svg_tag_styles {
-        let mut entry = DefaultHasher::new();
+        let mut entry = element_hasher();
         tag.hash(&mut entry);
         hash_debug(style, &mut entry);
         entries = entries.wrapping_add(entry.finish());
     }
     entries.hash(hasher);
-    hash_debug(mix_blend_mode, hasher);
+    hash_debug_option(mix_blend_mode, hasher);
     hash_option_floats(text_decoration_color, hasher);
     hash_option_f32(text_decoration_thickness, hasher);
-    hash_debug(text_overflow, hasher);
-    hash_debug(white_space, hasher);
-    hash_debug(mask_image, hasher);
-    hash_debug(mask_mode, hasher);
+    hash_debug_option(text_overflow, hasher);
+    hash_debug_option(white_space, hasher);
+    hash_debug_option(mask_image, hasher);
+    hash_debug_option(mask_mode, hasher);
 }
 
 /// Feeds a value's `Debug` text to the hasher without building a string. Equal values print the
 /// same text, and an absent optional value is one byte.
-fn hash_debug<T: std::fmt::Debug>(value: &T, hasher: &mut impl Hasher) {
+pub(crate) fn hash_debug<T: std::fmt::Debug>(value: &T, hasher: &mut impl Hasher) {
     use std::fmt::Write;
     struct Feed<'a, H: Hasher>(&'a mut H);
     impl<H: Hasher> Write for Feed<'_, H> {
@@ -1122,7 +1144,21 @@ fn hash_debug<T: std::fmt::Debug>(value: &T, hasher: &mut impl Hasher) {
     let _ = write!(Feed(hasher), "{value:?}");
 }
 
-fn hash_option_floats<const N: usize>(value: &Option<[f32; N]>, hasher: &mut impl Hasher) {
+/// [`hash_debug`] for an optional value. An absent one is one byte and is not formatted.
+pub(crate) fn hash_debug_option<T: std::fmt::Debug>(value: &Option<T>, hasher: &mut impl Hasher) {
+    match value {
+        None => 0u8.hash(hasher),
+        Some(value) => {
+            1u8.hash(hasher);
+            hash_debug(value, hasher);
+        }
+    }
+}
+
+pub(crate) fn hash_option_floats<const N: usize>(
+    value: &Option<[f32; N]>,
+    hasher: &mut impl Hasher,
+) {
     match value {
         Some(values) => {
             1u8.hash(hasher);
@@ -1134,7 +1170,7 @@ fn hash_option_floats<const N: usize>(value: &Option<[f32; N]>, hasher: &mut imp
     }
 }
 
-fn hash_option_color(value: &Option<Color>, hasher: &mut impl Hasher) {
+pub(crate) fn hash_option_color(value: &Option<Color>, hasher: &mut impl Hasher) {
     match value {
         Some(color) => {
             1u8.hash(hasher);
@@ -1148,7 +1184,7 @@ fn hash_option_color(value: &Option<Color>, hasher: &mut impl Hasher) {
 // Type-Specific Hash Helpers
 // =============================================================================
 
-fn hash_f32(value: f32, hasher: &mut impl Hasher) {
+pub(crate) fn hash_f32(value: f32, hasher: &mut impl Hasher) {
     value.to_bits().hash(hasher);
 }
 
@@ -1159,7 +1195,7 @@ fn hash_color(color: &Color, hasher: &mut impl Hasher) {
     hash_f32(color.a, hasher);
 }
 
-fn hash_corner_shape(shape: &blinc_core::CornerShape, hasher: &mut impl Hasher) {
+pub(crate) fn hash_corner_shape(shape: &blinc_core::CornerShape, hasher: &mut impl Hasher) {
     let blinc_core::CornerShape {
         top_left,
         top_right,
@@ -1171,7 +1207,7 @@ fn hash_corner_shape(shape: &blinc_core::CornerShape, hasher: &mut impl Hasher) 
     }
 }
 
-fn hash_overflow_fade(fade: &blinc_core::OverflowFade, hasher: &mut impl Hasher) {
+pub(crate) fn hash_overflow_fade(fade: &blinc_core::OverflowFade, hasher: &mut impl Hasher) {
     let blinc_core::OverflowFade {
         top,
         right,
@@ -1183,7 +1219,7 @@ fn hash_overflow_fade(fade: &blinc_core::OverflowFade, hasher: &mut impl Hasher)
     }
 }
 
-fn hash_border_sides(sides: &crate::element::BorderSides, hasher: &mut impl Hasher) {
+pub(crate) fn hash_border_sides(sides: &crate::element::BorderSides, hasher: &mut impl Hasher) {
     let crate::element::BorderSides {
         top,
         right,
@@ -1202,14 +1238,14 @@ fn hash_border_sides(sides: &crate::element::BorderSides, hasher: &mut impl Hash
     }
 }
 
-fn hash_corner_radius(radius: &CornerRadius, hasher: &mut impl Hasher) {
+pub(crate) fn hash_corner_radius(radius: &CornerRadius, hasher: &mut impl Hasher) {
     hash_f32(radius.top_left, hasher);
     hash_f32(radius.top_right, hasher);
     hash_f32(radius.bottom_right, hasher);
     hash_f32(radius.bottom_left, hasher);
 }
 
-fn hash_render_layer(layer: &RenderLayer, hasher: &mut impl Hasher) {
+pub(crate) fn hash_render_layer(layer: &RenderLayer, hasher: &mut impl Hasher) {
     layer.hash(hasher);
 }
 
@@ -1221,7 +1257,7 @@ fn hash_shadow(shadow: &Shadow, hasher: &mut impl Hasher) {
     hash_color(&shadow.color, hasher);
 }
 
-fn hash_shadow_stack(shadows: &[Shadow], hasher: &mut impl Hasher) {
+pub(crate) fn hash_shadow_stack(shadows: &[Shadow], hasher: &mut impl Hasher) {
     (shadows.len() as u32).hash(hasher);
     for s in shadows {
         hash_shadow(s, hasher);
@@ -1363,7 +1399,7 @@ fn hash_brush(brush: &Brush, hasher: &mut impl Hasher) {
     }
 }
 
-fn hash_option_brush(brush: &Option<Brush>, hasher: &mut impl Hasher) {
+pub(crate) fn hash_option_brush(brush: &Option<Brush>, hasher: &mut impl Hasher) {
     match brush {
         Some(b) => {
             1u8.hash(hasher);
@@ -1394,7 +1430,7 @@ fn hash_transform(transform: &Transform, hasher: &mut impl Hasher) {
     }
 }
 
-fn hash_option_transform(transform: &Option<Transform>, hasher: &mut impl Hasher) {
+pub(crate) fn hash_option_transform(transform: &Option<Transform>, hasher: &mut impl Hasher) {
     match transform {
         Some(t) => {
             1u8.hash(hasher);
@@ -1459,7 +1495,7 @@ fn hash_option_material_shadow(
     }
 }
 
-fn hash_option_material(material: &Option<Material>, hasher: &mut impl Hasher) {
+pub(crate) fn hash_option_material(material: &Option<Material>, hasher: &mut impl Hasher) {
     match material {
         Some(m) => {
             1u8.hash(hasher);
@@ -1513,6 +1549,10 @@ fn hash_dimension(dim: &taffy::Dimension, hasher: &mut impl Hasher) {
     if let D::Length(v) | D::Percent(v) | D::FitContentPx(v) | D::FitContentPercent(v) = d {
         hash_f32(v, hasher);
     }
+    // Equal calc values share a handle, so the address stands for the value.
+    if let D::Calc(handle) = d {
+        (handle as usize).hash(hasher);
+    }
 }
 
 fn hash_length_percentage(lp: &taffy::LengthPercentage, hasher: &mut impl Hasher) {
@@ -1522,6 +1562,9 @@ fn hash_length_percentage(lp: &taffy::LengthPercentage, hasher: &mut impl Hasher
     if let L::Length(v) | L::Percent(v) = l {
         hash_f32(v, hasher);
     }
+    if let L::Calc(handle) = l {
+        (handle as usize).hash(hasher);
+    }
 }
 
 fn hash_length_percentage_auto(lpa: &taffy::LengthPercentageAuto, hasher: &mut impl Hasher) {
@@ -1530,6 +1573,9 @@ fn hash_length_percentage_auto(lpa: &taffy::LengthPercentageAuto, hasher: &mut i
     std::mem::discriminant(&l).hash(hasher);
     if let L::Length(v) | L::Percent(v) = l {
         hash_f32(v, hasher);
+    }
+    if let L::Calc(handle) = l {
+        (handle as usize).hash(hasher);
     }
 }
 
@@ -1562,7 +1608,7 @@ fn hash_rect_lpa(rect: &taffy::Rect<taffy::LengthPercentageAuto>, hasher: &mut i
     hash_length_percentage_auto(&rect.bottom, hasher);
 }
 
-fn hash_option_f32(opt: &Option<f32>, hasher: &mut impl Hasher) {
+pub(crate) fn hash_option_f32(opt: &Option<f32>, hasher: &mut impl Hasher) {
     match opt {
         Some(v) => {
             1u8.hash(hasher);
@@ -1695,8 +1741,8 @@ fn brush_eq(a: &Option<Brush>, b: &Option<Brush>) -> bool {
         }
         (Some(Brush::Gradient(_)), Some(Brush::Gradient(_))) => {
             // For gradients, fall back to hash comparison
-            let mut ha = DefaultHasher::new();
-            let mut hb = DefaultHasher::new();
+            let mut ha = element_hasher();
+            let mut hb = element_hasher();
             hash_brush(a.as_ref().unwrap(), &mut ha);
             hash_brush(b.as_ref().unwrap(), &mut hb);
             ha.finish() == hb.finish()
@@ -1802,6 +1848,219 @@ mod tests {
             assert_ne!(changed, base, "{name} is not in the hash");
         }
         assert_eq!(hash(div().z_index(3)), hash(div().z_index(3)));
+    }
+
+    /// A Div hashes its render props from its fields, without building them. Each field the props
+    /// are built from is changed alone: the hash must see the change as the hash of the built props
+    /// does, and two changes must be alike in one hash exactly when they are alike in the other.
+    #[test]
+    fn a_divs_props_hash_from_its_fields_as_they_do_built() {
+        use crate::element::CursorStyle;
+        use blinc_core::{ClipLength, ClipPath, Color, Shadow};
+
+        let built = |d: &Div| {
+            let mut hasher = element_hasher();
+            hash_render_props(&d.render_props(), &mut hasher);
+            hasher.finish()
+        };
+        let direct = |d: &Div| {
+            let mut hasher = element_hasher();
+            d.hash_render_inputs(&mut hasher);
+            hasher.finish()
+        };
+        type Change = (&'static str, fn(Div) -> Div);
+        let changes: Vec<Change> = vec![
+            ("background", |d| d.bg(Color::RED)),
+            ("another background", |d| d.bg(Color::BLUE)),
+            ("radius", |d| d.rounded(4.0)),
+            ("a radius set to zero", |d| d.rounded(0.0)),
+            ("corner radii", |d| d.rounded_corners(1.0, 2.0, 3.0, 4.0)),
+            ("corner shape", |d| d.corner_shape(2.0)),
+            ("locked corner shape", |d| d.lock_corner_shape()),
+            ("border", |d| d.border(2.0, Color::RED)),
+            ("border colour", |d| d.border_color(Color::GREEN)),
+            ("border width", |d| d.border_width(3.0)),
+            ("one border side", |d| d.border_left(2.0, Color::RED)),
+            ("outline width", |d| d.outline_width(2.0)),
+            ("outline colour", |d| d.outline_color(Color::RED)),
+            ("outline offset", |d| d.outline_offset(2.0)),
+            ("layer", |d| d.layer(RenderLayer::Foreground)),
+            ("glass", |d| d.glass()),
+            ("material alone", |mut d| {
+                d.material = Some(Material::Solid(Default::default()));
+                d
+            }),
+            ("shadow", |d| {
+                d.shadow(Shadow::new(1.0, 2.0, 3.0, Color::BLACK))
+            }),
+            ("inner shadow", |mut d| {
+                d.inner_shadow = vec![Shadow::new(1.0, 2.0, 3.0, Color::BLACK)];
+                d
+            }),
+            ("transform", |d| d.scale(2.0)),
+            ("transform origin", |d| d.transform_origin(10.0, 20.0)),
+            ("opacity", |d| d.opacity(0.5)),
+            ("clipped overflow", |d| d.overflow_clip()),
+            ("scrolled overflow", |d| d.overflow_scroll()),
+            ("overflow fade", |d| d.overflow_fade(8.0)),
+            ("stack layer", |d| d.stack_layer()),
+            ("overlay root", |mut d| {
+                d.is_overlay_root = true;
+                d
+            }),
+            ("cursor", |d| d.cursor(CursorStyle::Pointer)),
+            ("pointer events", |d| d.pointer_events_none()),
+            ("fixed", |d| d.fixed()),
+            ("sticky", |d| d.sticky(10.0)),
+            ("sticky top alone", |mut d| {
+                d.sticky_top = Some(5.0);
+                d
+            }),
+            ("sticky flag alone", |mut d| {
+                d.is_sticky = true;
+                d
+            }),
+            ("scroll axis", |mut d| {
+                d.scroll_axis = Some(crate::scroll::ScrollDirection::Horizontal);
+                d
+            }),
+            ("z index", |d| d.z_index(3)),
+            ("layer effect", |d| d.blur(4.0)),
+            ("rotate x", |mut d| {
+                d.rotate_x = Some(1.0);
+                d
+            }),
+            ("rotate y", |mut d| {
+                d.rotate_y = Some(1.0);
+                d
+            }),
+            ("perspective", |mut d| {
+                d.perspective_3d = Some(1.0);
+                d
+            }),
+            ("shape 3d", |mut d| {
+                d.shape_3d = Some(1.0);
+                d
+            }),
+            ("depth", |mut d| {
+                d.depth = Some(1.0);
+                d
+            }),
+            ("light direction", |mut d| {
+                d.light_direction = Some([1.0, 0.0, 0.0]);
+                d
+            }),
+            ("light intensity", |mut d| {
+                d.light_intensity = Some(1.0);
+                d
+            }),
+            ("ambient", |mut d| {
+                d.ambient = Some(1.0);
+                d
+            }),
+            ("specular", |mut d| {
+                d.specular = Some(1.0);
+                d
+            }),
+            ("translate z", |mut d| {
+                d.translate_z = Some(1.0);
+                d
+            }),
+            ("op 3d", |mut d| {
+                d.op_3d = Some(1.0);
+                d
+            }),
+            ("blend 3d", |mut d| {
+                d.blend_3d = Some(1.0);
+                d
+            }),
+            ("clip path", |d| {
+                d.clip_path(ClipPath::Circle {
+                    radius: Some(ClipLength::Px(4.0)),
+                    center: (ClipLength::Percent(50.0), ClipLength::Percent(50.0)),
+                })
+            }),
+        ];
+        let (built_base, direct_base) = (built(&div()), direct(&div()));
+        let mut hashes = Vec::new();
+        for (name, change) in &changes {
+            let changed = change(div());
+            assert_ne!(
+                built(&changed),
+                built_base,
+                "{name}: the built props do not see the change, so this does not test it"
+            );
+            assert_ne!(
+                direct(&changed),
+                direct_base,
+                "{name}: the hash of the fields misses it"
+            );
+            assert_eq!(
+                direct(&changed),
+                direct(&change(div())),
+                "{name}: the same change hashes differently"
+            );
+            hashes.push((*name, built(&changed), direct(&changed)));
+        }
+        for (i, a) in hashes.iter().enumerate() {
+            for b in &hashes[i + 1..] {
+                assert_eq!(
+                    a.1 == b.1,
+                    a.2 == b.2,
+                    "{} and {} are alike in one hash and not in the other",
+                    a.0,
+                    b.0
+                );
+            }
+        }
+        // A value the default already holds changes nothing in either.
+        let unchanged = div().opacity(1.0);
+        assert_eq!(built(&unchanged), built_base);
+        assert_eq!(direct(&unchanged), direct_base);
+    }
+
+    /// The direct hash leaves some of the Div's fields out. They must not be among what
+    /// `render_props` is built from, or a change of one would go unseen by the hash of a Div.
+    #[test]
+    fn the_fields_the_direct_hash_leaves_out_are_not_in_the_built_props() {
+        let built = |d: &Div| {
+            let mut hasher = element_hasher();
+            hash_render_props(&d.render_props(), &mut hasher);
+            hasher.finish()
+        };
+        type Change = (&'static str, fn(Div) -> Div);
+        let changes: Vec<Change> = vec![
+            ("width", |d| d.w(10.0)),
+            ("element id", |d| d.id("a")),
+            ("class", |d| d.class("a")),
+            ("child", |d| d.child(div())),
+            ("click handler", |d| d.on_click(|_| {})),
+            ("incidental align self", |mut d| {
+                d.incidental_align_self = true;
+                d
+            }),
+            ("stateful context key", |mut d| {
+                d.stateful_context_key = Some("a".into());
+                d
+            }),
+        ];
+        let base = built(&div());
+        for (name, change) in changes {
+            assert_eq!(
+                built(&change(div())),
+                base,
+                "{name} is in the built props, and the direct hash leaves it out"
+            );
+        }
+    }
+
+    /// The direct hash is the one used for a `Div`, behind a box too.
+    #[test]
+    fn a_div_in_a_box_is_hashed_from_its_fields() {
+        let boxed: Box<dyn ElementBuilder> = Box::new(div().bg(blinc_core::Color::RED));
+        assert!(boxed.as_div().is_some());
+        let text: Box<dyn ElementBuilder> = Box::new(text("a"));
+        assert!(text.as_div().is_none());
     }
 
     #[test]

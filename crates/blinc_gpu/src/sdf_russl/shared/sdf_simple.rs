@@ -45,7 +45,10 @@ russl::russl! {
             4u32 => { uv = Vec2::new(1.0, 1.0); }
             _ => { uv = Vec2::new(0.0, 1.0); }
         }
-        let pos = p.bounds.xy + uv * p.bounds.zw;
+        // A pixel wider on each side than the shape, so a shape at a fractional position has the
+        // edge pixels it covers in part drawn, and anti-aliased, as at a whole one.
+        let pad = Vec2::splat(1.0);
+        let pos = p.bounds.xy - pad + uv * (p.bounds.zw + pad * 2.0);
         out.position = Vec4::new(
             (pos.x / UNIFORMS.viewport_size.x) * 2.0 - 1.0,
             1.0 - (pos.y / UNIFORMS.viewport_size.y) * 2.0,

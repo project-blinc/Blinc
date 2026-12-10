@@ -137,6 +137,7 @@ impl RenderTree {
             // Same rows, in whatever order: only the layout moved.
             self.build_generation = self.build_generation.wrapping_add(1);
             self.mint_stable_ids_under(parent);
+            self.refresh_stored_hashes_from(parent);
             return effects;
         }
 
@@ -164,6 +165,7 @@ impl RenderTree {
                 self.refresh_bindings_in_subtree(*node);
             }
         }
+        self.refresh_stored_hashes_from(parent);
         effects
     }
 

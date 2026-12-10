@@ -193,7 +193,8 @@ fn nested_scroll_example() -> impl ElementBuilder {
 
 ## Programmatic Scroll Control
 
-Blinc provides a powerful selector API for programmatic scroll control through `ScrollRef`. This allows you to scroll to specific elements, positions, or the top/bottom of content.
+Use `ScrollRef` to scroll to an element, a specific offset, or either end of
+the content.
 
 `ScrollRef` is one of several element handles — see
 [Element Refs](../core/refs.md) for the shared contract they follow, and

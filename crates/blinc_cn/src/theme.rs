@@ -1,8 +1,8 @@
 //! Default theme bundle for blinc_cn components.
 //!
 //! `cn_bundle()` forwards to the framework's
-//! [`blinc_theme::platform_theme_bundle`] (so cn components follow the
-//! host OS aesthetic) and attaches [`crate::cn_styles::CN_STYLES`] via
+//! [`blinc_theme::default_theme_bundle`] (so cn components look the same on
+//! every platform) and attaches [`crate::cn_styles::CN_STYLES`] via
 //! [`blinc_theme::ThemeBundle::with_css`] so the default component
 //! stylesheet ships in the bundle itself — callers don't have to
 //! register it by hand.
@@ -32,13 +32,13 @@
 //! [`blinc_theme::ThemeBundle`] and pass it to `run_with_theme` /
 //! `ThemeState::init` directly.
 
-use blinc_theme::{ThemeBundle, platform_theme_bundle};
+use blinc_theme::{ThemeBundle, default_theme_bundle};
 
 /// The default theme bundle paired with blinc_cn's CSS.
 ///
-/// Returns the framework's platform-detected bundle pre-loaded with
+/// Returns the framework's default bundle pre-loaded with
 /// [`crate::cn_styles::CN_STYLES`]. Chain `with_css` / `with_css_file` on the
 /// returned value to layer additional stylesheets.
 pub fn cn_bundle() -> ThemeBundle {
-    platform_theme_bundle().with_css(crate::cn_styles::CN_STYLES)
+    default_theme_bundle().with_css(crate::cn_styles::CN_STYLES)
 }

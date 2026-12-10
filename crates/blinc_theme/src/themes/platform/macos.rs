@@ -23,9 +23,9 @@ impl MacOSTheme {
             scheme: ColorScheme::Light,
             colors: ColorTokens {
                 // System Blue
-                primary: Color::from_hex(0x007AFF),
-                primary_hover: Color::from_hex(0x0056CC),
-                primary_active: Color::from_hex(0x004499),
+                primary: Color::from_hex(0x006BE0),
+                primary_hover: Color::from_hex(0x004CB4),
+                primary_active: Color::from_hex(0x003C87),
                 // System Gray
                 secondary: Color::from_hex(0x8E8E93),
                 secondary_hover: Color::from_hex(0x6E6E73),
@@ -46,15 +46,15 @@ impl MacOSTheme {
                 surface_overlay: Color::from_hex(0xE8E8ED),
                 // Text
                 text_primary: Color::from_hex(0x1D1D1F),
-                text_secondary: Color::from_hex(0x86868B),
+                text_secondary: Color::from_hex(0x6E6E73),
                 text_tertiary: Color::from_hex(0xAEAEB2),
                 text_inverse: Color::WHITE,
-                text_link: Color::from_hex(0x007AFF),
+                text_link: Color::from_hex(0x006BE0),
                 // Borders
                 border: Color::rgba(0.0, 0.0, 0.0, 0.1),
                 border_secondary: Color::from_hex(0xC7C7CC), // Apple SystemGray4 — form controls
                 border_hover: Color::rgba(0.0, 0.0, 0.0, 0.15),
-                border_focus: Color::from_hex(0x007AFF),
+                border_focus: Color::from_hex(0x006BE0),
                 border_error: Color::from_hex(0xFF3B30),
                 // Inputs
                 input_bg: Color::WHITE,
@@ -62,11 +62,11 @@ impl MacOSTheme {
                 input_bg_focus: Color::WHITE,
                 input_bg_disabled: Color::from_hex(0xF0F0F0),
                 // Selection
-                selection: Color::from_hex(0x007AFF).with_alpha(0.2),
+                selection: Color::from_hex(0x006BE0).with_alpha(0.2),
                 selection_text: Color::from_hex(0x1D1D1F),
                 // Accent
-                accent: Color::from_hex(0x007AFF),
-                accent_subtle: Color::from_hex(0x007AFF).with_alpha(0.1),
+                accent: Color::from_hex(0x006BE0),
+                accent_subtle: Color::from_hex(0x006BE0).with_alpha(0.1),
                 // Tooltip (inverted for light theme)
                 tooltip_bg: Color::from_hex(0x1C1C1E),
                 tooltip_text: Color::from_hex(0xF5F5F7),
@@ -119,10 +119,10 @@ impl MacOSTheme {
                 surface_overlay: Color::from_hex(0x1C1C1E),
                 // Text
                 text_primary: Color::WHITE,
-                text_secondary: Color::from_hex(0x98989D),
+                text_secondary: Color::from_hex(0xA3A3A7),
                 text_tertiary: Color::from_hex(0x636366),
                 text_inverse: Color::from_hex(0x1D1D1F),
-                text_link: Color::from_hex(0x0A84FF),
+                text_link: Color::from_hex(0x51A8FF),
                 // Borders
                 border: Color::rgba(1.0, 1.0, 1.0, 0.1),
                 border_secondary: Color::from_hex(0x636366), // Apple SystemGray3 dark — form controls

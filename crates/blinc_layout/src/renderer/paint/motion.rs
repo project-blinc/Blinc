@@ -1783,19 +1783,23 @@ impl RenderTree {
                 let saved_z_layer = ctx.z_layer();
                 let saved_ancestor_clip = ctx.current_clip_aabb();
                 let canvas_start = ctx.bg_primitive_count();
+                let canvas_aux_start = ctx.bg_aux_len();
                 let skip_drawing_flag = self.skip_canvas_drawing.get();
 
                 // Retained callbacks paint with their owning group or batch.
                 // Independent callbacks defer to overlay replay when requested.
                 // A canvas something later in the tree is drawn over also paints with its
                 // batch, in order: the independent replay comes after everything cached.
-                // Inside a scroll container on rows the canvas paints into the dynamic batch, and
-                // each frame replays it there at the pose it was painted at, which the rows move.
+                // On rows, in a scroll container, under a bound node or in an overlay, the canvas
+                // paints into the dynamic batch, and each frame replays it there at the pose it
+                // was painted at, which the rows move. The replay goes where the canvas was
+                // painted, so what the tree draws over it stays over it.
                 let rows_canvas = !canvas_data.is_static
-                    && self.scroll_rows_depth.get() > 0
+                    && self.scroll_rows.get()
+                    && (ctx.motion_node_ordinal() != 0 || ctx.in_overlay_subtree())
                     && ctx.bg_batch_is_dynamic()
                     && !ctx.bg_batch_is_composite()
-                    && !self.later_content_overlaps(node);
+                    && !self.canvas_is_unsplicable(node);
                 let retained_canvas = !canvas_data.is_static
                     && !rows_canvas
                     && (!ctx.can_promote_composite_layer()
@@ -1815,6 +1819,7 @@ impl RenderTree {
                 }
 
                 let canvas_end = ctx.bg_primitive_count();
+                let canvas_aux_end = ctx.bg_aux_len();
 
                 if should_clip {
                     ctx.pop_clip();
@@ -1830,6 +1835,7 @@ impl RenderTree {
                         super::super::CanvasPaintRecord {
                             visit_seq: 0,
                             primitive_range: canvas_start..canvas_end,
+                            aux_range: canvas_aux_start..canvas_aux_end,
                             affine: saved_affine,
                             bounds_wh: (bounds.width, bounds.height),
                             render_fn: render_fn.clone(),
@@ -1849,6 +1855,7 @@ impl RenderTree {
                     let record = super::super::CanvasPaintRecord {
                         visit_seq,
                         primitive_range: canvas_start..canvas_end,
+                        aux_range: canvas_aux_start..canvas_aux_end,
                         affine: saved_affine,
                         bounds_wh: (bounds.width, bounds.height),
                         render_fn: render_fn.clone(),
@@ -2082,12 +2089,17 @@ impl RenderTree {
             // Visual rows do not nest with scroll rows.
             && !self.nests_visual_animation(node))
         .then(|| {
-            // The window of content painted reaches as far past the viewport as the viewport is
-            // long; a container that does not cull paints all of it.
+            // The window of content painted reaches about as far past the viewport as the viewport
+            // is long, further on the side the container is scrolling towards; a container that
+            // does not cull paints all of it.
             let overscan = if self.viewport_cull_scrolls.contains(&node) {
-                super::super::cull::CULL_OVERSCAN.max(bounds.width.max(bounds.height))
+                self.scroll_window(
+                    node,
+                    scroll_offset,
+                    super::super::cull::CULL_OVERSCAN.max(bounds.width.max(bounds.height)),
+                )
             } else {
-                f32::INFINITY
+                super::super::Reach::uniform(f32::INFINITY)
             };
             ctx.push_motion_subtree();
             let ordinal = {

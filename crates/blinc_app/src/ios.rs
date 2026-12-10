@@ -158,12 +158,12 @@ impl IOSApp {
     /// Initialize the theme system
     fn init_theme() {
         use blinc_theme::{
-            ThemeState, detect_system_color_scheme, platform_theme_bundle, set_redraw_callback,
+            ThemeState, default_theme_bundle, detect_system_color_scheme, set_redraw_callback,
         };
 
         // Only initialize if not already initialized
         if ThemeState::try_get().is_none() {
-            let bundle = platform_theme_bundle();
+            let bundle = default_theme_bundle();
             let scheme = detect_system_color_scheme();
             ThemeState::init(bundle, scheme);
         }
@@ -675,6 +675,8 @@ impl IOSRenderContext {
                 self.windowed_ctx.element_registry().clone(),
             );
             tree.set_scale_factor(self.windowed_ctx.scale_factor as f32);
+            tree.set_media_environment(crate::media_environment(self.windowed_ctx.scale_factor));
+            tree.set_viewport(self.windowed_ctx.width, self.windowed_ctx.height);
             if let Some(ref stylesheet) = self.windowed_ctx.stylesheet {
                 tree.set_stylesheet_arc(stylesheet.clone());
             }
@@ -691,6 +693,8 @@ impl IOSRenderContext {
                 self.windowed_ctx.element_registry().clone(),
             );
             tree.set_scale_factor(self.windowed_ctx.scale_factor as f32);
+            tree.set_media_environment(crate::media_environment(self.windowed_ctx.scale_factor));
+            tree.set_viewport(self.windowed_ctx.width, self.windowed_ctx.height);
             if let Some(ref stylesheet) = self.windowed_ctx.stylesheet {
                 tree.set_stylesheet_arc(stylesheet.clone());
             }

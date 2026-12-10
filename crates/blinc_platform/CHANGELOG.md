@@ -5,6 +5,7 @@ All notable changes to `blinc_platform` will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- `WindowConfig::rebuild_on_resize` (default `true`) and the matching builder method. A window that sets it to `false` says its build does not read the window size, so a resize lays the page out without running the build.
 - `KeyboardEvent::text`, the text the platform produced for a key press under the active layout and modifiers, and `KeyboardEvent::typed_char`. Desktop and web fill it; other platforms leave it `None`.
 
 ## [0.6.0] - 2026-11-04

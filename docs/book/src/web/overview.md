@@ -1,8 +1,12 @@
 # Web Development
 
-Blinc compiles to `wasm32-unknown-unknown` and runs inside a `<canvas>` element via wgpu's WebGPU backend (with WebGL2 fallback). The same Rust UI code that runs on desktop and mobile runs in the browser, with no source-level changes.
+Compile Blinc for `wasm32-unknown-unknown` to run a Rust UI in an HTML
+`<canvas>`. The web runner uses wgpu with WebGPU and falls back to WebGL2
+when WebGPU is unavailable.
 
-The web target is **Tier 2 / preview**: it ships, has runnable examples, and exercises the same render / event / state pipelines as the native runners — but a few platform-specific bits (touch input, IME, file dialogs, multi-canvas, accessibility) are deliberately out of scope for the initial cut.
+The web target is in preview (Tier 2). It shares the native runners'
+rendering, input routing, and state systems. See the support table below
+for the status of touch input, IME, and other browser integrations.
 
 ## Cross-platform architecture
 
@@ -28,7 +32,7 @@ The web runner (`crates/blinc_app/src/web.rs`) is a sibling of the desktop / And
 4. **Rebuild or incrementally update** — `tree.incremental_update(&element)` for normal frames, full rebuild on resize
 5. **Render** — `surface.get_current_texture()` → `BlincApp::render_tree(...)` → `frame.present()`
 
-The driver is a `requestAnimationFrame` chain that fires every browser frame.
+The runner schedules frames with `requestAnimationFrame`.
 
 ## Key features
 
@@ -76,7 +80,10 @@ The runnable [`examples/web_hello`](https://github.com/project-blinc/Blinc/tree/
 
 ### `scroll()` defaults to bounce-disabled
 
-The native `scroll()` widget uses spring-bounce at edges. On wasm32, **the default is flipped**: `scroll()` returns a no-bounce config. DOM wheel events have no reliable "gesture ended" phase, and macOS layers ~800ms of OS-level momentum-scroll events on top of the user's gesture — every workaround for "when did the user finish?" produces either a perceptible bounce lag or a wobble as the spring restarts each time the OS momentum re-overscrolls. Native HTML scrolling has no rubber-band either, except at the *page* level in iOS / macOS Safari, and that's owned by the OS, not by anything inside a `<canvas>`.
+`scroll()` disables edge bounce by default on wasm32. DOM wheel events
+do not reliably mark the end of a gesture. On macOS, the operating system
+can continue sending momentum events after the user stops scrolling, which
+can delay or restart the bounce spring.
 
 Apps that explicitly want bounce on web can opt in via `Scroll::with_config(ScrollConfig::default())` or supply their own `SharedScrollPhysics` to `Scroll::with_physics`.
 

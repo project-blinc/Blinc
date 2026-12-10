@@ -1,17 +1,14 @@
 # Elements & Layout
 
-Blinc provides a set of core elements that can be composed to build any UI. All elements implement the `ElementBuilder` trait and use a fluent builder pattern.
+Blinc elements implement `ElementBuilder`. Configure an element by chaining
+builder methods, then pass it to a container with `.child()`.
 
 ## Core Elements
 
 ### Div - The Universal Container
 
-`div()` is the primary building block. It's a flexible container that supports:
-- Flexbox layout
-- Background colors and materials
-- Borders and shadows
-- Event handling
-- Child elements
+Use `div()` to lay out children with flexbox, draw a background or border,
+or handle input on a region of the UI.
 
 ```rust
 div()
@@ -398,7 +395,7 @@ pub trait ElementBuilder {
 }
 ```
 
-This allows composing any element type:
+Pass any `ElementBuilder` to `.child()`.
 
 ```rust
 fn my_component() -> impl ElementBuilder {

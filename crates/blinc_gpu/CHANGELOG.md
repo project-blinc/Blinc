@@ -4,6 +4,16 @@ All notable changes to `blinc_gpu` will be documented in this file.
 
 ## [Unreleased]
 
+- `node_table::move_mesh_triangle` and `settle_mesh_triangle` put a mesh triangle where a node's rows draw it, for a renderer that applies the rows on the CPU. They move its corners and the geometry of its gradient, and fade the colours of its vertices.
+- A node's row no longer scales the silhouette flags of a mesh triangle, which are kept in its corner radius. A scaled node drew the edge of a path fill too dark.
+- The node table moves the triangles of a path fill. The vertex stage of the core shader takes each corner through the rows of the triangle's node, and the row also moves the geometry of a gradient fill and takes the turn out of the triangle's rotation and affine. The passes that apply the rows on the CPU, the overlay and layer passes, move the corners too.
+
+- A node's row moves the gradient of a rect or circle with its box, on the CPU in `NodeRow::apply_to_primitive` and in the shaders built with the node table. A gradient fill used to stay where it was painted while its node moved. A turn leaves the gradient in the box's frame.
+
+- A border on the top side alone is drawn on the top side alone. It was drawn on all four sides, because the shaders read a width on the top and no other as one width for every side. The immediate painter and the display list now send such a border with a right width too thin to paint. `border-top: 1px solid` and `Div::border_top` are the cases.
+
+- A shape at a fractional position keeps both of its edge pixels. The core and simple SDF shaders drew a quad over the bounds of the shape and no more, so a pixel whose centre was outside the shape was left out, and the edge of a shape that moved by a fraction of a pixel jumped by up to half a pixel. The quad now reaches a pixel past the shape and the edge is anti-aliased as at a whole position. A glyph's quad is unchanged. Shapes at fractional positions, such as a bar, the extremes of a ring or a pressed control, gain their edge pixels.
+
 - `surface_present::set_present_in_transaction` makes the Metal surface of a window present each frame in the Core Animation transaction of the presenting thread. It needs the feature `patched-wgpu-hal`, because it calls a method of the `wgpu-hal` in `third_party/wgpu-hal`, which only workspace builds use. Without the feature, and on other platforms, it does nothing.
 ### OpenGL on Linux
 - Where Vulkan has no GPU adapter, the renderer takes an OpenGL 3.3 or ES 3.0 adapter that meets the limits of WebGL2. It asks a device below wgpu's default limits for the limits it has, so such a device opens.

@@ -5,6 +5,7 @@
 //! - Pulsing dots animation
 //! - Progress bar with eased fill
 //! - Bouncing ball animation
+//! - A canvas inside a card that a CSS animation moves
 //!
 //! Run with: cargo run -p blinc_app_examples --example keyframe_canvas
 
@@ -12,9 +13,19 @@ use blinc_animation::context::SharedAnimatedTimeline;
 use blinc_animation::timeline::TimelineEntryId;
 use blinc_app::prelude::*;
 use blinc_app::windowed::WindowedContext;
-use blinc_core::{Brush, Color, CornerRadius, DrawContext, Gradient, Point, Rect};
+use blinc_core::{Brush, Color, CornerRadius, DrawContext, Gradient, GradientStop, Point, Rect};
 use std::f32::consts::PI;
 use std::sync::Arc;
+
+const STYLESHEET: &str = r#"
+    @keyframes drift {
+        from { transform: translateX(-24px); }
+        to { transform: translateX(24px); }
+    }
+    #moving-canvas-card {
+        animation: drift 2400ms ease-in-out infinite alternate;
+    }
+"#;
 
 #[cfg(not(target_arch = "wasm32"))]
 fn main() -> Result<()> {
@@ -36,6 +47,10 @@ fn main() -> Result<()> {
 /// See [`scroll::build_ui`](../scroll/fn.build_ui.html) for the
 /// cross-target example convention this signature follows.
 pub fn build_ui(ctx: &mut WindowedContext) -> impl ElementBuilder + use<> {
+    if ctx.rebuild_count == 0 {
+        ctx.add_css(STYLESHEET);
+    }
+
     div()
         .w(ctx.width)
         .h(ctx.height)
@@ -65,7 +80,8 @@ pub fn build_ui(ctx: &mut WindowedContext) -> impl ElementBuilder + use<> {
                 .child(spinning_loader_demo(ctx))
                 .child(pulsing_dots_demo(ctx))
                 .child(progress_bar_demo(ctx))
-                .child(bouncing_ball_demo(ctx)),
+                .child(bouncing_ball_demo(ctx))
+                .child(moving_canvas_demo(ctx)),
         )
 }
 
@@ -360,6 +376,71 @@ fn bouncing_ball_demo(ctx: &WindowedContext) -> Div {
         .w(100.0)
         .h(120.0),
     )
+}
+
+/// Demo 5: a canvas inside a card that a CSS animation moves.
+///
+/// The card drifts sideways on its own while the canvas inside it draws a new frame each tick, a
+/// gradient bar that fills along a track, with a chip drawn over the end of it.
+fn moving_canvas_demo(ctx: &WindowedContext) -> Div {
+    let timeline = ctx.use_animated_timeline();
+
+    let entry_id = timeline.lock().unwrap().configure(|t| {
+        let entry = t.add(0, 1600, 0.0, 1.0);
+        t.set_loop(-1);
+        t.start();
+        entry
+    });
+
+    let render_timeline = Arc::clone(&timeline);
+
+    // A chip is declared after the canvas and drawn over the right end of its track.
+    let chip = div()
+        .absolute()
+        .right(10.0)
+        .top(22.0)
+        .w(34.0)
+        .h(16.0)
+        .rounded(8.0)
+        .bg(Color::rgba(0.0, 0.0, 0.0, 0.6))
+        .flex_row()
+        .items_center()
+        .justify_center()
+        .child(text("live").size(10.0).color(Color::WHITE));
+
+    let bar = canvas(move |ctx: &mut dyn DrawContext, bounds| {
+        let progress = render_timeline.lock().unwrap().get(entry_id).unwrap_or(0.0);
+
+        let track = Rect::new(10.0, bounds.height / 2.0 - 8.0, bounds.width - 20.0, 16.0);
+        ctx.fill_rect(
+            track,
+            CornerRadius::uniform(8.0),
+            Brush::Solid(Color::rgba(0.2, 0.2, 0.25, 1.0)),
+        );
+
+        let fill_width = track.width() * progress;
+        if fill_width > 0.0 {
+            ctx.fill_rect(
+                Rect::new(track.x(), track.y(), fill_width, track.height()),
+                CornerRadius::uniform(8.0),
+                Brush::Gradient(Gradient::linear_with_stops(
+                    Point::new(track.x(), track.y()),
+                    Point::new(track.x() + track.width(), track.y()),
+                    vec![
+                        GradientStop::new(0.0, Color::rgba(0.4, 0.8, 1.0, 1.0)),
+                        GradientStop::new(0.5, Color::rgba(0.6, 0.4, 1.0, 1.0)),
+                        GradientStop::new(1.0, Color::rgba(1.0, 0.5, 0.6, 1.0)),
+                    ],
+                )),
+            );
+        }
+    })
+    .w(150.0)
+    .h(60.0);
+
+    demo_card("Moving Canvas")
+        .id("moving-canvas-card")
+        .child(div().relative().w(150.0).h(60.0).child(bar).child(chip))
 }
 
 /// Helper to create a demo card

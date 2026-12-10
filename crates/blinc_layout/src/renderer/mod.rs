@@ -53,6 +53,7 @@ mod build;
 mod child_index;
 mod css_backgrounds;
 mod cull;
+pub use cull::Reach;
 pub(crate) mod current_color;
 mod cursor;
 mod events;
@@ -390,6 +391,9 @@ pub struct CanvasPaintRecord {
     /// range; if the new count differs from `len(range)`, it must
     /// either rebuild adjacent ranges or fall back to a full paint.
     pub primitive_range: std::ops::Range<usize>,
+    /// The auxiliary rows the callback's primitives reference, in the same batch. A replay that
+    /// makes the same number of rows overwrites them in place.
+    pub aux_range: std::ops::Range<usize>,
     /// Composed affine `[a, b, c, d, tx, ty]` on the paint stack
     /// when the walker reached the canvas. Pre-multiplies the
     /// transform-rect math inside `render_fn`'s `DrawContext::fill_*`
@@ -597,9 +601,9 @@ pub struct CompositeBindingMeta {
     /// clip on its primitives that is not its own carries.
     pub ambient_path: f32,
     /// For a scroll container painted as a node moved by rows: how far its scroll offset may move
-    /// from the one it was painted at, in logical pixels, before it is painted again. `None` for
-    /// every other binding.
-    pub scroll_margin: Option<f32>,
+    /// from the one it was painted at, in logical pixels, in each direction, before it is painted
+    /// again. `None` for every other binding.
+    pub scroll_margin: Option<Reach>,
     /// For a node whose visual animation rows carry, how it was painted.
     pub visual: Option<visual_rows::VisualBinding>,
     /// Union AABB of every primitive in `primitive_range` at last
@@ -811,7 +815,10 @@ pub struct RenderTree {
     /// The scroll containers the last paint put on rows, each with how far past its viewport its
     /// content was painted and how far its offset may move from the one it was painted at before
     /// the content has to be painted again.
-    scroll_row_nodes: RefCell<NodeMap<(f32, f32)>>,
+    scroll_row_nodes: RefCell<NodeMap<(Reach, Reach)>>,
+    /// The offset each scroll container on rows had when last looked at, and which way it last
+    /// moved on each axis: the sign of the change, zero until it has moved.
+    scroll_headings: RefCell<NodeMap<((f32, f32), (f32, f32))>>,
     /// The scroll containers whose scrollbar the last paint left out of the batch, to be drawn
     /// each frame; see `held_scrollbars`.
     held_scrollbars: RefCell<NodeMap<held_scrollbars::HeldScrollbar>>,
@@ -844,7 +851,7 @@ pub struct RenderTree {
     /// Whether, at the last tick, a scroll container that is not on rows was moving.
     scroll_off_rows_animating: Cell<bool>,
     /// How far past a cull rect content is drawn, for the walk in progress.
-    cull_overscan: Cell<f32>,
+    cull_overscan: Cell<Reach>,
     /// Whether the current paint pass touched any node that drives a
     /// per-frame redraw — a `Canvas` element, a node with motion
     /// bindings, or a node with an active motion state. Reset to
@@ -963,6 +970,8 @@ pub struct RenderTree {
     /// Canvases painted inside a scroll container on rows, with ranges into the dynamic batch:
     /// replayed there at their painted pose, so the rows move what they draw.
     rows_canvas_paint_records: RefCell<NodeMap<CanvasPaintRecord>>,
+    /// Canvases whose callback drew something a splice cannot hold, which paint with their batch.
+    unsplicable_canvases: RefCell<NodeSet>,
     /// How many scroll containers on rows the walk in progress is inside.
     scroll_rows_depth: Cell<u32>,
     // --- Compositor v2 storage (Phase 1; populated by Phase 2) ---
@@ -1125,6 +1134,16 @@ pub struct RenderTree {
     /// Optional stylesheet for automatic state modifier application
     /// When set, elements with IDs will automatically get :hover, :active, :focus, :disabled styles
     stylesheet: Option<Arc<Stylesheet>>,
+    /// The stylesheet as it was set. `stylesheet` is this sheet with the `@media` blocks that
+    /// match `viewport` put in, or this same sheet when none does.
+    authored_stylesheet: Option<Arc<Stylesheet>>,
+    /// The size the stylesheet is resolved for, in logical pixels, and what the device reports.
+    viewport: Option<crate::css_parser::Viewport>,
+    /// What the device reports, for the media features beyond the size. A size that is set later
+    /// is paired with it.
+    media_environment: crate::css_parser::MediaEnvironment,
+    /// For each `@media` block of `authored_stylesheet`, whether it matched at `viewport`.
+    media_matches: Vec<bool>,
     /// Pre-resolved CSS state-style cascade table — Phase 5 of the
     /// unified property channel ([[project-reactive-architecture-v2]]).
     ///
@@ -1331,6 +1350,7 @@ impl RenderTree {
             paint_scroll: Cell::new((0.0, 0.0)),
             scroll_rows: Cell::new(false),
             scroll_row_nodes: RefCell::new(HashMap::default()),
+            scroll_headings: RefCell::new(HashMap::default()),
             held_scrollbars: RefCell::new(HashMap::default()),
             z_raises: Cell::new(0),
             child_indexes: RefCell::new(HashMap::default()),
@@ -1344,7 +1364,7 @@ impl RenderTree {
             motion_nodes: RefCell::new((None, Vec::new())),
             scroll_seen: RefCell::new(HashMap::default()),
             scroll_off_rows_animating: Cell::new(false),
-            cull_overscan: Cell::new(cull::CULL_OVERSCAN),
+            cull_overscan: Cell::new(Reach::uniform(cull::CULL_OVERSCAN)),
             visible_anim_active: Cell::new(false),
             had_canvas_painted: Cell::new(false),
             had_retained_canvas_painted: Cell::new(false),
@@ -1367,6 +1387,7 @@ impl RenderTree {
             canvas_paint_records: RefCell::new(HashMap::default()),
             overlay_canvas_paint_records: RefCell::new(HashMap::default()),
             rows_canvas_paint_records: RefCell::new(HashMap::default()),
+            unsplicable_canvases: RefCell::new(HashSet::default()),
             scroll_rows_depth: Cell::new(0),
             dynamic_regions: RefCell::new(HashMap::default()),
             suppress_region_capture: std::cell::Cell::new(false),
@@ -1403,6 +1424,10 @@ impl RenderTree {
             scroll_gesture: Default::default(),
             on_ready_callbacks: HashMap::new(),
             stylesheet: None,
+            authored_stylesheet: None,
+            viewport: None,
+            media_environment: Default::default(),
+            media_matches: Vec::new(),
             state_style_table: RefCell::new(crate::state_style_table::StateStyleTable::empty()),
             base_styles: HashMap::default(),
             props_replaced: Vec::new(),
@@ -1827,16 +1852,36 @@ impl RenderTree {
         self.had_canvas_painted.get()
     }
 
-    /// The canvases painted inside a scroll container on rows on the last full paint, with
-    /// ranges into the dynamic batch.
+    /// The canvases painted on rows (in a scroll container or under a bound node) on the last
+    /// full paint, with ranges into the dynamic batch.
     pub fn rows_canvas_paint_records(&self) -> std::cell::Ref<'_, NodeMap<CanvasPaintRecord>> {
         self.rows_canvas_paint_records.borrow()
+    }
+
+    /// Record that the callback of the canvas at `node` drew something a replay cannot splice into
+    /// the dynamic batch: layers, ordered draws, meshes, GPU passes or foreground content. Later
+    /// paints keep it with its batch, as a canvas rows cannot move is kept.
+    pub fn mark_canvas_unsplicable(&self, node: LayoutNodeId) {
+        self.unsplicable_canvases.borrow_mut().insert(node);
+    }
+
+    /// Whether a replay found the canvas at `node` to draw what a splice cannot hold.
+    pub(crate) fn canvas_is_unsplicable(&self, node: LayoutNodeId) -> bool {
+        self.unsplicable_canvases.borrow().contains(&node)
     }
 
     /// Whether the last full paint retained a dynamic canvas in its owning batch.
     /// Such callbacks must repaint with their owning commands each frame.
     pub fn had_retained_canvas_painted(&self) -> bool {
         self.had_retained_canvas_painted.get()
+    }
+
+    /// Whether a canvas painted on rows asks for another frame.
+    pub fn rows_canvas_wants_frames(&self) -> bool {
+        self.rows_canvas_paint_records
+            .borrow()
+            .values()
+            .any(CanvasPaintRecord::wants_frames)
     }
 
     /// Whether a canvas painted on the last full paint asks for another
@@ -3622,14 +3667,12 @@ impl RenderTree {
     /// tree.set_stylesheet(stylesheet);
     /// ```
     pub fn set_stylesheet(&mut self, stylesheet: Stylesheet) {
-        self.stylesheet = Some(Arc::new(stylesheet));
-        self.invalidate_mouse_move_pipeline_cache();
         // Phase 5.3 — populate the state-style table so subsequent
         // `apply_state_styles` calls consult the pre-resolved cascade
         // instead of walking the stylesheet's rule list per lookup.
         // `set_stylesheet` always allocates a fresh Arc, so we
-        // unconditionally rebuild.
-        self.rebuild_state_style_table();
+        // unconditionally rebuild; installing the sheet does that.
+        self.install_stylesheet(Arc::new(stylesheet));
     }
 
     /// Set a shared stylesheet reference.
@@ -3646,15 +3689,17 @@ impl RenderTree {
     /// fresh `Arc<Stylesheet>` on rebuild).
     pub fn set_stylesheet_arc(&mut self, stylesheet: Arc<Stylesheet>) {
         let same = self
-            .stylesheet
+            .authored_stylesheet
             .as_ref()
             .is_some_and(|cur| Arc::ptr_eq(cur, &stylesheet));
+        if same {
+            self.invalidate_mouse_move_pipeline_cache();
+        } else {
+            self.install_stylesheet(stylesheet);
+        }
         // Also update the global stylesheet for form widget CSS override resolution
-        crate::css_parser::set_active_stylesheet(Arc::clone(&stylesheet));
-        self.stylesheet = Some(stylesheet);
-        self.invalidate_mouse_move_pipeline_cache();
-        if !same {
-            self.rebuild_state_style_table();
+        if let Some(resolved) = &self.stylesheet {
+            crate::css_parser::set_active_stylesheet(Arc::clone(resolved));
         }
     }
 

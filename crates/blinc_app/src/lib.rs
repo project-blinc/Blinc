@@ -129,6 +129,7 @@ mod mobile_paint;
 mod app;
 mod context;
 mod error;
+mod media_environment;
 mod svg_atlas;
 
 /// Subsecond hot-reload websocket client.
@@ -210,6 +211,8 @@ pub mod ios;
 #[cfg(all(feature = "web", target_arch = "wasm32"))]
 pub mod web;
 #[cfg(any(all(feature = "web", target_arch = "wasm32"), test))]
+mod web_accessibility;
+#[cfg(any(all(feature = "web", target_arch = "wasm32"), test))]
 mod web_wheel;
 #[cfg(all(feature = "web", target_arch = "wasm32"))]
 pub use web::WebApp;
@@ -220,6 +223,7 @@ mod tests;
 pub use app::{BlincApp, BlincConfig};
 pub use context::{DebugMode, PaintBlockers, RenderContext};
 pub use error::{BlincError, Result};
+pub use media_environment::media_environment;
 // The measurer moved to blinc_layout so a host driving a LayoutTree
 // without blinc_app can still measure with real fonts. Re-exported
 // here under its original names.

@@ -23,9 +23,14 @@ use crate::units::Length;
 /// - `px` - pixels (e.g., "16px")
 /// - `sp` - spacing units, 4px grid (e.g., "4sp" = 16px)
 /// - `%` - percentage (e.g., "50%")
+/// - `vw`, `vh` - a share of the window, fixed in pixels now (e.g., "2vw"); `None` with no window
 /// - unitless - treated as pixels for backwards compatibility
 pub(crate) fn parse_css_length(input: &str) -> Option<Length> {
     let input = input.trim();
+
+    if let Some(px) = viewport_length_px(input) {
+        return Some(Length::Px(px));
+    }
 
     // Try percentage first
     if let Some(pct_str) = input.strip_suffix('%') {
@@ -64,6 +69,9 @@ pub(crate) fn parse_length<'a, E: NomParseError<&'a str>>(
 /// This is a convenience wrapper that converts Length to pixels for
 /// properties that need raw pixel values (like shadow offsets).
 pub(crate) fn parse_length_value(input: &str) -> Option<f32> {
+    if is_math_expression(input) {
+        return parse_css_px(input);
+    }
     parse_css_length(input).map(|len| len.to_px())
 }
 
@@ -102,9 +110,16 @@ pub(crate) fn parse_css_px(input: &str) -> Option<f32> {
     let trimmed = input.trim();
 
     // Support calc() expressions — evaluate static calcs immediately
-    if trimmed.starts_with("calc(") {
+    if is_math_expression(trimmed) {
         if let Some(expr) = crate::calc::parse_calc(trimmed) {
+            // A percentage needs a parent size, which a length in pixels does not have.
+            if expr.has_percentage() {
+                return None;
+            }
             let ctx = viewport_calc_context();
+            if expr.uses_viewport_units() && !viewport_is_set(&ctx) {
+                return None;
+            }
             // A calc over viewport units is only "dynamic" for want of a
             // viewport; with one in hand it evaluates like any other.
             if !expr.is_dynamic() || ctx.viewport_height > 0.0 {
@@ -118,25 +133,34 @@ pub(crate) fn parse_css_px(input: &str) -> Option<f32> {
         return px_str.trim().parse::<f32>().ok();
     }
 
-    // Viewport units. The calc module already knows how to evaluate
-    // these; they just never reached it, because this parser only
-    // understood px. Without a live viewport (styles parsed before the
-    // window exists) there is no sane answer, so fall through to None
-    // rather than silently resolving against zero.
+    if let Some(px) = viewport_length_px(trimmed) {
+        return Some(px);
+    }
+
+    // Unitless number = px
+    trimmed.parse::<f32>().ok()
+}
+
+/// A bare `vw` or `vh` length in pixels, against the window as it is now. `None` when the
+/// text is not one, and when no window size is set, because a share of nothing has no value.
+fn viewport_length_px(input: &str) -> Option<f32> {
     for suffix in ["vh", "vw"] {
-        if let Some(num) = trimmed.strip_suffix(suffix) {
+        if let Some(num) = input.strip_suffix(suffix) {
             let value = num.trim().parse::<f32>().ok()?;
             let ctx = viewport_calc_context();
-            if ctx.viewport_width <= 0.0 || ctx.viewport_height <= 0.0 {
+            if !viewport_is_set(&ctx) {
                 return None;
             }
             let unit = crate::calc::CalcUnit::parse(suffix)?;
             return Some(unit.to_pixels(value, &ctx));
         }
     }
+    None
+}
 
-    // Unitless number = px
-    trimmed.parse::<f32>().ok()
+/// Whether the context holds a window size. Without one, a viewport unit has no value.
+fn viewport_is_set(ctx: &crate::calc::CalcContext) -> bool {
+    ctx.viewport_width > 0.0 && ctx.viewport_height > 0.0
 }
 
 /// `CalcContext` seeded with the live viewport, so viewport-relative
@@ -197,23 +221,48 @@ pub(crate) fn parse_object_position(input: &str) -> Option<[f32; 2]> {
     }
 }
 
+/// Whether a value is a math expression: a `calc()`, or one of the math functions that CSS lets
+/// stand alone as a value.
+pub(crate) fn is_math_expression(value: &str) -> bool {
+    let value = value.trim_start();
+    ["calc(", "min(", "max(", "clamp("]
+        .iter()
+        .any(|function| value.starts_with(function))
+}
+
 /// Parse a CSS dimension value: `Npx`, `N%`, `auto`, `fit-content`, `max-content`, or `calc(...)`
 pub(crate) fn parse_css_dimension(input: &str) -> Option<crate::element_style::StyleDimension> {
     use crate::element_style::StyleDimension;
     let trimmed = input.trim();
 
-    // Support calc() expressions
-    if trimmed.starts_with("calc(") {
-        if let Some(expr) = crate::calc::parse_calc(trimmed)
-            && !expr.is_dynamic()
-        {
-            // Static calc — check if it contains a percentage
-            // For now, evaluate as px value
-            return Some(StyleDimension::Length(
-                expr.eval(&crate::calc::CalcContext::default()),
-            ));
+    // A calc() is a length, or a size that depends on the parent when it holds a percentage, or
+    // on the window when it holds a viewport unit.
+    if is_math_expression(trimmed) {
+        let expr = crate::calc::parse_calc(trimmed)?;
+        if expr.is_dynamic() || !expr.percentage_use_is_valid() {
+            return None;
         }
-        return None;
+        let ctx = crate::calc::CalcContext::default();
+        if expr.uses_viewport_units() {
+            return Some(viewport_dimension(expr, &ctx));
+        }
+        return Some(match expr.linear_in_percent(&ctx) {
+            Some((0.0, px)) => StyleDimension::Length(px),
+            Some((percent, px)) => {
+                StyleDimension::Calc(crate::element_style::PercentCalc::linear(percent, px))
+            }
+            // A percentage under `min`, `max` or `clamp` has to wait for the parent size.
+            None => StyleDimension::Calc(crate::element_style::PercentCalc::Expr(
+                crate::element_style::PercentExpr::intern(expr, &ctx),
+            )),
+        });
+    }
+
+    if let Some(expr) = bare_viewport_length(trimmed) {
+        return Some(viewport_dimension(
+            expr,
+            &crate::calc::CalcContext::default(),
+        ));
     }
 
     match trimmed.to_lowercase().as_str() {
@@ -229,42 +278,67 @@ pub(crate) fn parse_css_dimension(input: &str) -> Option<crate::element_style::S
     }
 }
 
+/// A size that follows the window: the layout step gives it the window size.
+fn viewport_dimension(
+    expr: crate::calc::CalcExpr,
+    ctx: &crate::calc::CalcContext,
+) -> crate::element_style::StyleDimension {
+    use crate::element_style::{PercentCalc, PercentExpr, StyleDimension};
+
+    StyleDimension::Calc(PercentCalc::Expr(PercentExpr::intern(expr, ctx)))
+}
+
+/// `50vw` or `10vh` as an expression.
+fn bare_viewport_length(input: &str) -> Option<crate::calc::CalcExpr> {
+    ["vh", "vw"].into_iter().find_map(|suffix| {
+        let value = input.strip_suffix(suffix)?.trim().parse::<f32>().ok()?;
+        let unit = crate::calc::CalcUnit::parse(suffix)?;
+        Some(crate::calc::CalcExpr::Dimension(value, unit))
+    })
+}
+
+/// Parse one side of padding, margin or an inset, or a gap: a length, a percentage, or a `calc()`
+/// that may hold a percentage. `auto` is not one.
+pub(crate) fn parse_css_side(input: &str) -> Option<crate::element_style::SideLength> {
+    use crate::element_style::{SideLength, StyleDimension};
+
+    match parse_css_dimension(input)? {
+        StyleDimension::Length(px) => Some(SideLength::Px(px)),
+        StyleDimension::Percent(share) => Some(SideLength::percent(share)),
+        StyleDimension::Calc(calc) => Some(SideLength::Calc(calc)),
+        StyleDimension::Auto => None,
+    }
+}
+
 /// Parse a CSS spacing value (uniform or per-side)
 /// Supports: "10px", "10px 20px" (vert horiz), "10px 20px 30px 40px" (top right bottom left)
-/// Also supports `calc(...)` as a single uniform value.
+/// A value can be a `calc(...)`, which holds spaces and stays one value.
 pub(crate) fn parse_css_spacing(input: &str) -> Option<SpacingRect> {
-    let trimmed = input.trim();
-
-    // Handle calc() as a single uniform value (don't split on whitespace inside calc)
-    if trimmed.starts_with("calc(") {
-        let v = parse_css_px(trimmed)?;
-        return Some(SpacingRect::uniform(v));
-    }
-
-    let parts: Vec<&str> = trimmed.split_whitespace().collect();
-    match parts.len() {
-        1 => {
-            let v = parse_css_px(parts[0])?;
-            Some(SpacingRect::uniform(v))
+    let parts = crate::parser::util::split_whitespace_respecting_parens(input);
+    match parts.as_slice() {
+        [all] => {
+            let all = parse_css_side(all)?;
+            Some(SpacingRect::of(all, all, all, all))
         }
-        2 => {
-            let vert = parse_css_px(parts[0])?;
-            let horiz = parse_css_px(parts[1])?;
-            Some(SpacingRect::xy(horiz, vert))
+        [vert, horiz] => {
+            let (vert, horiz) = (parse_css_side(vert)?, parse_css_side(horiz)?);
+            Some(SpacingRect::of(vert, horiz, vert, horiz))
         }
-        3 => {
-            let top = parse_css_px(parts[0])?;
-            let horiz = parse_css_px(parts[1])?;
-            let bottom = parse_css_px(parts[2])?;
-            Some(SpacingRect::new(top, horiz, bottom, horiz))
+        [top, horiz, bottom] => {
+            let horiz = parse_css_side(horiz)?;
+            Some(SpacingRect::of(
+                parse_css_side(top)?,
+                horiz,
+                parse_css_side(bottom)?,
+                horiz,
+            ))
         }
-        4 => {
-            let top = parse_css_px(parts[0])?;
-            let right = parse_css_px(parts[1])?;
-            let bottom = parse_css_px(parts[2])?;
-            let left = parse_css_px(parts[3])?;
-            Some(SpacingRect::new(top, right, bottom, left))
-        }
+        [top, right, bottom, left] => Some(SpacingRect::of(
+            parse_css_side(top)?,
+            parse_css_side(right)?,
+            parse_css_side(bottom)?,
+            parse_css_side(left)?,
+        )),
         _ => None,
     }
 }
@@ -289,15 +363,20 @@ pub(crate) enum CalcParseResult {
 /// Static if it's a pure calc, or NotCalc to fall through.
 pub(crate) fn try_parse_calc(value: &str) -> CalcParseResult {
     let v = value.trim();
-    if (v.starts_with("calc(") || v.contains("env("))
+    if (is_math_expression(v) || v.contains("env("))
         && let Some(expr) = crate::calc::parse_calc(v)
     {
         if expr.is_dynamic() {
             return CalcParseResult::Dynamic(expr);
-        } else {
-            let ctx = crate::calc::CalcContext::default();
-            return CalcParseResult::Static(expr.eval(&ctx));
+        } else if !expr.has_percentage() {
+            let ctx = viewport_calc_context();
+            if !expr.uses_viewport_units() || viewport_is_set(&ctx) {
+                return CalcParseResult::Static(expr.eval(&ctx));
+            }
         }
+        // A percentage needs a parent size that these properties do not have, and a viewport
+        // unit needs a window size that may not exist yet. The value falls through to the
+        // normal parse, which does not take a calc() and rejects it.
     }
     CalcParseResult::NotCalc
 }

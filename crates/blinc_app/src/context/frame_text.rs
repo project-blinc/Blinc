@@ -700,7 +700,10 @@ impl RenderContext {
         let Some(mut text) = self.cached_motion_subtree_text_prims.take() else {
             return;
         };
-        if text.aux_data.is_empty() && text.glyphs.is_empty() {
+        if text.glyphs.is_empty() {
+            // Glyphs with a clip shape keep the pointer to its rows in the batch's aux data,
+            // which a freshly prepared run does not have.
+            let has_clip_rows = !text.aux_data.is_empty();
             let viewport = self.renderer.viewport_size();
             let bindings = tree.motion_bindings_map();
             let ancestors = |n: super::LayoutNodeId| tree.layout_tree.ancestors(n);
@@ -712,10 +715,13 @@ impl RenderContext {
                 let Some(lane) = text.primitives.get(run.range.start).map(|p| p.node_slot) else {
                     continue;
                 };
-                if in_scroll_rows(tree, run.node) {
+                let moving = chain_moving(tree, run.node);
+                // Text a scroll container moves keeps its row: there is no pose to bake while the
+                // container scrolls, and the row is a translation the glyphs need no new bitmap
+                // for. A bound node that moves inside one still needs its own unsnapped glyphs.
+                if !moving && in_scroll_rows(tree, run.node) {
                     continue;
                 }
-                let moving = chain_moving(tree, run.node);
                 match (moving, run.baked) {
                     // Moving again: back to the painted pose, at the size it now needs.
                     (true, Some(slot_lane)) => {
@@ -728,8 +734,12 @@ impl RenderContext {
                                 .iter_mut()
                                 .zip(fresh.primitives)
                             {
+                                let shape = old.clip_shape;
                                 *old = new;
                                 old.node_slot = slot_lane;
+                                if has_clip_rows {
+                                    old.clip_shape = shape;
+                                }
                             }
                             text.owners[i].k = needed;
                             text.owners[i].snapped = false;
@@ -756,8 +766,12 @@ impl RenderContext {
                             .zip(fresh.primitives)
                         {
                             // The slot and the clip lane stay as they were given.
+                            let shape = old.clip_shape;
                             *old = new;
                             old.node_slot = lane;
+                            if has_clip_rows {
+                                old.clip_shape = shape;
+                            }
                         }
                         text.owners[i].k = needed;
                         text.owners[i].snapped = false;
@@ -785,13 +799,22 @@ impl RenderContext {
                                         .iter_mut()
                                         .zip(fresh.primitives)
                                     {
+                                        let shape = old.clip_shape;
                                         *old = new;
                                         old.node_slot = lane;
+                                        if has_clip_rows {
+                                            old.clip_shape = shape;
+                                        }
                                     }
                                     text.owners[i].k = k;
                                     text.owners[i].snapped = true;
                                 }
                             }
+                            continue;
+                        }
+                        // A baked glyph has no slot, so a clip shape that moves with its node could
+                        // not follow it.
+                        if has_clip_rows {
                             continue;
                         }
                         let Some(scale) = self.node_rows.uniform_scale(row) else {

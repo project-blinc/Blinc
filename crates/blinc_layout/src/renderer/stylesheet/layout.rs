@@ -177,11 +177,7 @@ impl RenderTree {
 
             // Sizing
             if let Some(w) = es.width {
-                style.size.width = match w {
-                    crate::element_style::StyleDimension::Length(px) => Dimension::length(px),
-                    crate::element_style::StyleDimension::Percent(p) => Dimension::percent(p),
-                    crate::element_style::StyleDimension::Auto => Dimension::auto(),
-                };
+                style.size.width = crate::calc_size::dimension(w);
                 if matches!(w, crate::element_style::StyleDimension::Auto) {
                     style.flex_basis = Dimension::auto();
                     style.flex_grow = 0.0;
@@ -189,11 +185,7 @@ impl RenderTree {
                 }
             }
             if let Some(h) = es.height {
-                style.size.height = match h {
-                    crate::element_style::StyleDimension::Length(px) => Dimension::length(px),
-                    crate::element_style::StyleDimension::Percent(p) => Dimension::percent(p),
-                    crate::element_style::StyleDimension::Auto => Dimension::auto(),
-                };
+                style.size.height = crate::calc_size::dimension(h);
                 if matches!(h, crate::element_style::StyleDimension::Auto) {
                     style.flex_basis = Dimension::auto();
                     style.flex_grow = 0.0;
@@ -270,8 +262,8 @@ impl RenderTree {
             // Spacing
             if let Some(gap) = es.gap {
                 style.gap = taffy::Size {
-                    width: LengthPercentage::length(gap),
-                    height: LengthPercentage::length(gap),
+                    width: crate::calc_size::length_percentage(gap),
+                    height: crate::calc_size::length_percentage(gap),
                 };
             }
             crate::renderer::stylesheet::apply_extra_layout(es, style);
@@ -331,16 +323,16 @@ impl RenderTree {
             let is_sticky = es.position == Some(StylePosition::Sticky);
             if !is_sticky {
                 if let Some(top) = es.top {
-                    style.inset.top = LengthPercentageAuto::length(top);
+                    style.inset.top = crate::calc_size::length_percentage_auto(top);
                 }
                 if let Some(right) = es.right {
-                    style.inset.right = LengthPercentageAuto::length(right);
+                    style.inset.right = crate::calc_size::length_percentage_auto(right);
                 }
                 if let Some(bottom) = es.bottom {
-                    style.inset.bottom = LengthPercentageAuto::length(bottom);
+                    style.inset.bottom = crate::calc_size::length_percentage_auto(bottom);
                 }
                 if let Some(left) = es.left {
-                    style.inset.left = LengthPercentageAuto::length(left);
+                    style.inset.left = crate::calc_size::length_percentage_auto(left);
                 }
             }
         }
@@ -654,11 +646,7 @@ impl RenderTree {
 
             // Sizing
             if let Some(w) = es.width {
-                style.size.width = match w {
-                    crate::element_style::StyleDimension::Length(px) => Dimension::length(px),
-                    crate::element_style::StyleDimension::Percent(p) => Dimension::percent(p),
-                    crate::element_style::StyleDimension::Auto => Dimension::auto(),
-                };
+                style.size.width = crate::calc_size::dimension(w);
                 if matches!(w, crate::element_style::StyleDimension::Auto) {
                     style.flex_basis = Dimension::auto();
                     style.flex_grow = 0.0;
@@ -666,11 +654,7 @@ impl RenderTree {
                 }
             }
             if let Some(h) = es.height {
-                style.size.height = match h {
-                    crate::element_style::StyleDimension::Length(px) => Dimension::length(px),
-                    crate::element_style::StyleDimension::Percent(p) => Dimension::percent(p),
-                    crate::element_style::StyleDimension::Auto => Dimension::auto(),
-                };
+                style.size.height = crate::calc_size::dimension(h);
                 if matches!(h, crate::element_style::StyleDimension::Auto) {
                     style.flex_basis = Dimension::auto();
                     style.flex_grow = 0.0;
@@ -747,8 +731,8 @@ impl RenderTree {
             // Spacing
             if let Some(gap) = es.gap {
                 style.gap = taffy::Size {
-                    width: LengthPercentage::length(gap),
-                    height: LengthPercentage::length(gap),
+                    width: crate::calc_size::length_percentage(gap),
+                    height: crate::calc_size::length_percentage(gap),
                 };
             }
             crate::renderer::stylesheet::apply_extra_layout(&es, &mut style);
@@ -805,16 +789,16 @@ impl RenderTree {
             let is_sticky = es.position == Some(StylePosition::Sticky);
             if !is_sticky {
                 if let Some(top) = es.top {
-                    style.inset.top = LengthPercentageAuto::length(top);
+                    style.inset.top = crate::calc_size::length_percentage_auto(top);
                 }
                 if let Some(right) = es.right {
-                    style.inset.right = LengthPercentageAuto::length(right);
+                    style.inset.right = crate::calc_size::length_percentage_auto(right);
                 }
                 if let Some(bottom) = es.bottom {
-                    style.inset.bottom = LengthPercentageAuto::length(bottom);
+                    style.inset.bottom = crate::calc_size::length_percentage_auto(bottom);
                 }
                 if let Some(left) = es.left {
-                    style.inset.left = LengthPercentageAuto::length(left);
+                    style.inset.left = crate::calc_size::length_percentage_auto(left);
                 }
             }
 

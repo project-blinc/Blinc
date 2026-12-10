@@ -42,6 +42,18 @@ impl RenderContext {
             paint.push_clip(ClipShape::rect(Rect::new(x, y, w, h)));
             row_clips = paint.begin_row_clips();
         }
+        let push_affine = |paint: &mut GpuPaintContext| {
+            if let Some([a, b, c, d, tx, ty]) = image.css_affine {
+                paint.push_transform(Transform::Affine2D(Affine2D {
+                    elements: [a, b, c, d, tx * dpi, ty * dpi],
+                }));
+            }
+        };
+        // The rows' move is in the affine, which the clip of an image they moved is in the space
+        // of, as the image pipeline applies it.
+        if image.placed {
+            push_affine(&mut paint);
+        }
         if let Some([x, y, w, h]) = image.clip_bounds {
             let [tl, tr, br, bl] = image.clip_radius;
             paint.push_clip(ClipShape::RoundedRect {
@@ -55,10 +67,8 @@ impl RenderContext {
                 corner_shape: blinc_core::CornerShape::ROUND,
             });
         }
-        if let Some([a, b, c, d, tx, ty]) = image.css_affine {
-            paint.push_transform(Transform::Affine2D(Affine2D {
-                elements: [a, b, c, d, tx * dpi, ty * dpi],
-            }));
+        if !image.placed {
+            push_affine(&mut paint);
         }
         let mut content = image.clone();
         content.css_affine = None;
@@ -118,7 +128,7 @@ impl RenderContext {
             };
             paint.fill_rounded_rect(rect, radius, Color::rgba(r, g, b, alpha));
             if image.placeholder_type == 3 {
-                let t = self.frame_count.saturating_mul(16).rem_euclid(2400) as f32 / 2400.0;
+                let t = self.presented_frames.saturating_mul(16).rem_euclid(2400) as f32 / 2400.0;
                 let width = (image.width * 0.25).max(40.0);
                 paint.push_clip(ClipShape::rounded_rect(rect, image.border_radius));
                 paint.fill_rounded_rect(

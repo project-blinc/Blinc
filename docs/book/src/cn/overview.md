@@ -1,6 +1,7 @@
 # Component Library Overview
 
-`blinc_cn` is a comprehensive component library for Blinc UI, inspired by [shadcn/ui](https://ui.shadcn.com/). It provides 40+ production-ready, themeable components built on top of `blinc_layout`.
+`blinc_cn` provides more than 40 themeable components built with `blinc_layout`.
+The components take their design cues from [shadcn/ui](https://ui.shadcn.com/).
 
 ## Installation
 
@@ -13,13 +14,8 @@ blinc = { version = "0.6", features = ["cn"] }
 
 ## Quick Start
 
-Application rules restyle ordinary component colours. Selected, active and
-checked colours retain contrast through explicit colour importance. Use theme
-variables or a variant's component-layer declarations to restyle those states;
-see [Selected component colours](../core/css-styling.md#selected-component-colours).
-
-Install the cn theme bundle with `WindowedApp::run_with_theme`. `cn_bundle()` is the framework's platform-detected
-theme pre-loaded with `CN_STYLES`, so cn components look right out of the box without any manual `add_css` calls:
+Pass `cn_bundle()` to `WindowedApp::run_with_theme` to load the platform
+theme with `CN_STYLES` already attached.
 
 ```rust
 use blinc::app::prelude::{ColorScheme, Result, WindowConfig};
@@ -57,8 +53,8 @@ saved size and not the element, so use `.class` to style the panel.
 
 ### Layering CSS overrides
 
-Chain [`with_css`](../core/theming.md#themebundlewith_css) (or `with_css_file`) on the bundle to attach extra
-stylesheets. Application rules take precedence over the component layer:
+Add app styles to the bundle with [`with_css`](../core/theming.md#themebundlewith_css)
+or `with_css_file`. Ordinary app rules override component defaults.
 
 ```rust
 use blinc::app::prelude::{ColorScheme, WindowConfig};
@@ -79,11 +75,17 @@ WindowedApp::run_with_theme(
 )
 ```
 
+Selected, active, and checked components protect some color declarations
+with `!important` to preserve contrast. Use theme variables or a variant's
+component-layer rules to change those colors. See
+[Selected component colors](../core/css-styling.md#selected-component-colours).
+
 ### Using a custom theme
 
-If you want a different aesthetic, build your own [`ThemeBundle`](../core/theming.md#custom-theme-bundles) (light + dark
-variants) and pass it instead. Component classes (`.cn-button`, `.cn-card`, etc.) keep working because the cn CSS
-references theme tokens via `var()`.
+To supply your own light and dark variants, pass a custom
+[`ThemeBundle`](../core/theming.md#custom-theme-bundles). Component rules
+read theme tokens with `var()`, so classes such as `.cn-button` and `.cn-card`
+pick up the new values.
 
 ## Design Principles
 

@@ -1,6 +1,7 @@
 # Element Query API
 
-The Element Query API provides programmatic access to elements in the UI tree, enabling imperative operations like scrolling, focusing, reading bounds, and triggering updates.
+Use `ctx.query(id)` to find an element by ID. The returned handle can read
+its bounds, focus it, scroll it into view, or update it.
 
 ## Overview
 

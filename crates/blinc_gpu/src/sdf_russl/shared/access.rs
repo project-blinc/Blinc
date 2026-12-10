@@ -5,7 +5,7 @@
 
 russl::russl! {
     use super::primitive::{Primitive, Uniforms};
-    use super::node_table::{NodeRow, apply_node, cut_at, scales_node, snap_glyph, snap_of};
+    use super::node_table::{NodeRow, apply_node, cut_at, node_point, scales_node, snap_glyph, snap_of};
     use super::clip::{abi_shape_clip_alpha, abi_shape_clip_alpha_back};
 
     #[pipeline] const TIER: u32 = 0;
@@ -132,6 +132,21 @@ russl::russl! {
             return p;
         }
 
+        // `point` as it is drawn under the rows of the node in `first` (`slot + 1`, zero for none):
+        // under the node's row and then each parent's, up to four.
+        pub fn node_chain_point(first: u32, point: Vec2) -> Vec2 {
+            let mut out = point;
+            let mut slot = first;
+            for depth in 0u32..4u32 {
+                if slot != 0u32 {
+                    let row = node_row(slot - 1u32);
+                    out = node_point(out, row);
+                    slot = row.link.x as u32;
+                }
+            }
+            return out;
+        }
+
         // The path clip of `p` at `pixel`, taken back through the rows the clip follows (from
         // depth `clip_shape.y - 1` of `p`'s chain up) so it is tested where it was painted.
         pub fn path_clip_alpha(p: Primitive, pixel: Vec2) -> f32 {
@@ -186,6 +201,10 @@ russl::russl! {
     #else
         pub fn prim(index: u32) -> Primitive {
             return prim_rest(index);
+        }
+
+        pub fn node_chain_point(first: u32, point: Vec2) -> Vec2 {
+            return point;
         }
 
         pub fn path_clip_alpha(p: Primitive, pixel: Vec2) -> f32 {

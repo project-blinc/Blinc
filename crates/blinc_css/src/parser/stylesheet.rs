@@ -47,6 +47,91 @@ pub struct Stylesheet {
     hover_participants: std::collections::HashSet<String>,
     /// `complex_rules` filed by the key of each rule's subject; see [`RuleIndex`].
     rule_index: RuleIndexCell,
+    /// The `@media` blocks of the sheet, with the rules around them, in source order. The maps
+    /// and lists above hold the rules outside the blocks only. `None` for a sheet without one.
+    media: Option<Arc<MediaPlan>>,
+}
+
+/// A stylesheet with `@media` blocks, cut at the blocks. Resolved for a viewport, it is the
+/// rules outside the blocks and the rules of the blocks that match, in the order they were
+/// written.
+#[derive(Clone, Debug)]
+struct MediaPlan {
+    /// One for each sheet that was parsed and merged in.
+    parts: Vec<PlanPart>,
+}
+
+#[derive(Clone, Debug)]
+struct PlanPart {
+    segments: Vec<MediaSegment>,
+    /// What it takes to parse the sheet again, for a sheet with a block that sets variables.
+    variants: Option<Arc<Variants>>,
+    /// Whether the sheet is a component's own, which sits below the application's rules.
+    component: bool,
+}
+
+#[derive(Clone, Debug)]
+enum MediaSegment {
+    /// Rules outside any block.
+    Rules(Stylesheet),
+    /// A block: its query, the variables it sets and its rules.
+    Media(MediaQueryList, HashMap<String, String>, Stylesheet),
+}
+
+/// The text of a sheet and the variables it was parsed with. A block that sets a `:root`
+/// variable changes every rule that reads the variable, so while the block matches the sheet is
+/// parsed again with the variable in place.
+#[derive(Debug)]
+struct Variants {
+    css: String,
+    external: HashMap<String, String>,
+}
+
+impl PlanPart {
+    fn blocks(&self) -> usize {
+        self.segments
+            .iter()
+            .filter(|segment| matches!(segment, MediaSegment::Media(..)))
+            .count()
+    }
+
+    /// The sheet of this part parsed with the variables of the blocks `on` marks, in the order
+    /// the blocks were written. `None` if no matching block sets a variable.
+    fn reparsed(&self, on: impl Fn(usize) -> bool) -> Option<Stylesheet> {
+        let variants = self.variants.as_ref()?;
+        let mut overlay = HashMap::new();
+        let mut block = 0;
+        for segment in &self.segments {
+            if let MediaSegment::Media(_, variables, _) = segment {
+                if on(block) {
+                    overlay.extend(variables.iter().map(|(n, v)| (n.clone(), v.clone())));
+                }
+                block += 1;
+            }
+        }
+        if overlay.is_empty() {
+            return None;
+        }
+        let mut errors = Vec::new();
+        let (_, parsed) =
+            parse_stylesheet_with_errors(&variants.css, &mut errors, &variants.external, &overlay)
+                .finish()
+                .ok()?;
+        let mut sheet = Stylesheet::from_parsed(parsed, &variants.css, &variants.external);
+        // The sheet's own `:root` block set its variables back, so the blocks' are put in again.
+        sheet.variables.extend(overlay);
+        let sheet = if self.component {
+            sheet.into_component()
+        } else {
+            sheet
+        };
+        // The same text has the same blocks. If it does not, the original stands.
+        let same = sheet
+            .media
+            .as_ref()
+            .is_some_and(|plan| plan.parts.len() == 1 && plan.parts[0].blocks() == self.blocks());
+        same.then_some(sheet)
+    }
 }
 
 /// The index over a stylesheet's complex rules, made the first time it is asked for and dropped
@@ -194,6 +279,166 @@ impl Stylesheet {
         Self::default()
     }
 
+    /// The sheet a parse of `css` with the variables `external` produced.
+    fn from_parsed(
+        parsed: ParsedStylesheet,
+        css: &str,
+        external: &HashMap<String, String>,
+    ) -> Self {
+        let ParsedStylesheet {
+            rules,
+            complex_rules,
+            variables,
+            keyframes,
+            media,
+        } = parsed;
+        let plan = (!media.is_empty()).then(|| {
+            let sets_variables = media.iter().any(|block| !block.variables.is_empty());
+            let mut segments = Vec::with_capacity(media.len() * 2 + 1);
+            let (mut rules_from, mut complex_from) = (0, 0);
+            for block in media {
+                if block.rules_before > rules_from || block.complex_before > complex_from {
+                    segments.push(MediaSegment::Rules(Self::from_rules(
+                        rules[rules_from..block.rules_before].to_vec(),
+                        complex_rules[complex_from..block.complex_before].to_vec(),
+                        Vec::new(),
+                    )));
+                }
+                segments.push(MediaSegment::Media(
+                    block.query,
+                    block.variables,
+                    Self::from_rules(block.rules, block.complex_rules, block.keyframes),
+                ));
+                rules_from = block.rules_before;
+                complex_from = block.complex_before;
+            }
+            segments.push(MediaSegment::Rules(Self::from_rules(
+                rules[rules_from..].to_vec(),
+                complex_rules[complex_from..].to_vec(),
+                Vec::new(),
+            )));
+            let variants = sets_variables.then(|| {
+                Arc::new(Variants {
+                    css: css.to_string(),
+                    external: external.clone(),
+                })
+            });
+            Arc::new(MediaPlan {
+                parts: vec![PlanPart {
+                    segments,
+                    variants,
+                    component: false,
+                }],
+            })
+        });
+        let mut stylesheet = Self::from_rules(rules, complex_rules, keyframes);
+        stylesheet.variables = variables;
+        stylesheet.media = plan;
+        stylesheet
+    }
+
+    fn from_rules(
+        rules: Vec<(String, ElementStyle)>,
+        complex_rules: Vec<(ComplexSelector, ElementStyle)>,
+        keyframes: Vec<CssKeyframes>,
+    ) -> Self {
+        let mut stylesheet = Stylesheet::new();
+        for (id, style) in rules {
+            let merged = stylesheet
+                .styles
+                .get(&id)
+                .map_or_else(|| style.clone(), |earlier| earlier.merge(&style));
+            stylesheet.styles.insert(id, merged);
+        }
+        stylesheet.complex_rules = complex_rules;
+        stylesheet.index_class_styles();
+        stylesheet.index_hover_participants();
+        for keyframes in keyframes {
+            stylesheet
+                .keyframes
+                .insert(keyframes.name.clone(), keyframes);
+        }
+        stylesheet
+    }
+
+    /// Whether the sheet has an `@media` block. The rules inside a block are not in the rules
+    /// this sheet answers with: they come in through [`Self::resolve_media`].
+    pub fn has_media_queries(&self) -> bool {
+        self.media.is_some()
+    }
+
+    /// For each `@media` block in source order, whether its query matches `viewport`. Two
+    /// viewports with the same answer resolve to the same rules.
+    pub fn media_matches(&self, viewport: Viewport) -> Vec<bool> {
+        let Some(plan) = &self.media else {
+            return Vec::new();
+        };
+        plan.parts
+            .iter()
+            .flat_map(|part| &part.segments)
+            .filter_map(|segment| match segment {
+                MediaSegment::Media(query, _, _) => Some(query.matches(viewport)),
+                MediaSegment::Rules(_) => None,
+            })
+            .collect()
+    }
+
+    /// The sheet with the rules of the `@media` blocks that `matches` marks, as
+    /// [`Self::media_matches`] gives it, put among the rules outside the blocks where they were
+    /// written. A matching block that sets `:root` variables changes the sheet it is in: the
+    /// rules that read a variable have the block's value. `None` when no block matches: the
+    /// sheet's own rules are the answer.
+    pub fn resolve_media(&self, matches: &[bool]) -> Option<Stylesheet> {
+        let plan = self.media.as_ref()?;
+        if !matches.iter().any(|&on| on) {
+            return None;
+        }
+        let mut resolved = Stylesheet {
+            variables: self.variables.clone(),
+            keyframes: self.keyframes.clone(),
+            ..Stylesheet::default()
+        };
+        let mut first = 0;
+        for part in &plan.parts {
+            let on = |block: usize| matches.get(first + block).copied().unwrap_or(false);
+            let reparsed = part.reparsed(on);
+            let segments = match reparsed.as_ref().and_then(|sheet| sheet.media.as_ref()) {
+                Some(plan) => &plan.parts[0].segments,
+                None => &part.segments,
+            };
+            if let Some(sheet) = &reparsed {
+                resolved.variables.extend(sheet.variables.clone());
+                resolved.keyframes.extend(sheet.keyframes.clone());
+            }
+            let mut block = 0;
+            for segment in segments {
+                match segment {
+                    MediaSegment::Rules(rules) => resolved.merge(rules.clone()),
+                    MediaSegment::Media(_, _, rules) => {
+                        if on(block) {
+                            resolved.merge(rules.clone());
+                        }
+                        block += 1;
+                    }
+                }
+            }
+            first += block;
+        }
+        Some(resolved)
+    }
+
+    /// The parts a merge keeps: the sheet's own plan, or the sheet itself as one run of rules.
+    fn media_parts(&self) -> Vec<PlanPart> {
+        match &self.media {
+            Some(plan) => plan.parts.clone(),
+            None => vec![PlanPart {
+                segments: vec![MediaSegment::Rules(self.clone())],
+                variants: None,
+                component: false,
+            }],
+        }
+    }
+
     /// Parse CSS text into a stylesheet with full error collection
     ///
     /// This is the recommended method for parsing CSS as it collects all
@@ -213,57 +458,7 @@ impl Stylesheet {
     /// let stylesheet = result.stylesheet;
     /// ```
     pub fn parse_with_errors(css: &str) -> CssParseResult {
-        let mut errors: Vec<ParseError> = Vec::new();
-        let initial_vars = HashMap::new();
-
-        match parse_stylesheet_with_errors(css, &mut errors, &initial_vars).finish() {
-            Ok((remaining, parsed)) => {
-                // Warn if there's unparsed content
-                let remaining = remaining.trim();
-                if !remaining.is_empty() {
-                    let (line, column, fragment) = calculate_position(css, remaining);
-                    errors.push(ParseError {
-                        severity: Severity::Warning,
-                        message: format!("Unparsed content remaining ({} chars)", remaining.len()),
-                        line,
-                        column,
-                        fragment,
-                        contexts: vec![],
-                        property: None,
-                        value: None,
-                    });
-                }
-
-                let mut stylesheet = Stylesheet::new();
-                stylesheet.variables = parsed.variables;
-                for (id, style) in parsed.rules {
-                    let merged = stylesheet
-                        .styles
-                        .get(&id)
-                        .map_or_else(|| style.clone(), |earlier| earlier.merge(&style));
-                    stylesheet.styles.insert(id, merged);
-                }
-                stylesheet.complex_rules = parsed.complex_rules;
-                stylesheet.index_class_styles();
-                stylesheet.index_hover_participants();
-                for keyframes in parsed.keyframes {
-                    stylesheet
-                        .keyframes
-                        .insert(keyframes.name.clone(), keyframes);
-                }
-
-                CssParseResult { stylesheet, errors }
-            }
-            Err(e) => {
-                let parse_error = ParseError::from_verbose(css, e);
-                errors.push(parse_error);
-
-                CssParseResult {
-                    stylesheet: Stylesheet::new(),
-                    errors,
-                }
-            }
-        }
+        Self::parse_with_errors_and_variables(css, &HashMap::new())
     }
 
     /// Parse CSS with pre-seeded external variables (e.g. from theme or prior stylesheets).
@@ -296,7 +491,9 @@ impl Stylesheet {
     ) -> CssParseResult {
         let mut errors: Vec<ParseError> = Vec::new();
 
-        match parse_stylesheet_with_errors(css, &mut errors, external_vars).finish() {
+        match parse_stylesheet_with_errors(css, &mut errors, external_vars, &HashMap::new())
+            .finish()
+        {
             Ok((remaining, parsed)) => {
                 let remaining = remaining.trim();
                 if !remaining.is_empty() {
@@ -313,23 +510,7 @@ impl Stylesheet {
                     });
                 }
 
-                let mut stylesheet = Stylesheet::new();
-                stylesheet.variables = parsed.variables;
-                for (id, style) in parsed.rules {
-                    let merged = stylesheet
-                        .styles
-                        .get(&id)
-                        .map_or_else(|| style.clone(), |earlier| earlier.merge(&style));
-                    stylesheet.styles.insert(id, merged);
-                }
-                stylesheet.complex_rules = parsed.complex_rules;
-                stylesheet.index_class_styles();
-                stylesheet.index_hover_participants();
-                for keyframes in parsed.keyframes {
-                    stylesheet
-                        .keyframes
-                        .insert(keyframes.name.clone(), keyframes);
-                }
+                let stylesheet = Stylesheet::from_parsed(parsed, css, external_vars);
 
                 CssParseResult { stylesheet, errors }
             }
@@ -569,7 +750,7 @@ impl Stylesheet {
 
     /// Check if the stylesheet is empty
     pub fn is_empty(&self) -> bool {
-        self.styles.is_empty() && self.complex_rules.is_empty()
+        self.styles.is_empty() && self.complex_rules.is_empty() && self.media.is_none()
     }
 
     /// Get all complex selector rules
@@ -818,6 +999,11 @@ impl Stylesheet {
     /// This follows CSS cascade rules: styles from `other` override matching
     /// styles in `self`. Variables and keyframes are also merged.
     pub fn merge(&mut self, mut other: Stylesheet) {
+        let media = (self.media.is_some() || other.media.is_some()).then(|| {
+            let mut parts = self.media_parts();
+            parts.extend(other.media_parts());
+            Arc::new(MediaPlan { parts })
+        });
         let offset = self
             .styles
             .values()
@@ -865,6 +1051,7 @@ impl Stylesheet {
         // to reason about whether an `id:hover` key in one stylesheet
         // got cascade-overridden by an `id` key in the other.
         self.index_hover_participants();
+        self.media = media;
     }
 
     /// Marks every class rule as a component's own, so it sits below the
@@ -879,6 +1066,17 @@ impl Stylesheet {
         }
         for (_, style) in self.complex_rules.iter_mut() {
             style.mark_component();
+        }
+        if let Some(plan) = self.media.take() {
+            let mut plan = Arc::unwrap_or_clone(plan);
+            for part in &mut plan.parts {
+                part.component = true;
+                for segment in &mut part.segments {
+                    let (MediaSegment::Rules(rules) | MediaSegment::Media(_, _, rules)) = segment;
+                    *rules = std::mem::take(rules).into_component();
+                }
+            }
+            self.media = Some(Arc::new(plan));
         }
         self
     }

@@ -328,6 +328,7 @@ pub(super) fn check_rebuild(
         // A stateful subtree rebuild can change matches anywhere; property and region updates
         // recorded where they changed the tree.
         let mut layout_whole = false;
+        let mut rebuilt_after_focus = false;
         if let Some(ref mut tree) = ws.render_tree {
             let rebuilt =
                 tree.process_pending_subtree_rebuilds_routed(Some(&windowed_ctx.event_router));
@@ -431,26 +432,33 @@ pub(super) fn check_rebuild(
             {
                 needs_layout = true;
                 layout_whole = true;
+                rebuilt_after_focus = true;
                 blinc_app.invalidate_render_cache_tagged("post_focus_subtree_rebuild");
             }
         }
 
+        // A frame that is resized lays the tree out in the next phase, where the build is merged
+        // or the tree is sized in place, whatever it finds. Laying it out here as well would do it
+        // twice, so only the rules for the properties written now are applied.
+        let layout_follows = ws.resized && !had_subtree_rebuild && !rebuilt_after_focus;
         if needs_layout {
             if let Some(ref mut tree) = ws.render_tree {
                 tracing::debug!("Subtree rebuilds processed, recomputing layout");
                 tree.apply_stylesheet_layout_overrides_scoped(layout_whole);
-                tree.compute_layout(windowed_ctx.width, windowed_ctx.height);
-                // FLIP: detect position changes and start CSS transitions
-                tree.apply_flip_transitions();
-                // Update FLIP bounds cache for next rebuild
-                tree.update_flip_bounds();
-                // Begin/end motion frame to track which motions are still in tree
-                rs.begin_stable_motion_frame();
-                tree.initialize_motion_animations(rs);
-                rs.end_stable_motion_frame();
-                rs.process_global_motion_replays();
-                // Start CSS animations for elements with animation properties
-                tree.start_all_css_animations();
+                if !layout_follows {
+                    tree.compute_layout(windowed_ctx.width, windowed_ctx.height);
+                    // FLIP: detect position changes and start CSS transitions
+                    tree.apply_flip_transitions();
+                    // Update FLIP bounds cache for next rebuild
+                    tree.update_flip_bounds();
+                    // Begin/end motion frame to track which motions are still in tree
+                    rs.begin_stable_motion_frame();
+                    tree.initialize_motion_animations(rs);
+                    rs.end_stable_motion_frame();
+                    rs.process_global_motion_replays();
+                    // Start CSS animations for elements with animation properties
+                    tree.start_all_css_animations();
+                }
             }
             // Re-run hit-test at the current mouse position so newly
             // mounted subtrees (notably dropdown / context-menu items
@@ -459,7 +467,7 @@ pub(super) fn check_rebuild(
             // hover state only updates on the next mouse-move event —
             // so a freshly-opened dropdown shows no hover bg on the
             // item the cursor is already over.
-            if let Some(ref mut tree) = ws.render_tree {
+            if !layout_follows && let Some(ref mut tree) = ws.render_tree {
                 let (mx, my) = windowed_ctx.event_router.mouse_position();
                 if mx.is_finite() && my.is_finite() {
                     let _ = windowed_ctx.event_router.on_mouse_move(tree, mx, my);
@@ -632,6 +640,32 @@ where
         }
     }
 
+    // A resize with no build behind it: the app declared that its build ignores the size, so the
+    // tree is laid out for the new size as it stands. A flipped `@media` block builds, and so does
+    // an overlay or a toast on screen, because their layers are built against the size.
+    if ws.resized && !ws.needs_rebuild {
+        let (width, height) = (windowed_ctx.width, windowed_ctx.height);
+        let layered = windowed_ctx.overlay_manager.has_visible_overlays()
+            || blinc_layout::overlay_state::overlay_stack()
+                .lock()
+                .map_or(true, |stack| !stack.is_empty())
+            || blinc_layout::overlay_state::toast_tray()
+                .lock()
+                .map_or(true, |tray| !tray.is_empty());
+        match ws.render_tree {
+            Some(ref mut tree) if !layered => {
+                if tree.resize_in_place(width, height) {
+                    ws.resized = false;
+                    did_rebuild = true;
+                } else {
+                    ws.needs_relayout = true;
+                    ws.needs_rebuild = true;
+                }
+            }
+            _ => ws.needs_rebuild = true,
+        }
+    }
+
     if ws.needs_rebuild || ws.render_tree.is_none() {
         // What the widgets create while building, the effects above
         // all, belongs to this build and goes when the next replaces it.
@@ -717,6 +751,14 @@ where
         // BUT: Skip incremental update during resize - do full rebuild instead
         // This ensures parent constraints properly propagate to all children
         if let Some(ref mut existing_tree) = ws.render_tree {
+            // A size that flips an `@media` query changes the rules, which a tree takes only
+            // by being built again.
+            let device_changed = existing_tree
+                .set_media_environment(crate::media_environment(windowed_ctx.scale_factor));
+            if existing_tree.set_viewport(windowed_ctx.width, windowed_ctx.height) || device_changed
+            {
+                ws.needs_relayout = true;
+            }
             if ws.needs_relayout {
                 // Window resize: bypass incremental update, do full rebuild
                 // This ensures proper constraint propagation from parents to children
@@ -729,6 +771,8 @@ where
                 // Pass registry to from_element_with_registry so IDs are registered during build
                 let mut tree =
                     RenderTree::from_element_with_registry(&ui, Arc::clone(&element_registry));
+                tree.set_media_environment(crate::media_environment(windowed_ctx.scale_factor));
+                tree.set_viewport(windowed_ctx.width, windowed_ctx.height);
 
                 // Set animation scheduler for scroll bounce springs
                 tree.set_animations(&windowed_ctx.animations);
@@ -748,7 +792,7 @@ where
                 tree.apply_all_stylesheet_styles();
 
                 // Register pointer-space elements from stylesheet
-                if let Some(ref stylesheet) = windowed_ctx.stylesheet {
+                if let Some(stylesheet) = tree.stylesheet() {
                     windowed_ctx
                         .pointer_query
                         .register_from_stylesheet(stylesheet);
@@ -824,7 +868,7 @@ where
                         existing_tree.update_flip_bounds();
 
                         // Re-register pointer-space elements (new elements may have pointer-space)
-                        if let Some(ref stylesheet) = windowed_ctx.stylesheet {
+                        if let Some(stylesheet) = existing_tree.stylesheet() {
                             windowed_ctx
                                 .pointer_query
                                 .register_from_stylesheet(stylesheet);
@@ -849,6 +893,8 @@ where
             // No existing tree - create new with shared registry
             let mut tree =
                 RenderTree::from_element_with_registry(&ui, Arc::clone(&element_registry));
+            tree.set_media_environment(crate::media_environment(windowed_ctx.scale_factor));
+            tree.set_viewport(windowed_ctx.width, windowed_ctx.height);
 
             // Set animation scheduler for scroll bounce springs
             tree.set_animations(&windowed_ctx.animations);
@@ -867,7 +913,7 @@ where
             tree.apply_all_stylesheet_styles();
 
             // Register pointer-space elements from stylesheet
-            if let Some(ref stylesheet) = windowed_ctx.stylesheet {
+            if let Some(stylesheet) = tree.stylesheet() {
                 windowed_ctx
                     .pointer_query
                     .register_from_stylesheet(stylesheet);

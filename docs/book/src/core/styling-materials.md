@@ -1,6 +1,7 @@
 # Styling & Materials
 
-Blinc provides comprehensive styling options from simple colors to advanced GPU-accelerated material effects.
+Use the Rust builder API to set colors, backgrounds, borders, shadows, and
+materials on individual elements. For shared rules, see [CSS Styling](css-styling.md).
 
 ## Colors
 

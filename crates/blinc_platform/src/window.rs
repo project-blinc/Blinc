@@ -271,6 +271,13 @@ pub struct WindowConfig {
     /// thread regardless of this setting; this only controls the
     /// `blinc_animation::AnimationScheduler` family.
     pub animation_thread_mode: AnimationThreadMode,
+    /// Whether a resize runs the app's build closure again. Default `true`.
+    ///
+    /// Set `false` only when the closure never reads `ctx.width` or `ctx.height`, and the page
+    /// follows the window through CSS and `@media`. A resize then lays the tree out and paints
+    /// without building. A resize that changes which `@media` blocks match, or that happens
+    /// while an overlay or a toast is on screen, still builds.
+    pub rebuild_on_resize: bool,
 }
 
 impl Default for WindowConfig {
@@ -309,6 +316,7 @@ impl Default for WindowConfig {
             animation_fps_cap: None,
             animation_fps: AnimationFps::default(),
             animation_thread_mode: AnimationThreadMode::default(),
+            rebuild_on_resize: true,
         }
     }
 }
@@ -481,6 +489,14 @@ impl WindowConfig {
     /// need fixed-rate execution regardless of rendering load.
     pub fn animation_thread_mode(mut self, mode: AnimationThreadMode) -> Self {
         self.animation_thread_mode = mode;
+        self
+    }
+
+    /// Say whether a resize runs the build closure again. See
+    /// [`WindowConfig::rebuild_on_resize`]: pass `false` only when the closure does not read the
+    /// window size.
+    pub fn rebuild_on_resize(mut self, rebuild: bool) -> Self {
+        self.rebuild_on_resize = rebuild;
         self
     }
 

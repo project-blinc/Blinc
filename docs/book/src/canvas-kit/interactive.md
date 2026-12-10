@@ -1,6 +1,8 @@
 # CanvasKit: Interactive Canvases
 
-When a sketch needs hit-testing, pointer / keyboard events, pan, or zoom, pair it with `CanvasKit`. Register hit regions by ID inside `draw`, install callbacks once on the kit itself, and wire pan/zoom automatically.
+Use `CanvasKit` for hit testing, pointer and keyboard events, pan, and zoom.
+Register event callbacks once in `setup`. In `draw`, register each hit
+region by ID so callbacks can identify the region that received the event.
 
 ## Hit regions
 

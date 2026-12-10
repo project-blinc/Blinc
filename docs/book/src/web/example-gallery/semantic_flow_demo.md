@@ -9,6 +9,6 @@ shader entirely in Rust — no CSS strings needed.
 
 <div class="blinc-example" data-example="semantic_flow_demo" data-title="Blinc semantic_flow_demo example"></div>
 
-> **Tip:** Some demos are best viewed in a full browser window. Click "Open in a new tab" below for the full experience.
+To give the demo more room, open it in a new tab.
 
 [Open in a new tab](../../examples/semantic_flow_demo/index.html) · [View source on GitHub](https://github.com/project-blinc/Blinc/blob/main/examples/blinc_app_examples/examples/semantic_flow_demo.rs)

@@ -10,9 +10,10 @@ impl RenderContext {
         if let Some(moved) = self.move_cached_glass(tree, scale) {
             return moved;
         }
-        // No painted node follows a binding, so the cache has nothing to patch. A batch that only
-        // carries the mark of cross-stream resolution, with no ordered or foreground content in
-        // it, presents as it is; an unchanged cache needs dispatch to show a fresh frame.
+        // No painted node follows a binding, so the cache has nothing to patch but the canvases
+        // that are drawn again in place. A batch that only carries the mark of cross-stream
+        // resolution, with no ordered or foreground content in it, presents as it is; an
+        // unchanged cache needs dispatch to show a fresh frame.
         if tree.composite_bindings().is_empty()
             && self.cached_dynamic_batch.as_ref().is_none_or(|b| {
                 !b.has_foreground_content()
@@ -20,7 +21,7 @@ impl RenderContext {
                     && !b.has_ordered_content()
             })
         {
-            return true;
+            return self.replay_rows_canvases(tree);
         }
         // With the node table, the batch keeps its painted pose and rows carry the change. What
         // the rows cannot draw is patched below as before.
@@ -41,6 +42,10 @@ impl RenderContext {
                 tracing::trace!(target: "blinc_app::node_rows", outcome = "declined", "node_rows");
             }
             None => {}
+        }
+        // Nor can it draw a canvas again that the rows were replaying.
+        if tree.rows_canvas_wants_frames() {
+            return false;
         }
         // The legacy patcher cannot carry scroll, reactive translations or visual animations.
         if tree.scroll_rows_moved()

@@ -1,35 +1,26 @@
 //! Platform-native themes
 //!
-//! Each platform has its own native look and feel:
-//! - macOS: Aqua/Big Sur design language
-//! - Windows: Fluent Design System
+//! Each platform has a theme that follows its design language:
+//! - macOS: Aqua/Big Sur
+//! - Windows: Fluent Design System 2
 //! - Linux: Adwaita (GNOME)
-//! - iOS and Android: Blinc's own Universal HID Expressive
-//!   ([`crate::themes::ExpressiveTheme`]); there is no iOS or Android theme
-//! - Web: Universal HID Hybrid ([`crate::themes::HybridTheme`])
+//! - Web: [`web::WebTheme`]
+//! - iOS and Android: Blinc's Universal HID Expressive
+//!   ([`crate::themes::ExpressiveTheme`]). There is no iOS or Android theme.
 //!
-//! When no platform matches (custom targets, headless contexts,
-//! fallback paths), [`platform_theme_bundle`] returns the Universal
-//! HID Hybrid bundle — a considered Apple HIG / Material 3 synthesis
-//! that reads native on every platform. [`crate::themes::BlincTheme`]
-//! is now a type alias for `HybridTheme`; the previous Catppuccin
-//! palette has been retired.
+//! Every theme builds on every host, so a test on one machine can render all of them.
+//! [`platform_theme_bundle`] picks the one for the platform the program is built for.
+//! It is not the default of a runner: that is [`crate::themes::default_theme_bundle`].
 
-#[cfg(target_os = "macos")]
-pub mod macos;
-
-#[cfg(target_os = "windows")]
-pub mod windows;
-
-#[cfg(target_os = "linux")]
 pub mod linux;
-
-#[cfg(target_arch = "wasm32")]
+pub mod macos;
 pub mod web;
+pub mod windows;
 
 use crate::theme::ThemeBundle;
 
-/// Get the appropriate theme bundle for the current platform
+/// The theme bundle for the platform this program is built for. An app that wants the look of
+/// the host OS passes it to `run_with_theme`.
 pub fn platform_theme_bundle() -> ThemeBundle {
     #[cfg(target_os = "macos")]
     {
@@ -56,9 +47,7 @@ pub fn platform_theme_bundle() -> ThemeBundle {
         return web::WebTheme::bundle();
     }
 
-    // Fallback for any context where no platform module compiled
-    // in (custom targets, headless tooling). Returns the Universal
-    // HID Hybrid bundle — designed as the cross-platform default.
+    // Any other target gets the default theme.
     #[allow(unreachable_code)]
     {
         crate::themes::HybridTheme::bundle()

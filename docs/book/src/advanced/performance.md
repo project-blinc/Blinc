@@ -1,28 +1,24 @@
 # Performance Tips
 
-Blinc is designed for high performance, but a few guidelines keep your UI on
-the **compositor fast path**: the codepath where a frame patches GPU
-primitives in place and re-dispatches only what changed, instead of
-re-walking and re-rasterising the tree.
+On the compositor fast path, Blinc updates GPU primitives in place and
+redraws the affected region. Binding visual properties to signals can keep
+color and opacity changes on this path.
 
 For the architecture behind these tips, see [GPU
 Rendering](../architecture/gpu-rendering.md).
 
 ## Stay on the fast path
 
-The frame loop tries to short-circuit Phase 4 (paint) when nothing
-expensive changed since the last frame. The gates that have to hold:
+Blinc can reuse the previous paint output when the render cache is valid
+and the frame has none of these changes.
 
-- No structural rebuild this frame.
-- No layout-affecting change (width, padding, gap, flex direction, …).
-- No scroll physics, bounds animation, or new overlay.
-- The render cache is valid.
+- A structural rebuild
+- A change to layout, such as width, padding, gap, or flex direction
+- Active scroll physics, a bounds animation, or a new overlay
 
-If all gates hold, the compositor patches motion-bound and CSS-animated
-primitives in place and the GPU pass scissors a small damage rect. Tree
-size becomes irrelevant; work scales with what *changed*.
-
-Anything that invalidates a gate forces a full walker rerun.
+When Blinc reuses the cache, it patches motion-bound and CSS-animated
+primitives in place and clips the redraw to the damaged region. Otherwise,
+Blinc walks the tree again to paint the frame.
 
 ## Patch Visual State in Place
 
@@ -269,7 +265,10 @@ Benefits:
 
 In a window, an image is loaded on a worker thread: decoding, compression and
 upload do not hold up the frame that scrolls it into view. Its placeholder, or
-nothing, is drawn until it arrives, and the next frame draws it. Headless
+nothing, is drawn until it arrives, and the next frame draws it. In content that
+a scroll container moves on rows, a colour, skeleton or image placeholder moves
+with the content, and a skeleton shimmers without the page being painted again;
+only the frame in which the image arrives is painted in full. Headless
 rendering loads images in the frame that needs them, so a snapshot has them.
 
 Emoji images (`emoji()` and `emoji_sized()`) are automatically lazy-loaded.
@@ -291,16 +290,24 @@ translucent or faded elements and canvases is painted once and moved by the
 renderer as it scrolls, so a scroll frame costs what a frame that only moves
 something does. A canvas in it is drawn again each frame where it was painted
 and moved with the rest; one whose drawing changes its number of shapes, or
-uses meshes or GPU passes, makes that frame a full paint. Elements with a
+uses meshes or GPU passes, makes that frame a full paint. A canvas inside an
+element that a motion binding moves, or in an overlay, is handled the same way,
+and a box painted after it stays over it. A canvas that draws layers, ordered
+draws, meshes, GPU passes or foreground content cannot be drawn again in place,
+and is painted with the page. Elements with a
 transform of their own, and elements a motion binding moves, are moved with
 the container too, the binding's change on top of the scroll, and so are
 elements with a `clip-path`, stacks, nested scroll containers and images
 inside groups. A clip inside the container (a card's rounded corners, a nested
 scroll area's viewport) moves with the content while the container's own
-viewport stays. A container holding something fixed or sticky, or a CSS
-animation that is not moved by rows, is painted again on each frame it
-scrolls, and so is a frame where it holds a filled path (a chart's pie or
-donut). Half a second after a container stops scrolling, its content is painted
+viewport stays. A container holding something fixed or sticky against it, or a
+CSS animation that is not moved by rows, is painted again on each frame it
+scrolls. Something fixed or sticky inside a scroll container nested in it, such
+as the minimap docked in a code editor, is positioned against that container
+and moves with its content, so it does not count. The content is painted as a
+window about as far past the viewport as the viewport is long, further on the
+side the container is scrolling towards, and painted again when the scroll runs
+out of it. Half a second after a container stops scrolling, its content is painted
 back into the cached static layer, so a frame at rest draws only what still
 moves, such as a spinner.
 

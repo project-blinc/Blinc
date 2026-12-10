@@ -1422,6 +1422,10 @@ impl Div {
                 crate::element_style::StyleDimension::Percent(p) => {
                     self.style.size.width = Dimension::percent(p);
                 }
+                crate::element_style::StyleDimension::Calc(c) => {
+                    self.style.size.width =
+                        crate::calc_size::dimension(crate::element_style::StyleDimension::Calc(c));
+                }
                 crate::element_style::StyleDimension::Auto => {
                     self.style.size.width = Dimension::auto();
                     self.style.flex_basis = Dimension::auto();
@@ -1437,6 +1441,10 @@ impl Div {
                 }
                 crate::element_style::StyleDimension::Percent(p) => {
                     self.style.size.height = Dimension::percent(p);
+                }
+                crate::element_style::StyleDimension::Calc(c) => {
+                    self.style.size.height =
+                        crate::calc_size::dimension(crate::element_style::StyleDimension::Calc(c));
                 }
                 crate::element_style::StyleDimension::Auto => {
                     self.style.size.height = Dimension::auto();
@@ -1511,8 +1519,8 @@ impl Div {
         // Layout: spacing
         if let Some(gap) = style.gap {
             self.style.gap = taffy::Size {
-                width: LengthPercentage::length(gap),
-                height: LengthPercentage::length(gap),
+                width: crate::calc_size::length_percentage(gap),
+                height: crate::calc_size::length_percentage(gap),
             };
         }
         crate::renderer::stylesheet::apply_extra_layout(style, &mut self.style);
@@ -5221,6 +5229,12 @@ pub trait ElementBuilder {
     /// Get children builders (for recursive traversal)
     fn children_builders(&self) -> &[Box<dyn ElementBuilder>];
 
+    /// The element as a [`Div`], when it is one. The hash of an update reads a `Div`'s render props
+    /// from its fields, which is cheaper than building them.
+    fn as_div(&self) -> Option<&Div> {
+        None
+    }
+
     /// Downcast handle, for a container that must read typed structure
     /// from its own children rather than just render them.
     ///
@@ -5548,6 +5562,9 @@ impl<T: ?Sized + ElementBuilder> ElementBuilder for Box<T> {
     /// default and fail.
     fn as_any(&self) -> Option<&dyn std::any::Any> {
         (**self).as_any()
+    }
+    fn as_div(&self) -> Option<&Div> {
+        (**self).as_div()
     }
     fn element_type_id(&self) -> ElementTypeId {
         (**self).element_type_id()
@@ -5890,6 +5907,10 @@ impl ElementBuilder for Div {
         &self.children
     }
 
+    fn as_div(&self) -> Option<&Div> {
+        Some(self)
+    }
+
     fn event_handlers(&self) -> Option<&crate::event_handler::EventHandlers> {
         if self.event_handlers.is_empty() {
             None
@@ -5947,6 +5968,145 @@ impl ElementBuilder for Div {
 
     fn scroll_physics(&self) -> Option<crate::scroll::SharedScrollPhysics> {
         self.scroll_physics.clone()
+    }
+}
+
+impl Div {
+    /// Feeds the hasher what [`ElementBuilder::render_props`] is made of, read from the fields it
+    /// reads, without building it. Two elements hash the same exactly when the hash of their built
+    /// `RenderProps` is the same. The props the element leaves at their defaults are the same for
+    /// every `Div` and are not hashed, and neither are the style tiers.
+    ///
+    /// Every field is named, so a new field does not compile until it is hashed or listed as
+    /// not part of the props.
+    pub(crate) fn hash_render_inputs(&self, hasher: &mut impl std::hash::Hasher) {
+        use crate::diff::{
+            hash_border_sides, hash_corner_radius, hash_corner_shape, hash_debug,
+            hash_debug_option, hash_f32, hash_option_brush, hash_option_color, hash_option_f32,
+            hash_option_floats, hash_option_material, hash_option_transform, hash_overflow_fade,
+            hash_render_layer, hash_shadow_stack,
+        };
+        use std::hash::Hash;
+
+        let Div {
+            style,
+            background,
+            border_radius,
+            border_radius_explicit,
+            corner_shape,
+            corner_shape_locked,
+            border_color,
+            border_width,
+            border_sides,
+            render_layer,
+            material,
+            shadow,
+            inner_shadow,
+            transform,
+            transform_origin,
+            opacity,
+            cursor,
+            pointer_events_none,
+            layer_effects,
+            is_stack_layer,
+            is_overlay_root,
+            rotate_x,
+            rotate_y,
+            perspective_3d,
+            shape_3d,
+            depth,
+            light_direction,
+            light_intensity,
+            ambient,
+            specular,
+            translate_z,
+            op_3d,
+            blend_3d,
+            overflow_fade,
+            clip_path,
+            is_fixed,
+            is_sticky,
+            scroll_axis,
+            sticky_top,
+            outline_width,
+            outline_color,
+            outline_offset,
+            z_index,
+            ime_binding: _,
+            layout_change: _,
+            incidental_align_self: _,
+            children: _,
+            base_defaults: _,
+            event_handlers: _,
+            element_id: _,
+            classes: _,
+            accessibility: _,
+            scroll_physics: _,
+            scroll_ref: _,
+            element_ref: _,
+            layout_animation: _,
+            visual_animation: _,
+            stateful_context_key: _,
+            pending_bindings: _,
+            visible_source: _,
+            hidden_style: _,
+            child_visibility: _,
+            region: _,
+        } = self;
+
+        hash_option_brush(background, hasher);
+        hash_corner_radius(border_radius, hasher);
+        border_radius_explicit.hash(hasher);
+        hash_corner_shape(corner_shape, hasher);
+        corner_shape_locked.hash(hasher);
+        hash_option_color(border_color, hasher);
+        hash_f32(*border_width, hasher);
+        hash_border_sides(border_sides, hasher);
+        hash_option_color(outline_color, hasher);
+        hash_f32(*outline_width, hasher);
+        hash_f32(*outline_offset, hasher);
+        hash_render_layer(render_layer, hasher);
+        hash_option_material(material, hasher);
+        hash_shadow_stack(shadow, hasher);
+        hash_shadow_stack(inner_shadow, hasher);
+        hash_option_transform(transform, hasher);
+        hash_option_floats(transform_origin, hasher);
+        hash_f32(*opacity, hasher);
+        // What `render_props` derives from the overflow of the style.
+        let clips_content = !matches!(style.overflow.x, Overflow::Visible)
+            || !matches!(style.overflow.y, Overflow::Visible);
+        clips_content.hash(hasher);
+        hash_overflow_fade(overflow_fade, hasher);
+        is_stack_layer.hash(hasher);
+        is_overlay_root.hash(hasher);
+        hash_debug_option(cursor, hasher);
+        pointer_events_none.hash(hasher);
+        is_fixed.hash(hasher);
+        is_sticky.hash(hasher);
+        hash_debug_option(scroll_axis, hasher);
+        hash_option_f32(sticky_top, hasher);
+        z_index.hash(hasher);
+        layer_effects.len().hash(hasher);
+        for effect in layer_effects {
+            hash_debug(effect, hasher);
+        }
+        for value in [
+            rotate_x,
+            rotate_y,
+            perspective_3d,
+            shape_3d,
+            depth,
+            light_intensity,
+            ambient,
+            specular,
+            translate_z,
+            op_3d,
+            blend_3d,
+        ] {
+            hash_option_f32(value, hasher);
+        }
+        hash_option_floats(light_direction, hasher);
+        hash_debug_option(clip_path, hasher);
     }
 }
 

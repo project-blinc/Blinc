@@ -38,9 +38,9 @@ impl LinuxTheme {
             scheme: ColorScheme::Light,
             colors: ColorTokens {
                 // Primary - GNOME Accent Blue
-                primary: Color::from_hex(0x3584E4),
-                primary_hover: Color::from_hex(0x1C71D8),
-                primary_active: Color::from_hex(0x1A63C4),
+                primary: Color::from_hex(0x2E74C8),
+                primary_hover: Color::from_hex(0x1963BD),
+                primary_active: Color::from_hex(0x1757AC),
 
                 // Secondary
                 secondary: Color::from_hex(0x5E5C64),
@@ -68,13 +68,13 @@ impl LinuxTheme {
                 text_secondary: Color::from_hex(0x5E5C64), // secondary_fg_color
                 text_tertiary: Color::from_hex(0x9A9996), // tertiary_fg_color
                 text_inverse: Color::WHITE,
-                text_link: Color::from_hex(0x3584E4),
+                text_link: Color::from_hex(0x2E74C8),
 
                 // Borders
                 border: Color::from_hex(0xCDCDCD),
                 border_secondary: Color::from_hex(0xBBBBBB), // Adwaita borders_color — form controls
                 border_hover: Color::from_hex(0xBBBBBB),
-                border_focus: Color::from_hex(0x3584E4),
+                border_focus: Color::from_hex(0x2E74C8),
                 border_error: Color::from_hex(0xE01B24),
 
                 // Inputs
@@ -84,12 +84,12 @@ impl LinuxTheme {
                 input_bg_disabled: Color::from_hex(0xF5F5F5),
 
                 // Selection
-                selection: Color::from_hex(0x3584E4).with_alpha(0.3),
+                selection: Color::from_hex(0x2E74C8).with_alpha(0.3),
                 selection_text: Color::from_hex(0x000000),
 
                 // Accent
-                accent: Color::from_hex(0x3584E4),
-                accent_subtle: Color::from_hex(0x3584E4).with_alpha(0.1),
+                accent: Color::from_hex(0x2E74C8),
+                accent_subtle: Color::from_hex(0x2E74C8).with_alpha(0.1),
                 // Tooltip (inverted for light theme)
                 tooltip_bg: Color::from_hex(0x242424),
                 tooltip_text: Color::from_hex(0xFAFAFA),
@@ -169,7 +169,7 @@ impl LinuxTheme {
                 text_secondary: Color::from_hex(0xD0CFCC),
                 text_tertiary: Color::from_hex(0x949390),
                 text_inverse: Color::from_hex(0x000000),
-                text_link: Color::from_hex(0x3584E4),
+                text_link: Color::from_hex(0x5598E8),
 
                 // Borders
                 border: Color::from_hex(0x3A3A3A),

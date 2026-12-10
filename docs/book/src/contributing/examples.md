@@ -301,8 +301,6 @@ didn't scale: every new example meant a new directory, new
 `Cargo.toml`, new `index.html`, new `serve.sh`, plus duplicated
 code between the desktop and web entry points.
 
-The convention-driven approach collapses all that to one `.rs`
-file that compiles for both targets. The wrapper crate generation
-is purely mechanical: the codegen tool parses your example with
-`syn`, checks for the convention, and emits the wrapper from a
-template. There's no magic, no AST rewriting — just file I/O.
+Each example now uses one Rust source file for both targets. The generator
+uses `syn` to find examples that follow the convention and writes their
+web wrappers from a template.

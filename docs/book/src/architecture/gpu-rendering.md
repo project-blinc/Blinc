@@ -1,18 +1,12 @@
 # GPU Rendering
 
-Blinc renders on the GPU via wgpu. The pipeline has two parts that work
-together:
+Blinc renders through wgpu. It draws shapes such as rounded rectangles and
+circles from signed distance fields (SDFs), so those shapes do not need
+tessellation. The renderer also handles shadows, glass, text, and images.
 
-1. **An SDF-based primitive renderer.** Rounded rects, circles, shadows,
-   glass, text, images. Resolution-independent, analytical, no
-   tessellation.
-2. **A damage-aware compositor.** A cached static texture plus targeted
-   re-dispatch, so a hover or animation tick only redraws what changed.
-
-Most documentation around the web treats GPU UI as "rasterise the tree,
-present". Blinc does that exactly once per tree state. After that, frames
-are usually "blit the cache, then re-dispatch the N changed primitives
-scissored to a damage rect".
+The compositor caches static content in a texture. When a hover or animation
+changes part of the UI, Blinc can reuse that texture and clip the redraw to
+the affected rectangle.
 
 ## The frame loop
 

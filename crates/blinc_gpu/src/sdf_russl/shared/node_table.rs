@@ -12,9 +12,10 @@
 //! The delta is the CSS composition about a pivot: scale, then rotate, then translate. It changes
 //! the bounds, the corner radius, the border widths, the shadow's offset, blur and spread, the
 //! rotation and the local affine, and the alpha of the fill, the gradient end, the border, the
-//! shadow and the side colours. Lengths scale by the geometric mean of the two axes. The clip and
-//! the gradient geometry stay as they were, except that a clip a primitive says follows the rows
-//! (`node_slot.y`) is scaled and moved with them.
+//! shadow and the side colours. Lengths scale by the geometric mean of the two axes. The geometry
+//! of a rect or circle gradient keeps its place in the box, which is scaled and moved. The clip
+//! stays as it was, except that a clip a primitive says follows the rows (`node_slot.y`) is
+//! scaled and moved with them.
 
 russl::russl! {
     use super::primitive::Primitive;
@@ -82,6 +83,18 @@ russl::russl! {
         return p;
     }
 
+    // `point` as it is drawn under the delta of `node`: scaled about the pivot, turned, moved.
+    pub fn node_point(point: Vec2, node: NodeRow) -> Vec2 {
+        let rx = (point.x - node.pivot.x) * node.motion.z;
+        let ry = (point.y - node.pivot.y) * node.motion.w;
+        let sin_d = sin(node.pivot.z);
+        let cos_d = cos(node.pivot.z);
+        return Vec2::new(
+            node.pivot.x + rx * cos_d - ry * sin_d + node.motion.x,
+            node.pivot.y + rx * sin_d + ry * cos_d + node.motion.y
+        );
+    }
+
     // `p_in` as it is drawn under the delta of `node`.
     // `depth` is the row's place in the primitive's chain, zero for the node's own.
     pub fn apply_node(p_in: Primitive, node: NodeRow, depth: u32) -> Primitive {
@@ -93,6 +106,8 @@ russl::russl! {
         let sin_d = sin(node.pivot.z);
         let cos_d = cos(node.pivot.z);
         let opacity = node.pivot.w;
+        let left = p.bounds.x;
+        let top = p.bounds.y;
 
         // A node that changes height resizes the boxes of its own row.
         if depth == 0u32 {
@@ -112,7 +127,25 @@ russl::russl! {
         let nh = h * sy;
         p.bounds = Vec4::new(ncx - nw * 0.5, ncy - nh * 0.5, nw, nh);
         let k = sqrt(abs(sx * sy));
-        p.corner_radius = p.corner_radius * k;
+        // The gradient of a rect or circle is in the frame of its own box, which the turn leaves
+        // alone: it keeps its place in the box, and the box is scaled and moved.
+        if p.type_info.x <= 2u32 && p.type_info.y != 0u32 {
+            let gx = p.bounds.x;
+            let gy = p.bounds.y;
+            let g0 = Vec2::new(gx + (p.gradient_params.x - left) * sx, gy + (p.gradient_params.y - top) * sy);
+            if p.type_info.y == 1u32 {
+                let g1 = Vec2::new(gx + (p.gradient_params.z - left) * sx, gy + (p.gradient_params.w - top) * sy);
+                p.gradient_params = Vec4::new(g0.x, g0.y, g1.x, g1.y);
+            } else if p.type_info.y == 2u32 {
+                p.gradient_params = Vec4::new(g0.x, g0.y, p.gradient_params.z * k, p.gradient_params.w);
+            } else {
+                p.gradient_params = Vec4::new(g0.x, g0.y, p.gradient_params.z, p.gradient_params.w);
+            }
+        }
+        // A mesh triangle's corner radius is the silhouette flags of its three edges.
+        if p.type_info.x != 9u32 {
+            p.corner_radius = p.corner_radius * k;
+        }
         // A clip of the node's own, or of an ancestor that moves, is moved by the rows from its
         // depth up: scaled and moved like the bounds, without the turn.
         if p.node_slot.y > 0.5 && depth + 1u32 >= (p.node_slot.y as u32) {
@@ -125,7 +158,7 @@ russl::russl! {
             p.clip_bounds = Vec4::new(ncx2 - cw * sx * 0.5, ncy2 - ch * sy * 0.5, cw * sx, ch * sy);
             p.clip_radius = p.clip_radius * k;
         }
-        // A mesh triangle keeps a triangle count and an offset in its border and has no shadow.
+        // A mesh triangle keeps an offset in its border and has no shadow.
         if p.type_info.x != 9u32 {
             p.border = p.border * k;
             p.shadow = p.shadow * k;
@@ -147,6 +180,23 @@ russl::russl! {
             -a * sin_d + c * cos_d,
             -b * sin_d + d * cos_d
         );
+
+        // A mesh triangle's corners are moved by the vertex stage, with the whole chain, so its
+        // turn is not left in the rotation and the affine, which would take a fragment's position
+        // back through it. The geometry of its gradient moves the same way, a row at a time.
+        if p.type_info.x == 9u32 {
+            if p.type_info.y == 1u32 {
+                let g0 = node_point(Vec2::new(p.gradient_params.x, p.gradient_params.y), node);
+                let g1 = node_point(Vec2::new(p.gradient_params.z, p.gradient_params.w), node);
+                p.gradient_params = Vec4::new(g0.x, g0.y, g1.x, g1.y);
+            } else if p.type_info.y == 2u32 {
+                let g = node_point(Vec2::new(p.gradient_params.x, p.gradient_params.y), node);
+                p.gradient_params = Vec4::new(g.x, g.y, p.gradient_params.z * k, p.gradient_params.w);
+            }
+            p.rotation.x = 0.0;
+            p.rotation.y = 1.0;
+            p.local_affine = Vec4::new(1.0, 0.0, 0.0, 1.0);
+        }
 
         p.color.w = p.color.w * opacity;
         p.color2.w = p.color2.w * opacity;

@@ -1,12 +1,8 @@
 # Element Refs
 
-Signals describe *what* the UI shows. A ref reaches an element and *does
-something to it*: focus this field, scroll that container back to the
-top, select the text the user just pasted.
-
-Those are not values, so no amount of state modelling expresses them.
-There is no string you can write into a signal that means "put the
-cursor here".
+Use a ref to call a method on a specific element after you build it. For
+example, bind an `InputRef` to a text field and call `focus()` or
+`select_all()` from another control's event handler.
 
 ```rust,ignore
 use blinc::layout::selector::InputRef;
@@ -77,16 +73,12 @@ asks whether a field is behind this ref at all; the second asks whether
 its element is currently in the tree. A field scrolled out of view still
 knows what was typed into it.
 
-## A ref goes dead when its element does
+## When an element leaves the tree { #a-ref-goes-dead-when-its-element-does }
 
-`LayoutNodeId`s are reissued as the tree rebuilds. A ref that simply
-remembered its node would, after the element stopped being built, start
-addressing whatever inherited that slot — `exists()` would say true,
-`bounds()` would return stale geometry, and `focus()` would land on an
-unrelated element.
-
-Refs check the binding still holds on every read. Once the element stops
-being built, the ref reports nothing and its commands become no-ops:
+Blinc can reuse a `LayoutNodeId` when it rebuilds the tree. A ref checks
+that the ID still belongs to its bound element on each read. After the
+element leaves the tree, the ref reports no bounds and its commands do
+nothing.
 
 ```rust,ignore
 card.exists();     // false
@@ -114,19 +106,12 @@ button("Jump to latest").on_click(move |_| {
 Clones share one binding — a ref handed to a builder and the clone kept
 by a handler are the same handle.
 
-## Writing state reaches the screen
+## How refs update widgets { #writing-state-reaches-the-screen }
 
-A keystroke repaints because the event carrying it drives a frame; a
-signal write repaints because the write notifies. A ref reaches past
-both and changes state directly, so the mutating methods run the
-widget's own refresh rather than merely asking for a redraw. Requesting
-a frame marks intent without re-running the callback that builds the
-visible text, which leaves a field holding the new value and showing the
-old one.
-
-You do not have to do anything for this — it is what `set_value`,
-`clear` and `select_all` already do — but it explains why a ref is not
-simply "mutate the state and hope".
+Methods such as `set_value`, `clear`, and `select_all` change widget state
+and run the widget's refresh. That refresh updates the content the next
+frame draws. A redraw request on its own leaves the widget's rendered
+content as it was.
 
 ## Refs in the DSL
 

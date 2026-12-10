@@ -902,44 +902,6 @@ pub(crate) fn apply_property_with_errors(
             "sticky" => style.position = Some(StylePosition::Sticky),
             _ => errors.push(ParseError::invalid_value(name, value, line, column)),
         },
-        "top" => {
-            if let Some(px) = parse_css_px(value) {
-                style.top = Some(px);
-            } else {
-                errors.push(ParseError::invalid_value(name, value, line, column));
-            }
-        }
-        "right" => {
-            if let Some(px) = parse_css_px(value) {
-                style.right = Some(px);
-            } else {
-                errors.push(ParseError::invalid_value(name, value, line, column));
-            }
-        }
-        "bottom" => {
-            if let Some(px) = parse_css_px(value) {
-                style.bottom = Some(px);
-            } else {
-                errors.push(ParseError::invalid_value(name, value, line, column));
-            }
-        }
-        "left" => {
-            if let Some(px) = parse_css_px(value) {
-                style.left = Some(px);
-            } else {
-                errors.push(ParseError::invalid_value(name, value, line, column));
-            }
-        }
-        "inset" => {
-            if let Some(px) = parse_css_px(value) {
-                style.top = Some(px);
-                style.right = Some(px);
-                style.bottom = Some(px);
-                style.left = Some(px);
-            } else {
-                errors.push(ParseError::invalid_value(name, value, line, column));
-            }
-        }
         "object-fit" => match value.trim() {
             "cover" => style.object_fit = Some(0),
             "contain" => style.object_fit = Some(1),

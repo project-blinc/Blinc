@@ -199,13 +199,32 @@ pub(crate) struct ParsedStylesheet {
     pub(crate) complex_rules: Vec<(ComplexSelector, ElementStyle)>,
     pub(crate) variables: HashMap<String, String>,
     pub(crate) keyframes: Vec<CssKeyframes>,
+    /// The `@media` blocks, in source order. Their rules are not in `rules` or `complex_rules`.
+    pub(crate) media: Vec<ParsedMedia>,
+}
+
+/// One `@media` block.
+pub(crate) struct ParsedMedia {
+    pub(crate) query: MediaQueryList,
+    /// How many simple and complex rules of the sheet were written before the block, which
+    /// places it among them.
+    pub(crate) rules_before: usize,
+    pub(crate) complex_before: usize,
+    /// The `:root` variables the block sets. While it matches they replace the sheet's own.
+    pub(crate) variables: HashMap<String, String>,
+    pub(crate) rules: Vec<(String, ElementStyle)>,
+    pub(crate) complex_rules: Vec<(ComplexSelector, ElementStyle)>,
+    pub(crate) keyframes: Vec<CssKeyframes>,
 }
 
 /// Parse an entire stylesheet with error collection
+///
+/// `overlay` holds variables that replace the ones the sheet sets, as a matching `@media` block does.
 pub(crate) fn parse_stylesheet_with_errors<'a>(
     css: &'a str,
     errors: &mut Vec<ParseError>,
     variables: &HashMap<String, String>,
+    overlay: &HashMap<String, String>,
 ) -> ParseResult<'a, ParsedStylesheet> {
     if let Some(message) = block_boundary_error(css) {
         let (line, column, _) = calculate_position(css, &css[css.len()..]);
@@ -213,6 +232,11 @@ pub(crate) fn parse_stylesheet_with_errors<'a>(
     }
     let mut globals = variables.clone();
     collect_root_variables(css, &mut globals);
+    globals.extend(
+        overlay
+            .iter()
+            .map(|(name, value)| (name.clone(), value.clone())),
+    );
     parse_stylesheet_resolved(css, errors, &globals)
 }
 
@@ -319,6 +343,7 @@ fn parse_stylesheet_resolved<'a>(
     let mut complex_rules = Vec::new();
     let mut parsed_variables = variables.clone();
     let mut parsed_keyframes = Vec::new();
+    let mut parsed_media = Vec::new();
     let mut remaining = input;
 
     loop {
@@ -372,10 +397,56 @@ fn parse_stylesheet_resolved<'a>(
                     style.mark_important_component();
                     style.offset_important_order(offset);
                 }
+                // A block in a layer sits where it was written, with its rules in the layer.
+                for block in &mut layered.media {
+                    for (_, style) in &mut block.complex_rules {
+                        style.mark_component();
+                        style.offset_important_order(offset);
+                    }
+                    for (_, style) in &mut block.rules {
+                        style.mark_important_component();
+                        style.offset_important_order(offset);
+                    }
+                    block.rules_before += rules.len();
+                    block.complex_before += complex_rules.len();
+                }
+                parsed_media.append(&mut layered.media);
                 rules.extend(layered.rules);
                 complex_rules.extend(layered.complex_rules);
                 parsed_variables.extend(layered.variables);
                 parsed_keyframes.extend(layered.keyframes);
+            }
+            remaining = rest;
+            continue;
+        }
+
+        // `@media <query> { ... }`: the rules inside apply while the query matches.
+        if let Some((prelude, inner, rest)) = media_block(trimmed) {
+            let (line, column, _) = calculate_position(css, trimmed);
+            match MediaQueryList::parse(prelude) {
+                Ok(query) => {
+                    // The block's own variables apply to its rules, and to the sheet while it
+                    // matches.
+                    let mut overlay = HashMap::new();
+                    collect_root_variables(inner, &mut overlay);
+                    let mut inside = variables.clone();
+                    inside.extend(overlay.iter().map(|(n, v)| (n.clone(), v.clone())));
+                    if let Ok((_, block)) = parse_stylesheet_resolved(inner, errors, &inside) {
+                        push_block(
+                            &mut parsed_media,
+                            query,
+                            (rules.len(), complex_rules.len()),
+                            overlay,
+                            block,
+                        );
+                    }
+                }
+                Err(e) => errors.push(ParseError::new(
+                    Severity::Warning,
+                    format!("`@media` block skipped: {e}"),
+                    line,
+                    column,
+                )),
             }
             remaining = rest;
             continue;
@@ -463,8 +534,97 @@ fn parse_stylesheet_resolved<'a>(
             complex_rules,
             variables: parsed_variables,
             keyframes: parsed_keyframes,
+            media: parsed_media,
         },
     ))
+}
+
+/// Adds a block and the blocks written inside it to `media`. A block inside a block matches
+/// while both queries do, so the blocks are cut where a nested one starts and each cut is a
+/// block of its own, in the order they were written. `before` is how many rules of the sheet
+/// the block follows. The first cut with anything in it takes the variables and keyframes.
+fn push_block(
+    media: &mut Vec<ParsedMedia>,
+    query: MediaQueryList,
+    before: (usize, usize),
+    variables: HashMap<String, String>,
+    block: ParsedStylesheet,
+) {
+    let ParsedStylesheet {
+        mut rules,
+        mut complex_rules,
+        keyframes,
+        media: nested,
+        ..
+    } = block;
+    let total = (rules.len(), complex_rules.len());
+    let mut carried = Some((variables, keyframes));
+    let mut cut_at = (0, 0);
+    let mut cut = |media: &mut Vec<ParsedMedia>, to: (usize, usize)| {
+        let piece_rules: Vec<_> = rules.drain(..to.0 - cut_at.0).collect();
+        let piece_complex: Vec<_> = complex_rules.drain(..to.1 - cut_at.1).collect();
+        cut_at = to;
+        let has_content = |carried: &Option<(HashMap<String, String>, Vec<CssKeyframes>)>| {
+            carried
+                .as_ref()
+                .is_some_and(|(vars, frames)| !vars.is_empty() || !frames.is_empty())
+        };
+        if piece_rules.is_empty() && piece_complex.is_empty() && !has_content(&carried) {
+            return;
+        }
+        let (variables, keyframes) = carried.take().unwrap_or_default();
+        media.push(ParsedMedia {
+            query: query.clone(),
+            rules_before: before.0,
+            complex_before: before.1,
+            variables,
+            rules: piece_rules,
+            complex_rules: piece_complex,
+            keyframes,
+        });
+    };
+    for inner in nested {
+        cut(media, (inner.rules_before, inner.complex_before));
+        media.push(ParsedMedia {
+            query: inner.query.inside(&query),
+            rules_before: before.0,
+            complex_before: before.1,
+            ..inner
+        });
+    }
+    cut(media, total);
+}
+
+/// Splits `@media <query> { body } rest` into `(query, body, rest)`. `None` if the input does
+/// not start with `@media`, or the braces do not balance.
+fn media_block(input: &str) -> Option<(&str, &str, &str)> {
+    let after = input.strip_prefix("@media")?;
+    if !after.starts_with(|c: char| c.is_whitespace() || c == '(') {
+        return None;
+    }
+    let open = after.find('{')?;
+    if after[..open].contains(';') {
+        return None;
+    }
+    let mut depth = 0usize;
+    for (i, ch) in after[open..].char_indices() {
+        match ch {
+            '{' => depth += 1,
+            '}' => {
+                depth -= 1;
+                if depth == 0 {
+                    let close = open + i;
+                    return Some((
+                        after[..open].trim(),
+                        &after[open + 1..close],
+                        &after[close + 1..],
+                    ));
+                }
+            }
+            _ => {}
+        }
+    }
+    None
 }
 
 /// Splits `@layer name { body } rest` into `(body, rest)`. A block-less

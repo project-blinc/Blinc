@@ -204,50 +204,57 @@ impl Default for CalcContext {
 impl CalcExpr {
     /// Evaluate the expression tree to a concrete f32 value
     pub fn eval(&self, ctx: &CalcContext) -> f32 {
+        self.eval_with(ctx, ctx.parent_size)
+    }
+
+    /// Evaluate the expression with `basis` as the size that a percentage is a share of.
+    pub fn eval_with(&self, ctx: &CalcContext, basis: f32) -> f32 {
         match self {
             Self::Literal(v) => *v,
-            Self::Percentage(p) => p * ctx.parent_size,
+            Self::Percentage(p) => p * basis,
             Self::Dimension(v, unit) => unit.to_pixels(*v, ctx),
             Self::Var(name) => ctx.css_vars.get(name).copied().unwrap_or(0.0),
             Self::EnvVar(name) => ctx.env_vars.get(name).copied().unwrap_or(0.0),
 
-            Self::Add(a, b) => a.eval(ctx) + b.eval(ctx),
-            Self::Sub(a, b) => a.eval(ctx) - b.eval(ctx),
-            Self::Mul(a, b) => a.eval(ctx) * b.eval(ctx),
+            Self::Add(a, b) => a.eval_with(ctx, basis) + b.eval_with(ctx, basis),
+            Self::Sub(a, b) => a.eval_with(ctx, basis) - b.eval_with(ctx, basis),
+            Self::Mul(a, b) => a.eval_with(ctx, basis) * b.eval_with(ctx, basis),
             Self::Div(a, b) => {
-                let denom = b.eval(ctx);
+                let denom = b.eval_with(ctx, basis);
                 if denom.abs() < 1e-10 {
                     0.0
                 } else {
-                    a.eval(ctx) / denom
+                    a.eval_with(ctx, basis) / denom
                 }
             }
-            Self::Neg(a) => -a.eval(ctx),
+            Self::Neg(a) => -a.eval_with(ctx, basis),
 
             Self::Clamp(min, val, max) => {
-                let min_v = min.eval(ctx);
-                let val_v = val.eval(ctx);
-                let max_v = max.eval(ctx);
-                val_v.clamp(min_v, max_v)
+                let min_v = min.eval_with(ctx, basis);
+                let val_v = val.eval_with(ctx, basis);
+                let max_v = max.eval_with(ctx, basis);
+                // CSS: the lower bound wins when it is above the upper bound. `f32::clamp`
+                // panics there, and a percentage can put the bounds in that order at layout.
+                min_v.max(val_v.min(max_v))
             }
-            Self::Min(a, b) => a.eval(ctx).min(b.eval(ctx)),
-            Self::Max(a, b) => a.eval(ctx).max(b.eval(ctx)),
+            Self::Min(a, b) => a.eval_with(ctx, basis).min(b.eval_with(ctx, basis)),
+            Self::Max(a, b) => a.eval_with(ctx, basis).max(b.eval_with(ctx, basis)),
 
             Self::Mix(a, b, t) => {
-                let a_v = a.eval(ctx);
-                let b_v = b.eval(ctx);
-                let t_v = t.eval(ctx);
+                let a_v = a.eval_with(ctx, basis);
+                let b_v = b.eval_with(ctx, basis);
+                let t_v = t.eval_with(ctx, basis);
                 a_v + (b_v - a_v) * t_v
             }
             Self::Smoothstep(edge0, edge1, x) => {
-                let e0 = edge0.eval(ctx);
-                let e1 = edge1.eval(ctx);
-                let x_v = x.eval(ctx);
+                let e0 = edge0.eval_with(ctx, basis);
+                let e1 = edge1.eval_with(ctx, basis);
+                let x_v = x.eval_with(ctx, basis);
                 let t = ((x_v - e0) / (e1 - e0)).clamp(0.0, 1.0);
                 t * t * (3.0 - 2.0 * t)
             }
             Self::Step(edge, x) => {
-                if x.eval(ctx) < edge.eval(ctx) {
+                if x.eval_with(ctx, basis) < edge.eval_with(ctx, basis) {
                     0.0
                 } else {
                     1.0
@@ -260,11 +267,11 @@ impl CalcExpr {
                 out_lo,
                 out_hi,
             } => {
-                let v = val.eval(ctx);
-                let il = in_lo.eval(ctx);
-                let ih = in_hi.eval(ctx);
-                let ol = out_lo.eval(ctx);
-                let oh = out_hi.eval(ctx);
+                let v = val.eval_with(ctx, basis);
+                let il = in_lo.eval_with(ctx, basis);
+                let ih = in_hi.eval_with(ctx, basis);
+                let ol = out_lo.eval_with(ctx, basis);
+                let oh = out_hi.eval_with(ctx, basis);
                 let range = ih - il;
                 if range.abs() < 1e-10 {
                     ol
@@ -305,6 +312,160 @@ impl CalcExpr {
                     || in_hi.is_dynamic()
                     || out_lo.is_dynamic()
                     || out_hi.is_dynamic()
+            }
+        }
+    }
+
+    /// Returns true if this expression contains a percentage.
+    pub fn has_percentage(&self) -> bool {
+        match self {
+            Self::Percentage(_) => true,
+            Self::Literal(_) | Self::Dimension(_, _) | Self::Var(_) | Self::EnvVar(_) => false,
+            Self::Add(a, b)
+            | Self::Sub(a, b)
+            | Self::Mul(a, b)
+            | Self::Div(a, b)
+            | Self::Min(a, b)
+            | Self::Max(a, b)
+            | Self::Step(a, b) => a.has_percentage() || b.has_percentage(),
+            Self::Neg(a) => a.has_percentage(),
+            Self::Clamp(a, b, c) | Self::Mix(a, b, c) | Self::Smoothstep(a, b, c) => {
+                a.has_percentage() || b.has_percentage() || c.has_percentage()
+            }
+            Self::Remap {
+                val,
+                in_lo,
+                in_hi,
+                out_lo,
+                out_hi,
+            } => {
+                val.has_percentage()
+                    || in_lo.has_percentage()
+                    || in_hi.has_percentage()
+                    || out_lo.has_percentage()
+                    || out_hi.has_percentage()
+            }
+        }
+    }
+
+    /// Returns true if this expression has a `vw` or `vh` length.
+    pub fn uses_viewport_units(&self) -> bool {
+        match self {
+            Self::Dimension(_, unit) => matches!(unit, CalcUnit::Vw | CalcUnit::Vh),
+            Self::Literal(_) | Self::Percentage(_) | Self::Var(_) | Self::EnvVar(_) => false,
+            Self::Add(a, b)
+            | Self::Sub(a, b)
+            | Self::Mul(a, b)
+            | Self::Div(a, b)
+            | Self::Min(a, b)
+            | Self::Max(a, b)
+            | Self::Step(a, b) => a.uses_viewport_units() || b.uses_viewport_units(),
+            Self::Neg(a) => a.uses_viewport_units(),
+            Self::Clamp(a, b, c) | Self::Mix(a, b, c) | Self::Smoothstep(a, b, c) => {
+                a.uses_viewport_units() || b.uses_viewport_units() || c.uses_viewport_units()
+            }
+            Self::Remap {
+                val,
+                in_lo,
+                in_hi,
+                out_lo,
+                out_hi,
+            } => {
+                val.uses_viewport_units()
+                    || in_lo.uses_viewport_units()
+                    || in_hi.uses_viewport_units()
+                    || out_lo.uses_viewport_units()
+                    || out_hi.uses_viewport_units()
+            }
+        }
+    }
+
+    /// The expression as `percent * basis + px`, if it has that form.
+    ///
+    /// Sums, differences, negation, and products and quotients with a constant factor keep the
+    /// form. A percentage under `min`, `max`, `clamp` or the other functions, or multiplied by
+    /// another percentage, does not, and gives `None`. An expression with no percentage always
+    /// has the form, with a percent of 0. `env()` has no value to fold in and gives `None`.
+    pub fn linear_in_percent(&self, ctx: &CalcContext) -> Option<(f32, f32)> {
+        if self.is_dynamic() {
+            return None;
+        }
+        if !self.has_percentage() {
+            return Some((0.0, self.eval(ctx)));
+        }
+        match self {
+            Self::Percentage(p) => Some((*p, 0.0)),
+            Self::Add(a, b) => {
+                let (ap, ac) = a.linear_in_percent(ctx)?;
+                let (bp, bc) = b.linear_in_percent(ctx)?;
+                Some((ap + bp, ac + bc))
+            }
+            Self::Sub(a, b) => {
+                let (ap, ac) = a.linear_in_percent(ctx)?;
+                let (bp, bc) = b.linear_in_percent(ctx)?;
+                Some((ap - bp, ac - bc))
+            }
+            Self::Neg(a) => {
+                let (p, c) = a.linear_in_percent(ctx)?;
+                Some((-p, -c))
+            }
+            Self::Mul(a, b) => {
+                let (ap, ac) = a.linear_in_percent(ctx)?;
+                let (bp, bc) = b.linear_in_percent(ctx)?;
+                match (ap == 0.0, bp == 0.0) {
+                    (true, _) => Some((bp * ac, bc * ac)),
+                    (_, true) => Some((ap * bc, ac * bc)),
+                    _ => None,
+                }
+            }
+            Self::Div(a, b) => {
+                let (ap, ac) = a.linear_in_percent(ctx)?;
+                let (bp, bc) = b.linear_in_percent(ctx)?;
+                if bp != 0.0 {
+                    return None;
+                }
+                // `eval` takes a quotient by about zero as 0.
+                if bc.abs() < 1e-10 {
+                    return Some((0.0, 0.0));
+                }
+                Some((ap / bc, ac / bc))
+            }
+            _ => None,
+        }
+    }
+
+    /// Whether every percentage in the expression is used as CSS allows.
+    ///
+    /// A percentage may be added, subtracted, scaled by a number, negated, and compared by
+    /// `min`, `max` and `clamp`. Another percentage may not scale it or divide by it, and the
+    /// Blinc functions (`mix`, `smoothstep`, `step`, `remap`) take none. An expression with no
+    /// percentage is always valid.
+    pub fn percentage_use_is_valid(&self) -> bool {
+        match self {
+            Self::Literal(_)
+            | Self::Percentage(_)
+            | Self::Dimension(_, _)
+            | Self::Var(_)
+            | Self::EnvVar(_) => true,
+            Self::Add(a, b) | Self::Sub(a, b) | Self::Min(a, b) | Self::Max(a, b) => {
+                a.percentage_use_is_valid() && b.percentage_use_is_valid()
+            }
+            Self::Neg(a) => a.percentage_use_is_valid(),
+            Self::Mul(a, b) => {
+                a.percentage_use_is_valid()
+                    && b.percentage_use_is_valid()
+                    && !(a.has_percentage() && b.has_percentage())
+            }
+            Self::Div(a, b) => {
+                a.percentage_use_is_valid() && b.percentage_use_is_valid() && !b.has_percentage()
+            }
+            Self::Clamp(a, b, c) => {
+                a.percentage_use_is_valid()
+                    && b.percentage_use_is_valid()
+                    && c.percentage_use_is_valid()
+            }
+            Self::Mix(..) | Self::Smoothstep(..) | Self::Step(..) | Self::Remap { .. } => {
+                !self.has_percentage()
             }
         }
     }
@@ -751,9 +912,11 @@ fn parse_function_call<'a>(name: &str, tokens: &'a [Token]) -> ParseResult<'a> {
             }
         }
 
+        // One or more arguments, folded left into nested binary nodes
+        "min" => parse_list_func(tokens, |a, b| CalcExpr::Min(Box::new(a), Box::new(b))),
+        "max" => parse_list_func(tokens, |a, b| CalcExpr::Max(Box::new(a), Box::new(b))),
+
         // 2-argument functions
-        "min" => parse_two_arg_func(tokens, |a, b| CalcExpr::Min(Box::new(a), Box::new(b))),
-        "max" => parse_two_arg_func(tokens, |a, b| CalcExpr::Max(Box::new(a), Box::new(b))),
         "step" => parse_two_arg_func(tokens, |a, b| CalcExpr::Step(Box::new(a), Box::new(b))),
 
         // 3-argument functions
@@ -801,6 +964,23 @@ fn parse_function_call<'a>(name: &str, tokens: &'a [Token]) -> ParseResult<'a> {
 fn expect_comma(tokens: &[Token]) -> Option<&[Token]> {
     if matches!(tokens.first(), Some(Token::Comma)) {
         Some(&tokens[1..])
+    } else {
+        None
+    }
+}
+
+fn parse_list_func(
+    tokens: &[Token],
+    fold: impl Fn(CalcExpr, CalcExpr) -> CalcExpr,
+) -> ParseResult<'_> {
+    let (mut acc, mut rest) = parse_additive(tokens)?;
+    while matches!(rest.first(), Some(Token::Comma)) {
+        let (next, after) = parse_additive(&rest[1..])?;
+        acc = fold(acc, next);
+        rest = after;
+    }
+    if matches!(rest.first(), Some(Token::RParen)) {
+        Some((acc, &rest[1..]))
     } else {
         None
     }
@@ -1004,6 +1184,50 @@ mod tests {
     fn test_max() {
         let expr = parse_calc("max(100, 50)").unwrap();
         assert_eq!(expr.eval(&ctx()), 100.0);
+    }
+
+    #[test]
+    fn min_and_max_take_one_or_more_values() {
+        let c = ctx();
+        let v = |src: &str| parse_calc(src).unwrap_or_else(|| panic!("{src}")).eval(&c);
+        assert_eq!(v("min(30)"), 30.0);
+        assert_eq!(v("max(30)"), 30.0);
+        assert_eq!(v("min(30, 10, 20)"), 10.0);
+        assert_eq!(v("max(10, 30, 20)"), 30.0);
+        assert_eq!(v("min(50, 40, 30, 20, 10)"), 10.0);
+        assert_eq!(v("max(10, 20, 30, 40, 50)"), 50.0);
+        assert_eq!(v("min(10 + 30, 5 * 6, 100 / 2)"), 30.0);
+    }
+
+    #[test]
+    fn a_min_or_max_with_no_value_or_a_stray_comma_does_not_parse() {
+        for src in [
+            "min()",
+            "max()",
+            "min(1,)",
+            "max(,1)",
+            "min(1,,2)",
+            "max(1, 2,)",
+        ] {
+            assert!(parse_calc(src).is_none(), "{src}");
+        }
+    }
+
+    #[test]
+    fn a_percentage_in_a_list_of_values_follows_the_same_rules() {
+        assert!(
+            parse_calc("min(50%, 300px, 80%)")
+                .unwrap()
+                .percentage_use_is_valid()
+        );
+        assert!(
+            !parse_calc("max(10px, 20px, 50% * 50%)")
+                .unwrap()
+                .percentage_use_is_valid()
+        );
+        let e = parse_calc("min(50%, 300px, 200px)").unwrap();
+        assert_eq!(e.eval_with(&ctx(), 1000.0), 200.0);
+        assert_eq!(e.eval_with(&ctx(), 100.0), 50.0);
     }
 
     #[test]
@@ -1225,5 +1449,72 @@ mod tests {
         assert_eq!(v.resolve(&ctx()), 50.0);
         assert!(v.is_calc());
         assert!(v.is_dynamic());
+    }
+
+    #[test]
+    fn eval_with_takes_the_basis_it_is_given_and_eval_takes_the_parent_size() {
+        let expr = parse_calc("min(50%, 300px)").unwrap();
+        // `ctx()` has a parent size of 400.
+        assert_eq!(expr.eval(&ctx()), 200.0);
+        assert_eq!(expr.eval_with(&ctx(), 400.0), 200.0);
+        assert_eq!(expr.eval_with(&ctx(), 1000.0), 300.0);
+        assert_eq!(expr.eval_with(&ctx(), 100.0), 50.0);
+    }
+
+    #[test]
+    fn clamp_takes_the_lower_bound_when_it_is_above_the_upper_one() {
+        let expr = parse_calc("clamp(300px, 50%, 200px)").unwrap();
+        assert_eq!(expr.eval_with(&ctx(), 1000.0), 300.0);
+        assert_eq!(expr.eval_with(&ctx(), 100.0), 300.0);
+        let expr = parse_calc("clamp(20px, 5px, 10px)").unwrap();
+        assert_eq!(expr.eval(&ctx()), 20.0);
+    }
+
+    #[test]
+    fn a_percentage_may_add_subtract_scale_and_be_compared() {
+        for source in [
+            "50%",
+            "50% + 10px",
+            "10px - 50%",
+            "-(50%)",
+            "2 * 50%",
+            "50% * 2",
+            "50% / 2",
+            "min(50%, 10px)",
+            "max(10px, 50%)",
+            "clamp(1px, 50%, 9px)",
+            "min(50% + 1px, max(2px, 3%))",
+            "10px + 5px",
+            "mix(0, 1, 0.5)",
+        ] {
+            let expr = parse_calc(source).unwrap_or_else(|| panic!("{source} must parse"));
+            assert!(expr.percentage_use_is_valid(), "{source}");
+        }
+    }
+
+    #[test]
+    fn a_percentage_may_not_scale_or_divide_by_another_or_enter_a_blinc_function() {
+        for source in [
+            "50% * 50%",
+            "10px / 50%",
+            "1px + 50% * 50%",
+            "1px - 50% * 50%",
+            "-(50% * 50%)",
+            "2 * (50% * 50%)",
+            "(50% * 50%) / 2",
+            "min(50% * 50%, 1px)",
+            "min(1px, 50% * 50%)",
+            "max(1px, 50% * 50%)",
+            "clamp(1px, 50% * 50%, 9px)",
+            "clamp(50% * 50%, 1px, 9px)",
+            "clamp(1px, 9px, 50% * 50%)",
+            "mix(0, 1, 50%)",
+            "smoothstep(0%, 1, 0.5)",
+            "step(1, 50%)",
+            "remap(50%, 0, 1, 0, 1)",
+        ] {
+            let expr = parse_calc(source).unwrap_or_else(|| panic!("{source} must parse"));
+            assert!(!expr.percentage_use_is_valid(), "{source}");
+        }
     }
 }

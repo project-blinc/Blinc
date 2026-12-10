@@ -3,7 +3,6 @@
 #[cfg(target_os = "macos")]
 mod macos;
 
-#[cfg(target_os = "windows")]
 mod windows;
 
 #[cfg(target_os = "linux")]
@@ -108,4 +107,35 @@ pub fn detect_system_color_scheme() -> ColorScheme {
     {
         ColorScheme::Light
     }
+}
+
+/// Whether the user asked the system for less motion. `None` where this build cannot tell, which
+/// is Windows, iOS and Android for now. The answer is read each time, so a caller that asks often
+/// keeps it.
+pub fn detect_reduced_motion() -> Option<bool> {
+    #[cfg(target_os = "macos")]
+    {
+        macos::detect_reduced_motion()
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        linux::detect_reduced_motion()
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    {
+        web::detect_reduced_motion()
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "linux", target_arch = "wasm32")))]
+    {
+        None
+    }
+}
+
+/// Whether the browser says that `query`, such as `(pointer: fine)`, matches.
+#[cfg(target_arch = "wasm32")]
+pub fn matches_media(query: &str) -> Option<bool> {
+    web::matches_media(query)
 }

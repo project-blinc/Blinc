@@ -204,9 +204,9 @@ pub struct ElementStyle {
     /// Align self (override parent's align-items)
     pub align_self: Option<StyleAlign>,
 
-    /// Padding (all sides in pixels)
+    /// Padding, per side
     pub padding: Option<SpacingRect>,
-    /// Margin (all sides in pixels)
+    /// Margin, per side
     pub margin: Option<SpacingRect>,
     /// Sides of the margin that are `auto` (top, right, bottom, left); their
     /// pixel value in `margin` is 0.
@@ -224,11 +224,11 @@ pub struct ElementStyle {
     /// Where this item sits among its parent's grid rows
     pub grid_row: Option<StyleGridPlacement>,
     /// Gap between rows, overriding `gap` on the vertical axis
-    pub row_gap: Option<f32>,
+    pub row_gap: Option<SideLength>,
     /// Gap between columns, overriding `gap` on the horizontal axis
-    pub column_gap: Option<f32>,
-    /// Uniform gap between children in pixels
-    pub gap: Option<f32>,
+    pub column_gap: Option<SideLength>,
+    /// Uniform gap between children
+    pub gap: Option<SideLength>,
 
     /// Overflow behavior (shorthand, sets both axes)
     pub overflow: Option<StyleOverflow>,
@@ -294,14 +294,14 @@ pub struct ElementStyle {
 
     /// CSS position (static, relative, absolute)
     pub position: Option<StylePosition>,
-    /// Top inset in pixels (for positioned elements)
-    pub top: Option<f32>,
-    /// Right inset in pixels (for positioned elements)
-    pub right: Option<f32>,
-    /// Bottom inset in pixels (for positioned elements)
-    pub bottom: Option<f32>,
-    /// Left inset in pixels (for positioned elements)
-    pub left: Option<f32>,
+    /// Top inset (for positioned elements)
+    pub top: Option<SideLength>,
+    /// Right inset (for positioned elements)
+    pub right: Option<SideLength>,
+    /// Bottom inset (for positioned elements)
+    pub bottom: Option<SideLength>,
+    /// Left inset (for positioned elements)
+    pub left: Option<SideLength>,
     /// CSS z-index for controlling render order
     pub z_index: Option<i32>,
     /// CSS visibility (visible or hidden — hidden keeps layout space but doesn't render)

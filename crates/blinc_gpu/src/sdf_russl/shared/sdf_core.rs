@@ -5,7 +5,7 @@
 
 russl::russl! {
     use super::common::{sd_circle, sd_ellipse, sd_shaped_rect, quarter_ellipse_sdf, erf, apply_css_filter, border_side_color};
-    use super::access::{UNIFORMS, GLYPH_ATLAS, GLYPH_SAMPLER, COLOR_GLYPH_ATLAS, prim, path_clip_alpha};
+    use super::access::{UNIFORMS, GLYPH_ATLAS, GLYPH_SAMPLER, COLOR_GLYPH_ATLAS, prim, path_clip_alpha, node_chain_point};
     use super::aux_data::aux;
     use super::clip::{calculate_clip_alpha, calculate_polygon_clip_alpha, gradient_table_color, abi_shape_clip_alpha, linear_rect_coverage};
 
@@ -100,6 +100,15 @@ russl::russl! {
         // Expand bounds for shadow blur
         let blur_expand = instance_shadow.z * 3.0 + abs(instance_shadow.x) + abs(instance_shadow.y);
 
+        // A pixel beyond the shape on each side, so a shape at a fractional position has the edge
+        // pixels it covers in part drawn, and anti-aliased, as at a whole one. A glyph's quad is
+        // its bitmap and is cut at the bitmap, so it takes none.
+        #if TIER == 0
+            let aa_pad = if p.type_info.x == 7u32 { 0.0 } else { 1.0 };
+        #else
+            let aa_pad = 1.0;
+        #endif
+
         // Check for rotation, skew, and 3D transforms.
         let sin_rz = instance_rotation.x;
         let cos_rz = instance_rotation.y;
@@ -166,15 +175,16 @@ russl::russl! {
             let c0y = la.y * hw + la.w * hh;
             let c1x = -la.x * hw + la.z * hh;
             let c1y = -la.y * hw + la.w * hh;
-            let aabb_hw = max(abs(c0x), abs(c1x)) + blur_expand;
-            let aabb_hh = max(abs(c0y), abs(c1y)) + blur_expand;
+            let aabb_hw = max(abs(c0x), abs(c1x)) + blur_expand + aa_pad;
+            let aabb_hh = max(abs(c0y), abs(c1y)) + blur_expand + aa_pad;
             bounds = Vec4::new(center.x - aabb_hw, center.y - aabb_hh, aabb_hw * 2.0, aabb_hh * 2.0);
         } else {
+            let grow = blur_expand + aa_pad;
             bounds = Vec4::new(
-                instance_bounds.x - blur_expand,
-                instance_bounds.y - blur_expand,
-                instance_bounds.z + blur_expand * 2.0,
-                instance_bounds.w + blur_expand * 2.0
+                instance_bounds.x - grow,
+                instance_bounds.y - grow,
+                instance_bounds.z + grow * 2.0,
+                instance_bounds.w + grow * 2.0
             );
         }
 
@@ -239,6 +249,8 @@ russl::russl! {
                 2u32 => { pos = pack1.xy; mesh_bary = Vec3::new(0.0, 0.0, 1.0); }
                 _ => { pos = pack0.xy; mesh_bary = Vec3::new(1.0, 0.0, 0.0); }
             }
+            // The corners are as they were painted; the node's rows, if it has them, move them.
+            pos = node_chain_point(p.node_slot.x as u32, pos);
         }
         out.mesh_bary = mesh_bary;
         #endif

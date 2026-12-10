@@ -4,15 +4,17 @@
 
 use crate::element_style::{ElementStyle, StyleOverflow};
 use crate::parser::util::split_whitespace_respecting_parens;
-use crate::parser::value::{CalcParseResult, parse_color, parse_css_px, try_parse_calc};
+use crate::parser::value::{
+    CalcParseResult, parse_color, parse_css_px, parse_css_side, try_parse_calc,
+};
 
 /// Applies the declaration if `name` is one of these or an overflow axis.
 /// `None` if it is not; otherwise whether the value parsed.
 pub(crate) fn apply_shorthand(style: &mut ElementStyle, name: &str, value: &str) -> Option<bool> {
     match name {
-        "gap" => Some(match parse_css_px(value) {
-            Some(px) => {
-                style.gap = Some(px);
+        "gap" => Some(match parse_css_side(value) {
+            Some(side) => {
+                style.gap = Some(side);
                 style.row_gap = None;
                 style.column_gap = None;
                 true

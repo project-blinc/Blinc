@@ -153,12 +153,12 @@ impl AndroidApp {
     /// Initialize the theme system
     fn init_theme() {
         use blinc_theme::{
-            ThemeState, detect_system_color_scheme, platform_theme_bundle, set_redraw_callback,
+            ThemeState, default_theme_bundle, detect_system_color_scheme, set_redraw_callback,
         };
 
         // Only initialize if not already initialized
         if ThemeState::try_get().is_none() {
-            let bundle = platform_theme_bundle();
+            let bundle = default_theme_bundle();
             let scheme = detect_system_color_scheme();
             ThemeState::init(bundle, scheme);
         }
@@ -1813,6 +1813,10 @@ impl AndroidApp {
                         // First time: create tree
                         let mut tree = RenderTree::from_element(&element);
                         tree.set_scale_factor(windowed_ctx.scale_factor as f32);
+                        tree.set_media_environment(crate::media_environment(
+                            windowed_ctx.scale_factor,
+                        ));
+                        tree.set_viewport(windowed_ctx.width, windowed_ctx.height);
                         if let Some(ref stylesheet) = windowed_ctx.stylesheet {
                             tree.set_stylesheet_arc(stylesheet.clone());
                         }
@@ -1826,6 +1830,10 @@ impl AndroidApp {
                         // Full rebuild
                         *tree = RenderTree::from_element(&element);
                         tree.set_scale_factor(windowed_ctx.scale_factor as f32);
+                        tree.set_media_environment(crate::media_environment(
+                            windowed_ctx.scale_factor,
+                        ));
+                        tree.set_viewport(windowed_ctx.width, windowed_ctx.height);
                         if let Some(ref stylesheet) = windowed_ctx.stylesheet {
                             tree.set_stylesheet_arc(stylesheet.clone());
                         }

@@ -1,8 +1,8 @@
 # Mobile Development
 
-Enable the appropriate `android` or `ios` runner on `blinc`; camera and audio examples also use `media`.
-
-Blinc supports building native mobile applications for both Android and iOS. The same Rust UI code runs on mobile with platform-specific rendering backends (Vulkan for Android, Metal for iOS) and a unified API for native platform features.
+Enable the `android` or `ios` feature on `blinc` for the mobile runner you
+need. The camera and audio examples also use `media`. Both runners use the
+same Rust UI code. Android renders with Vulkan and iOS renders with Metal.
 
 ## Cross-Platform Architecture
 
@@ -22,12 +22,9 @@ Blinc supports building native mobile applications for both Android and iOS. The
 
 ## Key Features
 
-- **Shared UI Code**: Write your UI once in Rust, deploy everywhere
-- **Native Performance**: GPU-accelerated rendering via Vulkan/Metal
-- **Touch Support**: Full multi-touch gesture handling
-- **Native Bridge**: Typed function-call protocol between Rust and Kotlin/Swift
-- **Reactive State**: Same reactive state system as desktop
-- **Animations**: Spring physics and keyframe animations work seamlessly
+Mobile apps use the same signals, spring animations, and keyframes as
+desktop apps. The mobile runners also handle multi-touch gestures and can
+call platform code through the native bridge.
 
 ## Supported Platforms
 
@@ -104,9 +101,12 @@ fn app(ctx: &mut WindowedContext) -> impl ElementBuilder {
 
 ## Native Bridge
 
-Blinc's native bridge provides a typed function-call protocol between Rust and Kotlin/Swift. Use it for any platform feature not in the framework core: camera, biometrics, push notifications, native dialogs, etc.
+Use the native bridge to call Kotlin or Swift from Rust for platform
+features such as biometrics, push notifications, and native dialogs.
 
-> **Setup required.** The bridge does NOT work out of the box — you must wire it up at app startup on each platform. The example project (`mobile/example/`) shows the canonical wiring; copy the relevant bits into your own `MainActivity.kt` and `AppDelegate.swift`. Without this, every `native_call` will fail with "handler not found".
+Register native bridge handlers at app startup. Use `MainActivity.kt` and
+`AppDelegate.swift` in `mobile/example/` as references. A `native_call`
+without a registered handler fails with "handler not found".
 
 ### Rust side — call into native
 

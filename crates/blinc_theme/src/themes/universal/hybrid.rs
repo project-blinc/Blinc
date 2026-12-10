@@ -7,9 +7,8 @@
 //! emphasised easing for navigation. Mid-strength squircle
 //! (smoothing 0.40, exponent 3.3) — perceptual sweet spot.
 //!
-//! Use as the no-match fallback in
-//! [`platform_theme_bundle`](crate::platform_theme_bundle), and as
-//! a friendly default for any cross-platform app.
+//! This is Blinc's default theme: [`default_theme_bundle`](crate::default_theme_bundle) returns the Hybrid bundle,
+//! and the runners install it when an app sets no theme.
 
 use crate::theme::{ColorScheme, Theme, ThemeBundle};
 use crate::tokens::*;

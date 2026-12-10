@@ -56,6 +56,7 @@
 //! - [`selector`] — the selector data model; `grammar::selector` parses it.
 //! - [`keyframes`] / [`animation`] — `@keyframes` geometry and the
 //!   `animation` / `transition` timing that drives it.
+//! - [`media`] — `@media` queries and the [`Viewport`] they are tested against.
 //! - [`stylesheet`] — the parsed sheet and the process-wide active slot.
 //! - `grammar` — comments, declarations, rules, at-rule dispatch, and the
 //!   sheet driver.
@@ -72,6 +73,7 @@ pub mod animation;
 pub mod error;
 pub mod grammar;
 pub mod keyframes;
+pub mod media;
 pub mod properties;
 pub mod selector;
 pub mod stylesheet;
@@ -90,6 +92,7 @@ pub use animation::*;
 pub use error::*;
 pub(crate) use grammar::*;
 pub use keyframes::*;
+pub use media::*;
 pub(crate) use properties::*;
 pub use selector::*;
 pub use stylesheet::*;

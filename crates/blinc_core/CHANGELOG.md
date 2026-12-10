@@ -11,6 +11,7 @@ All notable changes to `blinc_core` will be documented in this file.
 
 ### Added
 - `BuildScope::keep_until_next` holds a merged build that built no node until the next merge takes its own handlers, and `BuildScope::discard` disposes a merged build the tree took nothing from. `keep` is for a merge that built nodes, as before. A run of merges, a live window resize above all, no longer holds every build until the next fresh tree.
+- `DrawContext::bg_aux_len` and `motion_node_ordinal`. Contexts that do not track them return zero.
 - `GlassStyle` gains `aberration` and `bevel`, which shape the rim of liquid glass, with builder methods of the same names. Exhaustive struct literals need both fields.
 - `DrawContext::begin_uncut_below` and `end_uncut_below` leave the bottoms of the clips in force off what is drawn between them, for content that a renderer moves and cuts itself. Contexts that do not support it return `false`.
 - `draw::is_word_separator` says whether CSS `word-spacing` applies after a character.

@@ -1,24 +1,23 @@
 # Theming
 
-Blinc provides a comprehensive theming system with design tokens, light/dark mode support, animated theme transitions, and platform-native color scheme detection.
-
 ## Overview
 
-The theming system is built around these core concepts:
+A theme supplies named values, called tokens, for colors, typography,
+spacing, and corner radii. A `ThemeBundle` groups light and dark variants
+with optional CSS. Blinc can follow the system color scheme and animate
+color changes with springs.
 
-- **Design Tokens**: Semantic color, typography, spacing, and radius values
-- **ThemeState**: Global singleton for theme access and switching
-- **ThemeBundle**: Light + dark variants plus optional CSS, installed via `WindowedApp::run_with_theme`
-- **Animated Transitions**: Smooth spring-based color interpolation between themes
-- **Platform Detection**: Automatic system dark/light mode detection
-- **CSS Variables**: Every token is also a `:root` variable. Rules read it with `var()`, and an app overrides it in its own `:root`
+In Rust, use `ThemeState` to read or change the active theme. In CSS, read
+tokens with `var()` and override them in your app's `:root` rule.
 
 ---
 
 ## Installing a Theme
 
-The cleanest entry point is [`WindowedApp::run_with_theme`], which installs a `ThemeBundle` before
-the runtime's platform default has a chance to claim the global slot:
+Pass a `ThemeBundle` to [`WindowedApp::run_with_theme`] to install it before
+the runner installs the default theme. When an app sets no theme, the runner
+installs Blinc's default, the Universal Hybrid theme, with the color scheme of the system.
+The default theme looks the same on every platform.
 
 ```rust
 use blinc::app::prelude::*;
@@ -78,13 +77,13 @@ installed bundle's variables.
 
 ### `cn_bundle()`
 
-When you're using `blinc_cn`, [`blinc::cn::cn_bundle()`] returns the platform default already
+When you're using `blinc_cn`, [`blinc::cn::cn_bundle()`] returns the default theme already
 pre-loaded with the cn components' default stylesheet:
 
 ```rust
 WindowedApp::run_with_theme(
     config,
-    blinc::cn::cn_bundle(),       // platform theme + CN_STYLES
+    blinc::cn::cn_bundle(),       // default theme + CN_STYLES
     ColorScheme::Dark,
     |ctx| build_ui(ctx),
 )
@@ -237,7 +236,8 @@ on_click(move |_| {
 
 ## Color Tokens
 
-Color tokens provide semantic meaning to colors, making it easy to build consistent UIs that adapt to theme changes.
+Choose a color token by its role, such as a surface, border, or primary text.
+The active theme supplies the value for that role.
 
 ### Token Categories
 
@@ -396,7 +396,8 @@ fn my_component() -> impl ElementBuilder {
 }
 ```
 
-**Important**: Always read colors from `ThemeState` inside your component function, not captured in closures at initialization time. This ensures colors update during animations.
+Read colors from `ThemeState` inside your component function so each build
+uses the current values during a theme transition.
 
 ---
 
@@ -430,12 +431,16 @@ fn themed_button() -> impl ElementBuilder {
 
 | Theme | Character |
 |-------|-----------|
-| `HybridTheme` | An even mix of Apple HIG and Material 3, and the fallback when no platform theme applies. `BlincTheme` and `DefaultTheme` are aliases of it |
+| `HybridTheme` | An even mix of Apple HIG and Material 3. It is Blinc's default theme, and `BlincTheme` and `DefaultTheme` are aliases of it |
 | `RestrainedTheme` | Apple-leaning: quiet motion and tight curves |
 | `ExpressiveTheme` | Material-leaning: bolder radii and longer motion |
-| Platform themes | macOS (Human Interface Guidelines), Windows (Fluent), Linux (Adwaita). iOS and Android use Expressive, and web uses Hybrid |
+| Platform themes | macOS (Human Interface Guidelines), Windows (Fluent) and Linux (Adwaita). Web has `WebTheme`. They are opt-in, and they build on every host |
 
-Each has `light()`, `dark()` and `bundle()`, for example `RestrainedTheme::bundle()`. `platform_theme_bundle()` returns the bundle for the current platform, and `ThemeState::init_default()` installs it with the detected colour scheme.
+Each has `light()`, `dark()` and `bundle()`, for example `RestrainedTheme::bundle()`. `default_theme_bundle()` returns Blinc's default bundle, and `ThemeState::init_default()` installs it with the detected color scheme. `platform_theme_bundle()` returns the bundle for the platform the program is built for, which is Expressive on iOS and Android. Pass it to `run_with_theme` when an app wants the look of the host OS.
+
+Every built-in theme gives text a contrast of at least 4.5 to 1, the WCAG AA level for body text. The text colors are `--text-primary`, `--text-secondary` and `--text-link`, and each is measured on `--background`, `--surface` and `--surface-elevated`, in light and dark. `--text-inverse` is measured on `--primary`.
+
+The platform themes start from the colors of their platform. When a platform color falls below 4.5 to 1, the theme sets a slightly darker or lighter value in its source. A test in `blinc_theme` measures every pair.
 
 ---
 
@@ -446,7 +451,7 @@ Blinc automatically detects the system's preferred color scheme on supported pla
 | Platform | Detection Method |
 |----------|------------------|
 | macOS | `AppleInterfaceStyle` from UserDefaults |
-| Windows | Windows.UI.ViewManagement API |
+| Windows | `AppsUseLightTheme` in the registry, read with `reg query`. The scheme is light when the value is missing |
 | Linux | `GTK_THEME` and the GNOME `gsettings` colour scheme; light when neither says otherwise. The XDG desktop portal is not queried, so other desktops should pass the scheme explicitly |
 | iOS | Native UITraitCollection |
 | Android | Configuration.uiMode |

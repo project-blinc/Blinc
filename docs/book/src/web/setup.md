@@ -1,6 +1,8 @@
 # Setup & Build
 
-This page walks through the minimum scaffolding to get a Blinc app running in the browser. The four runnable examples in the repo (`examples/web_hello`, `web_scroll`, `web_drag`, `web_assets`) all follow this exact layout — copy any of them as a starting point.
+To run a Blinc app in the browser, build it as a Wasm library and load it
+from an HTML page. The `examples/web_hello`, `web_scroll`, `web_drag`, and
+`web_assets` projects use the layout below.
 
 ## Toolchain
 

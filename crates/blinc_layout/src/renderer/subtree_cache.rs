@@ -26,6 +26,8 @@ pub(super) struct SubtreeCache {
     /// Whether every node under a node passes the scroll-row checks that do not change by the
     /// frame.
     pub(super) qualifies: FxHashMap<LayoutNodeId, bool>,
+    /// Whether something under a scroll container is fixed or sticky against it.
+    pub(super) pins: FxHashMap<LayoutNodeId, bool>,
     /// `later_content_overlaps_with` by node and whether every kind of content counts.
     pub(super) overlaps: FxHashMap<(LayoutNodeId, bool), bool>,
 }
@@ -36,6 +38,7 @@ impl SubtreeCache {
             self.key = Some(key);
             self.extents.clear();
             self.qualifies.clear();
+            self.pins.clear();
             self.overlaps.clear();
         }
         self

@@ -412,9 +412,13 @@ impl CssKeyframes {
         if let Some(crate::element_style::StyleDimension::Length(h)) = style.height {
             props.height = Some(h);
         }
-        props.padding = style.padding.map(|rect| rect.sides());
-        props.margin = style.margin.map(|rect| rect.sides());
-        if let Some(g) = style.gap {
+        // Only pixel lengths animate; a share of the parent has no value to step from.
+        let pixels = |rect: crate::element_style::SpacingRect| {
+            rect.sides().map(|side| side.and_then(|side| side.px()))
+        };
+        props.padding = style.padding.map(pixels);
+        props.margin = style.margin.map(pixels);
+        if let Some(g) = style.gap.and_then(|g| g.px()) {
             props.gap = Some(g);
         }
         if let Some(v) = style.min_width.and_then(|d| d.length()) {
@@ -435,16 +439,16 @@ impl CssKeyframes {
         if let Some(v) = style.flex_shrink {
             props.flex_shrink = Some(v);
         }
-        if let Some(v) = style.top {
+        if let Some(v) = style.top.and_then(|v| v.px()) {
             props.inset_top = Some(v);
         }
-        if let Some(v) = style.right {
+        if let Some(v) = style.right.and_then(|v| v.px()) {
             props.inset_right = Some(v);
         }
-        if let Some(v) = style.bottom {
+        if let Some(v) = style.bottom.and_then(|v| v.px()) {
             props.inset_bottom = Some(v);
         }
-        if let Some(v) = style.left {
+        if let Some(v) = style.left.and_then(|v| v.px()) {
             props.inset_left = Some(v);
         }
         if let Some(z) = style.z_index {
