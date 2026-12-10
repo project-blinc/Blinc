@@ -211,41 +211,13 @@ impl RenderTree {
             return true;
         }
         match key_code {
-            KEY_TAB => {
-                let focused = typed
-                    .or(router.focused())
-                    .map(|n| self.roving_group(n).unwrap_or(n));
-                let (stops, before) = self.tab_walk(focused);
-                if stops.is_empty() {
-                    return !self.active_focus_scopes().is_empty();
+            KEY_TAB => match self.tab_step(router, shift) {
+                Some((target, _)) => {
+                    self.move_focus(router, target);
+                    true
                 }
-                let len = stops.len();
-                let on_stop = focused.is_some_and(|f| stops.contains(&f));
-                let next = if !focused.is_some_and(|node| self.tab_stop_visible(node)) {
-                    let mut visible = stops
-                        .iter()
-                        .enumerate()
-                        .filter(|(_, node)| self.tab_stop_visible(**node));
-                    if shift {
-                        visible
-                            .next_back()
-                            .map(|(index, _)| index)
-                            .unwrap_or(len - 1)
-                    } else {
-                        visible.next().map(|(index, _)| index).unwrap_or(0)
-                    }
-                } else if shift {
-                    (before + len - 1) % len
-                } else if on_stop {
-                    (before + 1) % len
-                } else {
-                    before % len
-                };
-                let target = stops[next];
-                let target = self.roving_items(target).first().copied().unwrap_or(target);
-                self.move_focus(router, target);
-                true
-            }
+                None => !self.active_focus_scopes().is_empty(),
+            },
             KEY_ENTER | KEY_SPACE if router.keyboard_focus() => {
                 let Some(node) = router.focused() else {
                     return false;
@@ -258,5 +230,63 @@ impl RenderTree {
             }
             _ => false,
         }
+    }
+
+    /// Whether Tab, or Shift+Tab, would wrap past the last or first stop outside any focus
+    /// scope, so a host page can move focus out of the UI instead.
+    pub fn tab_leaves(&self, router: &EventRouter, shift: bool) -> bool {
+        use crate::widgets::text_input::{
+            focused_editable_node_id, focused_text_area_node_id, focused_text_input_node_id,
+        };
+        if !self.active_focus_scopes().is_empty() {
+            return false;
+        }
+        let editable = focused_editable_node_id();
+        let typed = focused_text_input_node_id().or_else(focused_text_area_node_id);
+        if editable.is_some() && editable != typed {
+            return false;
+        }
+        self.tab_step(router, shift).is_none_or(|(_, wraps)| wraps)
+    }
+
+    /// The stop Tab or Shift+Tab moves to, and whether reaching it wraps around.
+    fn tab_step(&self, router: &EventRouter, shift: bool) -> Option<(LayoutNodeId, bool)> {
+        use crate::widgets::text_input::{focused_text_area_node_id, focused_text_input_node_id};
+        let focused = focused_text_input_node_id()
+            .or_else(focused_text_area_node_id)
+            .or(router.focused())
+            .map(|n| self.roving_group(n).unwrap_or(n));
+        let (stops, before) = self.tab_walk(focused);
+        if stops.is_empty() {
+            return None;
+        }
+        let len = stops.len();
+        let on_stop = focused.is_some_and(|f| stops.contains(&f));
+        let (next, wraps) = if !focused.is_some_and(|node| self.tab_stop_visible(node)) {
+            let mut visible = stops
+                .iter()
+                .enumerate()
+                .filter(|(_, node)| self.tab_stop_visible(**node));
+            let next = if shift {
+                visible
+                    .next_back()
+                    .map(|(index, _)| index)
+                    .unwrap_or(len - 1)
+            } else {
+                visible.next().map(|(index, _)| index).unwrap_or(0)
+            };
+            (next, false)
+        } else if shift {
+            ((before + len - 1) % len, before == 0)
+        } else if on_stop {
+            ((before + 1) % len, before + 1 == len)
+        } else {
+            (before % len, before == len)
+        };
+        let target = stops[next];
+        Some((
+            self.roving_items(target).first().copied().unwrap_or(target),
+            wraps,
+        ))
     }
 }
