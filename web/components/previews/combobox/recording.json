@@ -1,12 +1,12 @@
 {
   "animated": true,
   "artifacts_sha256": {
-    "poster.png": "9bc1638cc0d8bec09e8d7ab714f23595ebee7c0aff3ba4136c9acf5778ca7fb0",
-    "preview.gif": "7220dccc2185ebdf16804f659589054f5a19ef06b4d128771bb2d8b5c9085fdf"
+    "poster.png": "caecd68b95e428de9535fcdc32f311728614e67a97e2212c3930d90865e43f3a",
+    "preview.gif": "ba6e83eb4d84df1c4a19cc194a734c53c5074d5ac11749f8d672a9aec187ffa3"
   },
   "cursor": "interaction-specific pointer movement and deliberate actions",
   "delay_ms": 60,
-  "fixture_sha256": "31cd1f72f1f4aa9a2c5faece64675c5bcd231c99a1726546d3c39ca5b9433c1a",
+  "fixture_sha256": "8a409291f39f9a14c0a74e94287f07ecc525ce91a26c5200fe06fb2247a8801e",
   "frames": 48,
   "logical_height": 420,
   "logical_width": 560,
