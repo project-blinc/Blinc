@@ -2,7 +2,7 @@
 
 Blinc tests a UI by building it, driving it, and reading back either the tree or the frame. There
 is no window and no manual step. This page covers what to write, how to run it, and what keeps a
-test from flaking.
+test from flaking. To measure cost instead of pass or fail, see [Test Bench](./test-bench.md).
 
 ## Kinds of test
 

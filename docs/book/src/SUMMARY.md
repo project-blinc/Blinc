@@ -173,4 +173,5 @@
 
 - [Writing Examples](./contributing/examples.md)
 - [Testing](./contributing/testing.md)
+- [Test Bench](./contributing/test-bench.md)
 - [Writing Component Styles](./contributing/styles.md)
