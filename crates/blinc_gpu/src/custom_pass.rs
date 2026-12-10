@@ -56,6 +56,8 @@
 use wgpu::util::DeviceExt;
 
 /// Stage in the rendering pipeline where a custom pass executes
+///
+/// Blinc does not run `PreRender` or `PostProcess` passes given to `register_custom_pass`; use `GpuPass` with `DrawContext::run_gpu_pass` inside `canvas()` (see `gpu_pass_demo`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum RenderStage {
     /// Before the main UI rendering.
