@@ -10,6 +10,8 @@
 use crate::{Result, TextError};
 use rustc_hash::FxHashMap;
 
+mod color_gc;
+
 /// Region in the atlas texture
 #[derive(Debug, Clone, Copy)]
 pub struct AtlasRegion {
@@ -580,6 +582,10 @@ pub struct ColorGlyphAtlas {
     padding: u32,
     /// Which atlas region changed since the last upload
     dirty: DirtyRegion,
+    /// Monotonic tick, bumped by `begin_epoch`. Ages glyphs for `gc`.
+    epoch: u64,
+    /// Epoch each glyph was last used at.
+    last_used: FxHashMap<GlyphKey, u64>,
 }
 
 impl ColorGlyphAtlas {
@@ -600,6 +606,8 @@ impl ColorGlyphAtlas {
             // previously dirty because `new` allocated a fresh (empty)
             // buffer; with lazy alloc there is nothing to upload.
             dirty: DirtyRegion::clean(),
+            epoch: 0,
+            last_used: FxHashMap::default(),
         }
     }
 
@@ -727,6 +735,7 @@ impl ColorGlyphAtlas {
 
         // Check if already cached
         if let Some(info) = self.glyphs.get(&key) {
+            self.last_used.insert(key, self.epoch);
             return Ok(*info);
         }
 
@@ -758,6 +767,7 @@ impl ColorGlyphAtlas {
         };
 
         self.glyphs.insert(key, info);
+        self.last_used.insert(key, self.epoch);
         // The padding the allocator reserves is never written, so it
         // stays zero and does not need uploading.
         self.dirty.add(region.x, region.y, width, height);
@@ -803,6 +813,7 @@ impl ColorGlyphAtlas {
     /// ever allocated.
     pub fn clear(&mut self) {
         self.glyphs.clear();
+        self.last_used.clear();
         self.shelves.clear();
         // Only dirty if there is a buffer to upload. Unallocated means
         // nothing was ever written, so a clear changes nothing.

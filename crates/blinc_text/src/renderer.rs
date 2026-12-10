@@ -339,6 +339,11 @@ impl TextRenderer {
         self.atlas.utilization()
     }
 
+    /// How full the colour glyph atlas is, by shelf extent.
+    pub fn color_atlas_utilization(&self) -> f32 {
+        self.color_atlas.utilization()
+    }
+
     /// Share of the atlas holding live glyph pixels. Falls when
     /// `gc_atlas` reclaims, which `atlas_utilization` does not.
     pub fn atlas_occupancy(&self) -> f32 {
@@ -349,24 +354,34 @@ impl TextRenderer {
     /// tell a glyph still in use from one that has gone cold.
     pub fn begin_atlas_epoch(&mut self) {
         self.atlas.begin_epoch();
+        self.color_atlas.begin_epoch();
     }
 
-    /// Reclaim atlas space from glyphs unused for `max_age` epochs.
+    /// Reclaim atlas space from glyphs unused for `max_age` epochs, in
+    /// the glyph atlas and in the colour atlas.
     ///
-    /// Clears this renderer's own glyph cache when anything was
-    /// dropped. That cache holds copies of `GlyphInfo`, and a reclaimed
-    /// shelf's pixels are zeroed and its space reused, so a surviving
-    /// copy would sample whatever lands there next. The entries cost a
-    /// re-rasterization to rebuild, which is why this is worth doing
-    /// rarely rather than every frame.
+    /// Clears this renderer's own glyph cache for each atlas that
+    /// dropped anything. Those caches hold copies of `GlyphInfo`, and a
+    /// reclaimed shelf's pixels are zeroed and its space reused, so a
+    /// surviving copy would sample whatever lands there next. The
+    /// entries cost a re-rasterization to rebuild, which is why this is
+    /// worth doing rarely rather than every frame.
     ///
     /// Live glyphs never move, so atlas coordinates already emitted in
     /// primitives stay valid and no batch needs invalidating.
     pub fn gc_atlas(&mut self, max_age: u64) -> crate::atlas::AtlasGcReport {
-        let report = self.atlas.gc(max_age);
+        let mut report = self.atlas.gc(max_age);
         if report.glyphs_dropped > 0 {
             self.glyph_cache.clear();
         }
+
+        let color = self.color_atlas.gc(max_age);
+        if color.glyphs_dropped > 0 {
+            self.color_glyph_cache.clear();
+        }
+        report.shelves_reclaimed += color.shelves_reclaimed;
+        report.glyphs_dropped += color.glyphs_dropped;
+        report.bytes_reclaimed += color.bytes_reclaimed;
         report
     }
 
@@ -1140,8 +1155,11 @@ impl TextRenderer {
         let cache_key = (font_id, glyph_id, size_key);
 
         // Check color cache first (LruCache::get promotes to most-recently-used)
-        if let Some(info) = self.color_glyph_cache.get(&cache_key) {
-            return Ok(*info);
+        if let Some(info) = self.color_glyph_cache.get(&cache_key).copied() {
+            // The hit never reaches the atlas, so say the glyph is in use.
+            self.color_atlas
+                .touch_glyph(font_id, glyph_id, info.font_size);
+            return Ok(info);
         }
 
         // Rasterize the glyph as color (RGBA)
@@ -1228,3 +1246,6 @@ impl Default for TextRenderer {
         Self::new()
     }
 }
+
+#[cfg(test)]
+mod color_gc_tests;

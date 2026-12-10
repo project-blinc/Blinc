@@ -164,7 +164,8 @@ impl TextRenderingContext {
         self.renderer.begin_atlas_epoch();
     }
 
-    /// Reclaim atlas space from glyphs unused for `max_age` walks.
+    /// Reclaim atlas space from glyphs unused for `max_age` walks, in the
+    /// glyph atlas and in the colour atlas.
     ///
     /// Returns true when anything was reclaimed, which means any cached
     /// primitive holding baked `PRIM_TEXT` UVs may now point at freed
@@ -187,6 +188,11 @@ impl TextRenderingContext {
     /// How full the glyph atlas is, by shelf extent.
     pub fn atlas_utilization(&self) -> f32 {
         self.renderer.atlas_utilization()
+    }
+
+    /// How full the colour glyph atlas is, by shelf extent.
+    pub fn color_atlas_utilization(&self) -> f32 {
+        self.renderer.color_atlas_utilization()
     }
 
     /// Load the default font from a file path

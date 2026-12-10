@@ -64,7 +64,8 @@ impl RenderContext {
         // nothing from this walk has been touched yet: a glyph the last
         // walk drew is one epoch old and safe.
         self.text_ctx.begin_atlas_epoch();
-        if self.text_ctx.atlas_utilization() >= ATLAS_GC_PRESSURE
+        if (self.text_ctx.atlas_utilization() >= ATLAS_GC_PRESSURE
+            || self.text_ctx.color_atlas_utilization() >= ATLAS_GC_PRESSURE)
             && self.text_ctx.gc_atlas(ATLAS_GC_MAX_AGE)
         {
             // Reclaimed space is zeroed and reused, so any cached batch

@@ -10,12 +10,15 @@ All notable changes to `blinc_text` will be documented in this file.
 - `use_fontconfig_sans()`, opt-in: on Linux it asks `fc-match` for fontconfig's default sans and makes it the face `system-ui` resolves to, through the new `FontRegistry::set_system_ui_family`. Nothing changes unless an app calls it; the default stays the built-in list, which costs nothing at startup. Call it once before drawing text.
 - `FontRegistry::load_font_file` maps a font file into the database, as `FontRegistry::new` maps the known system fonts. The file stays on disk and its pages are clean memory. A file that is already loaded adds nothing. The method returns the number of faces added. `TextRenderer::load_font_file_to_registry` calls it.
 
+- `ColorGlyphAtlas::begin_epoch`, `touch_glyph`, `gc` and `occupancy` work as the methods of the same names on `GlyphAtlas` do. `TextRenderer::color_atlas_utilization` reports how full the colour atlas is.
+
 ### Changed
 - Text shaping uses HarfRust. `shape_with_features` accepts `blinc_text::Feature`, re-exported from HarfRust. Font bytes remain shared and the same variable weight is applied to shaping and rasterization.
 - `TextShaper` keeps the owned HarfRust font and the shape plans for each font it shapes with, so shaping a short string no longer parses the face and plans the shaping again. `FontFace::id` names a loaded face.
 - `FontFace::from_file` memory-maps the file instead of reading it, so a loaded system font is clean, shared memory rather than a heap copy. New dependency off wasm: `memmap2`.
 
 ### Fixed
+- The colour glyph atlas gives space back. A glyph stayed in it for the life of the app. When the atlas reached 4096 by 4096, an emoji that was not yet cached stopped drawing. `TextRenderer::begin_atlas_epoch` and `gc_atlas` now age and collect the colour atlas as well. When every glyph on a shelf is stale, the atlas resets the shelf. A live glyph never moves. A colour glyph that the renderer serves from its own cache counts as used.
 - An emoji sequence is one glyph. A skin tone (`👋🏾`), a joined family and a flag drew as the plain base emoji followed by a blank advance, one em per extra code point, and a typed one left a gap before the next word. `FallbackFaces::apply_to(text, ..)` shapes each such cluster with the emoji face and keeps the single glyph it returns; the other code points become `FaceChoice::Joined`, which has no advance and draws nothing, and the layout engine spaces letters once per sequence. `apply` is unchanged. A sequence the face does not combine keeps a glyph per code point.
 - iOS draws glyphs from faces that keep their outlines in Apple's `hvgl` table, which the software rasterizer cannot read, through CoreText. Pinyin and other CJK text in PingFang no longer renders as blank space.
 - `FontRegistry::resolve_styled` takes a font stack, the families of a `font-family` list joined with commas, and uses the first one that is installed before the generic family. A name with no comma resolves as before. `family_stack` splits a stack.

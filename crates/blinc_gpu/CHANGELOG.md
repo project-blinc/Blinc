@@ -8,6 +8,7 @@ All notable changes to `blinc_gpu` will be documented in this file.
 - A cache of SDF 3D pipelines holds at most 32. A scene that writes its values into the shader text makes a new shader for each value. Each of those pipelines stayed for the life of the renderer. Now the pipelines used longest ago leave first.
 - A GPU particle system that is not drawn for 16 renders of particles is dropped, with its buffers and pipelines. A system that is paused counts as drawn. An emitter that moves still makes a new system for each position.
 
+- `TextRenderingContext::color_atlas_utilization` reports how full the colour glyph atlas is. `gc_atlas` reclaims the colour atlas as well as the glyph atlas.
 - `TextRenderingContext::load_font_file_to_registry` maps a font file into the text registry and does not copy the file into memory.
 - A path fill or stroke with a gradient paints every stop at its position, as a rect fill does. Each triangle of the fill takes the stop table in `gradient_table`. The fill painted from the first color to the last before, whatever the stops.
 - A gradient path brush takes the opacity around it. A path fill with a two-stop gradient ignored it.

@@ -4,6 +4,8 @@ All notable changes to `blinc_app` will be documented in this file.
 
 ## [Unreleased]
 
+- When the colour glyph atlas is 85% full, a text walk reclaims atlas space, as it does for the glyph atlas. Only the glyph atlas started it before, so a full colour atlas stopped new emoji from drawing.
+
 - The iOS runner maps the system font files instead of reading them into memory. When it starts, the registry already maps its known system fonts. The runner then loaded each of those files a second time as a heap copy. Now a file that the registry holds adds nothing. `blinc_load_bundled_font` maps its file as well. The Android runner maps each system font file in its list. It read each file into memory before. `BlincApp::load_font_file_to_registry` and `RenderContext::load_font_file_to_registry` map a font file into the text registry.
 
 - The cache of decoded images has a memory budget as well as a limit of 256 images. When the images use more than 512 MB, or 256 MB on iOS and Android, the cache drops the ones used least recently. The count alone allowed 12 GB for 256 photos of 12 megapixels. `BLINC_IMAGE_CACHE_MB` sets the budget in megabytes, and `0` leaves only the count. An image that leaves the cache also drops its load time and fade deadline. The cache statistics log line shows the bytes held.
