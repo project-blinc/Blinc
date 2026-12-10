@@ -194,9 +194,8 @@ shape of the output, not a result to compare against. Read a real result in two 
 Use large masks, such as 2048 pixels, so that the masks are the larger part of the footprint. With
 many small masks on screen, the footprint of one build varies a lot between runs.
 
-In a headless run, a canvas of particles or a shader viewport reaches the renderer once, not on
-every frame. Only `SCENE=masks` therefore shows growth in a headless run. Use it for a regression
-check.
+In a headless run, a canvas of particles or a shader viewport reaches the renderer on every frame
+in which the canvas is in view.
 
 ## A phone
 

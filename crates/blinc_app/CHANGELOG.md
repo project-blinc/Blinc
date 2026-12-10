@@ -4,6 +4,8 @@ All notable changes to `blinc_app` will be documented in this file.
 
 ## [Unreleased]
 
+- A canvas that draws a shader viewport or a particle system shows it on every frame. The compositor dropped these viewports, so a canvas outside scroll content drew nothing. `CanvasOverlay` has the fields `viewports_3d` and `particle_viewports`, and the compositor draws them after the dynamic batch. A canvas in scroll content that draws a viewport is painted in full on each frame in which it is in view. When it scrolls out of view, one more paint clears its viewport and the page returns to rows. A canvas that draws meshes or GPU passes is not changed. Before, a replay in place kept the viewport of the last paint.
+
 - When the colour glyph atlas is 85% full, a text walk reclaims atlas space, as it does for the glyph atlas. Only the glyph atlas started it before, so a full colour atlas stopped new emoji from drawing.
 
 - The iOS runner maps the system font files instead of reading them into memory. When it starts, the registry already maps its known system fonts. The runner then loaded each of those files a second time as a heap copy. Now a file that the registry holds adds nothing. `blinc_load_bundled_font` maps its file as well. The Android runner maps each system font file in its list. It read each file into memory before. `BlincApp::load_font_file_to_registry` and `RenderContext::load_font_file_to_registry` map a font file into the text registry.

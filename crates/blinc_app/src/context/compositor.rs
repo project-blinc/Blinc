@@ -3,6 +3,7 @@ use super::composite_replay::{ALL_Z, LayerScope, MotionBand};
 use super::{
     CssDeltaResult, ImageElement, RenderContext, RenderTree, Result, aabb_intersects_any,
     damage_scissor_from_union, damage_union, dispatch_pending_gpu_passes, dispatch_pending_meshes,
+    dispatch_pending_viewports,
 };
 
 impl RenderContext {
@@ -420,6 +421,7 @@ impl RenderContext {
                         &overlay.gpu_passes,
                     );
                 }
+                dispatch_pending_viewports(&mut self.renderer, target_view, &overlay);
                 // Authoritative `visible_anim_active` update —
                 // walker didn't run this frame, so reset the flag
                 // from current animation state. Mirrors the motion
@@ -687,6 +689,7 @@ impl RenderContext {
                         &overlay.gpu_passes,
                     );
                 }
+                dispatch_pending_viewports(&mut self.renderer, target_view, &overlay);
 
                 // Replace the redraw signal from visible canvases and current animation
                 // activity.
@@ -868,6 +871,7 @@ impl RenderContext {
                 &overlay.gpu_passes,
             );
         }
+        dispatch_pending_viewports(&mut self.renderer, target_view, &overlay);
 
         // Keep the redraw signal current after full paint as well as cache replay.
         let canvas_wants_frames = tree.canvas_wants_frames();

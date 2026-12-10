@@ -7,6 +7,10 @@ impl CanvasOverlay {
             .iter()
             .any(|batch| batch.requires_ordered_rendering() || batch.has_paths());
         for mut batch in batches {
+            // No batch render draws them, so they leave with the batch.
+            self.viewports_3d.append(&mut batch.viewports_3d);
+            self.particle_viewports
+                .append(&mut batch.particle_viewports);
             if batch.has_foreground_content() {
                 self.foreground_batches.push(batch.take_foreground());
             }

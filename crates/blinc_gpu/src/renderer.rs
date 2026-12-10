@@ -70,6 +70,8 @@ mod sdf_dispatch;
 mod static_layer;
 mod text;
 mod uploads;
+#[cfg(test)]
+mod viewport_pixels_tests;
 mod viewports;
 use cache_bounds::UsedMap;
 pub use config::{GpuMemoryBudget, RendererConfig, RendererError};

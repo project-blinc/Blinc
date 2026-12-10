@@ -123,4 +123,6 @@ fn draws_nothing(canvases: &CanvasOverlay) -> bool {
         && canvases.dynamic_images.is_empty()
         && canvases.meshes.is_empty()
         && canvases.gpu_passes.is_empty()
+        && canvases.viewports_3d.is_empty()
+        && canvases.particle_viewports.is_empty()
 }

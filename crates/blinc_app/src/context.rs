@@ -55,7 +55,9 @@ mod svg_rendering;
 mod tree_rendering;
 pub use paint_reuse::PaintBlockers;
 
-use mesh_rendering::{dispatch_pending_gpu_passes, dispatch_pending_meshes};
+use mesh_rendering::{
+    dispatch_pending_gpu_passes, dispatch_pending_meshes, dispatch_pending_viewports,
+};
 use tree_rendering::{generate_text_decoration_primitives_by_layer, to_gpu_generic_font};
 
 mod cached_text;
@@ -243,6 +245,10 @@ pub struct CanvasOverlay {
     /// context and dispatched alongside `meshes`, after the SDF static
     /// cache has been blitted onto the frame target.
     pub gpu_passes: Vec<blinc_gpu::paint::PendingGpuPass>,
+    /// Shader viewports drawn by canvases, rendered over the frame after the meshes.
+    pub viewports_3d: Vec<blinc_gpu::primitives::Viewport3D>,
+    /// Particle systems drawn by canvases, rendered with the shader viewports.
+    pub particle_viewports: Vec<blinc_gpu::primitives::ParticleViewport3D>,
     /// Merged auxiliary rows, with primitive offsets rebased during collection.
     pub aux_data: Vec<[f32; 4]>,
 }
@@ -286,6 +292,9 @@ pub struct RenderContext {
     last_binding_damage_rects: Vec<[f32; 4]>,
     /// The node table rows that move the dynamic batch's motion-bound primitives.
     node_rows: node_rows::NodeRows,
+    /// The canvases on rows that drew a shader or particle viewport. Rows do not move a
+    /// viewport, so a frame in which one is in view is painted in full.
+    viewport_canvases: std::collections::HashSet<LayoutNodeId>,
     /// The texts painted inside groups of the dynamic batch, which the node table keeps sharp.
     captured_runs: Vec<cached_text::CapturedRun>,
     /// Whether motion-bound subtrees may be baked to textures; the node table never bakes them.
@@ -685,6 +694,7 @@ impl RenderContext {
             image_fade_deadlines: std::collections::HashMap::new(),
             last_binding_damage_rects: Vec::new(),
             node_rows: node_rows::NodeRows::default(),
+            viewport_canvases: std::collections::HashSet::new(),
             captured_runs: Vec::new(),
             promote_motion: true,
             last_css_damage_rects: Vec::new(),

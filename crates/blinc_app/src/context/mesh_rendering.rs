@@ -1,5 +1,19 @@
 //! Dispatch independent canvas GPU output.
-use super::{GpuRenderer, PendingMesh};
+use super::{CanvasOverlay, GpuRenderer, PendingMesh};
+
+/// Dispatch the shader and particle viewports that canvases drew, over the frame so far.
+pub(super) fn dispatch_pending_viewports(
+    renderer: &mut GpuRenderer,
+    target: &wgpu::TextureView,
+    overlay: &CanvasOverlay,
+) {
+    if !overlay.viewports_3d.is_empty() {
+        renderer.render_sdf_3d_viewports(target, &overlay.viewports_3d);
+    }
+    if !overlay.particle_viewports.is_empty() {
+        renderer.render_particle_viewports(target, &overlay.particle_viewports);
+    }
+}
 
 /// Dispatch independently queued mesh scenes through the shared GPU implementation.
 pub(super) fn dispatch_pending_meshes(

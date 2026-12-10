@@ -82,9 +82,12 @@ impl RenderContext {
 
             // The scratch batch contains only the callback output to splice into the cache.
             let new_batch = scratch.take_batch();
+            // A viewport is drawn from the cached batch, which holds the last paint's.
             if new_batch.has_ordered_draws()
                 || new_batch.has_foreground_content()
                 || new_batch.has_foreground_layers()
+                || !new_batch.viewports_3d.is_empty()
+                || !new_batch.particle_viewports.is_empty()
             {
                 return None;
             }
@@ -135,6 +138,12 @@ impl RenderContext {
             return true;
         }
         let (width, height) = self.renderer.viewport_size();
+        self.viewport_canvases
+            .retain(|node| records.iter().any(|(live, _)| live == node));
+        let viewports_cached = [&self.cached_bg_batch, &self.cached_dynamic_batch]
+            .into_iter()
+            .flatten()
+            .any(|batch| !batch.viewports_3d.is_empty() || !batch.particle_viewports.is_empty());
         let Some(batch) = self.cached_dynamic_batch.as_mut() else {
             return false;
         };
@@ -183,6 +192,17 @@ impl RenderContext {
             let aux = record.aux_range.clone();
             let meshes = !scratch.take_pending_meshes().is_empty();
             let passes = !scratch.take_pending_gpu_passes().is_empty();
+            // Rows do not move a viewport, which is drawn from its batch at the pose it was
+            // painted at. A frame that shows one is painted in full. Out of view it needs no paint,
+            // once the paint that took it out has cleared the one in the batch.
+            if !new_batch.viewports_3d.is_empty() || !new_batch.particle_viewports.is_empty() {
+                self.viewport_canvases.insert(*node);
+            }
+            if self.viewport_canvases.contains(node)
+                && (viewports_cached || canvas_in_view(tree, *node, record))
+            {
+                return false;
+            }
             // What no splice can hold stays with the canvas, so later paints keep it with its
             // batch; a different count of primitives or rows only needs this frame painted.
             if new_batch.has_ordered_draws()
@@ -428,5 +448,50 @@ impl RenderContext {
              region re-walk emitted outside its motion-subtree gate"
         );
         out
+    }
+}
+
+/// Whether the canvas at `node` is where its saved clip lets it be seen, at the scroll it is at
+/// now. Where a bound node can move it too, it is taken to be in view.
+fn canvas_in_view(
+    tree: &RenderTree,
+    node: super::LayoutNodeId,
+    record: &blinc_layout::renderer::CanvasPaintRecord,
+) -> bool {
+    if tree.has_property_translation_rows() || !tree.motion_bindings_map().is_empty() {
+        return true;
+    }
+    let (Some(clip), Some(at)) = (record.ancestor_clip_aabb, tree.get_absolute_bounds(node)) else {
+        return true;
+    };
+    let scale = tree.scale_factor();
+    rects_overlap(
+        [
+            at.x * scale,
+            at.y * scale,
+            at.width * scale,
+            at.height * scale,
+        ],
+        clip,
+    )
+}
+
+/// Whether two `[x, y, width, height]` rectangles share any area.
+fn rects_overlap(a: [f32; 4], b: [f32; 4]) -> bool {
+    a[0] < b[0] + b[2] && a[0] + a[2] > b[0] && a[1] < b[1] + b[3] && a[1] + a[3] > b[1]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::rects_overlap;
+
+    #[test]
+    fn rects_that_touch_only_at_an_edge_do_not_overlap() {
+        let window = [0.0, 0.0, 100.0, 100.0];
+        assert!(rects_overlap([10.0, 10.0, 20.0, 20.0], window));
+        assert!(rects_overlap([90.0, 90.0, 20.0, 20.0], window));
+        assert!(!rects_overlap([0.0, 100.0, 20.0, 20.0], window));
+        assert!(!rects_overlap([-20.0, 0.0, 20.0, 20.0], window));
+        assert!(!rects_overlap([0.0, -300.0, 100.0, 200.0], window));
     }
 }

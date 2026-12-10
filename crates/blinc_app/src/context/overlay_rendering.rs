@@ -2,7 +2,7 @@
 use super::composite_replay::{ALL_Z, MotionBand};
 use super::{
     Brush, CanvasOverlay, Color, CornerRadius, DrawCommand, GpuPaintContext, Overlay,
-    PrimitiveBatch, Rect, RenderContext, Stroke,
+    PrimitiveBatch, Rect, RenderContext, Stroke, dispatch_pending_viewports,
 };
 
 impl RenderContext {
@@ -274,6 +274,8 @@ impl RenderContext {
             && overlay.ordered_batches.is_empty()
             && overlay.foreground_batches.is_empty()
             && overlay.dynamic_images.is_empty()
+            && overlay.viewports_3d.is_empty()
+            && overlay.particle_viewports.is_empty()
         {
             return;
         }
@@ -294,6 +296,7 @@ impl RenderContext {
             self.renderer
                 .render_primitives_overlay(target_view, &overlay.foreground_primitives);
         }
+        dispatch_pending_viewports(&mut self.renderer, target_view, overlay);
     }
 
     /// Draw state-managed overlay content above the current frame.
