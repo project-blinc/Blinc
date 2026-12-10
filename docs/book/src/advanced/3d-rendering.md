@@ -518,17 +518,29 @@ This creates a GPU texture each frame — ideal for dynamic content like video p
 
 ## GPU Memory Budget
 
-The renderer tracks GPU texture memory and enforces a configurable budget:
+The renderer keeps a memory budget for two kinds of GPU memory: layer textures and mask images. A layer texture is an offscreen texture for a layer effect such as blur, shadow, or glow. Unused layer textures wait in a pool for reuse, and they count against the budget. A mask image is a picture that an element reads through its `mask-image` CSS property. Loaded mask images stay in a mask image cache. The budget does not count mesh textures, image textures, the shadow map or the glyph atlases. It is therefore not a cap on the total GPU memory of an app.
 
 ```rust
-// Default: 128 MB, override with BLINC_GPU_MEMORY_BUDGET_MB env var
+use blinc::gpu::{GpuRenderer, RendererConfig};
+
+// The budget is in bytes. One MB here is 1024 * 1024 bytes. The default is 128 MB when
+// the BLINC_GPU_MEMORY_BUDGET_MB environment variable is not set. A value you set in the
+// struct replaces the default and the environment variable.
 let config = RendererConfig {
     gpu_memory_budget: 256 * 1024 * 1024,  // 256 MB
     ..RendererConfig::default()
 };
+// In an async function:
+let renderer = GpuRenderer::new(config).await?;
 ```
 
-Call `renderer.enforce_memory_budget()` once per frame to evict cached textures when over budget. Eviction is largest-first (XLarge pool textures → mask image cache).
+The windowed, iOS and Android runners create the renderer for you, so your code does not build a `RendererConfig`. In an app that uses a runner, you cannot set `gpu_memory_budget`. Set the `BLINC_GPU_MEMORY_BUDGET_MB` environment variable before the app starts instead. The value is a whole number of MB, and 0 turns the budget off.
+
+Nothing evicts memory to meet the budget unless something calls `enforce_memory_budget()`. The mask image limit below is the one exception. The runners do not call it, so in an app built on a runner the budget sets only the mask image limit below. If your code creates the `GpuRenderer` itself, call `renderer.enforce_memory_budget()` once per frame, at the start of the frame. `renderer.memory_budget()` returns a `GpuMemoryBudget`. Its `budget()` method returns the budget in bytes. Its `mask_image_bytes()` method returns the bytes of the mask image cache. Its `eviction_count()` method returns how many evictions the renderer has made so far.
+
+When the renderer is over budget, it evicts pooled layer textures first, the largest first. A layer effect that needs a texture after that makes a new one. If the renderer is still over budget, it evicts mask images, the ones used longest ago first, until it is under budget. An element that needs an evicted mask image loads it again from its image URL. Layer textures stored under a layer id are not in the pool, and the renderer does not evict them, so it can stay over budget.
+
+The mask image cache has a limit of its own, a quarter of `gpu_memory_budget`. A budget of 256 MB gives the mask image cache 64 MB. This limit holds without a call to `enforce_memory_budget()`. When a new mask image takes the cache past the limit, the renderer evicts the mask images used longest ago. If the newest mask image alone is larger than the limit, the renderer keeps it until a newer one is loaded. If an app uses more mask images than the cache holds, the renderer loads the evicted ones again when an element needs them. Raise the budget for an app like that, because the cache gets a quarter of it. A budget of 0 turns off both the budget and this limit, so the counted memory grows without a bound.
 
 ## Architecture
 
@@ -543,8 +555,7 @@ Frame
  │   ├── Text glyphs
  │   ├── Canvas callbacks → draw_mesh_data / draw_rgba_pixels
  │   └── Layer effects (blur, shadow, glow)
- ├── PostProcess custom passes (bloom, tone mapping)
- └── Memory budget enforcement
+ └── PostProcess custom passes (bloom, tone mapping)
 ```
 
 The mesh pipeline (`MeshPipeline`) is lazily created on first use and includes:

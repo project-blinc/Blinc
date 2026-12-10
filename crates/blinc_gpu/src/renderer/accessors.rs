@@ -321,24 +321,16 @@ impl GpuRenderer {
             self.memory_budget.record_eviction();
         }
 
-        // Phase 2: if still over, trim mask image cache (drop oldest entries)
+        // Phase 2: if still over, trim the mask image cache, least recently used first
         let layer_bytes = self.layer_texture_cache.stats().total_memory_bytes();
-        if self.memory_budget.is_over_budget(layer_bytes) && !self.mask_image_cache.is_empty() {
-            // Remove one entry at a time until under budget
-            let keys: Vec<String> = self.mask_image_cache.keys().cloned().collect();
-            for key in keys {
-                if !self
-                    .memory_budget
-                    .is_over_budget(self.layer_texture_cache.stats().total_memory_bytes())
-                {
-                    break;
-                }
-                if let Some(img) = self.mask_image_cache.remove(&key) {
-                    let (w, h) = img.dimensions();
-                    self.memory_budget.untrack_mask_image(w, h);
-                    self.memory_budget.record_eviction();
-                }
-            }
+        while self.memory_budget.is_over_budget(layer_bytes) {
+            let Some(img) = self.mask_image_cache.pop_oldest() else {
+                break;
+            };
+            let bytes = self.memory_budget.mask_image_bytes();
+            self.memory_budget
+                .set_mask_image_bytes(bytes.saturating_sub(img.byte_size()));
+            self.memory_budget.record_eviction();
         }
     }
 

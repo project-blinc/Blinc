@@ -1,8 +1,14 @@
 //! Custom passes, SDF 3D viewports and particle viewports.
 
-use super::{GpuRenderer, Sdf3DResources};
+use super::{GpuRenderer, Sdf3DResources, UsedMap};
 use crate::primitives::{Sdf3DUniform, Viewport3D};
-use std::collections::HashMap;
+
+/// Pipelines kept for SDF 3D shaders. A scene that writes its values into the shader text makes
+/// a new shader for each value, so the cache keeps the most recent ones only.
+pub(super) const MAX_SDF_3D_PIPELINES: usize = 32;
+
+/// Renders a particle system may go unused before its buffers are dropped.
+pub(super) const PARTICLE_IDLE_TICKS: u64 = 16;
 
 impl GpuRenderer {
     /// Register a custom render pass.
@@ -134,7 +140,7 @@ impl GpuRenderer {
             bind_group_layout,
             uniform_buffer,
             bind_group,
-            pipeline_cache: HashMap::new(),
+            pipeline_cache: UsedMap::new(),
         });
     }
 
@@ -146,64 +152,68 @@ impl GpuRenderer {
         let shader_hash = Self::hash_string(shader_wgsl);
 
         let resources = self.sdf_3d_resources.as_mut().unwrap();
+        resources.pipeline_cache.advance();
 
-        if !resources.pipeline_cache.contains_key(&shader_hash) {
-            // Create shader module
-            let shader_module = self
-                .device
-                .create_shader_module(wgpu::ShaderModuleDescriptor {
-                    label: Some("SDF 3D Raymarch Shader"),
-                    source: wgpu::ShaderSource::Wgsl(shader_wgsl.into()),
-                });
-
-            // Create pipeline layout
-            let pipeline_layout =
-                self.device
-                    .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-                        label: Some("SDF 3D Pipeline Layout"),
-                        bind_group_layouts: &[&resources.bind_group_layout],
-                        push_constant_ranges: &[],
-                    });
-
-            // Create render pipeline
-            let pipeline = self
-                .device
-                .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                    label: Some("SDF 3D Raymarch Pipeline"),
-                    layout: Some(&pipeline_layout),
-                    vertex: wgpu::VertexState {
-                        module: &shader_module,
-                        entry_point: Some("vs_main"),
-                        buffers: &[],
-                        compilation_options: Default::default(),
-                    },
-                    fragment: Some(wgpu::FragmentState {
-                        module: &shader_module,
-                        entry_point: Some("fs_main"),
-                        targets: &[Some(wgpu::ColorTargetState {
-                            format: self.texture_format,
-                            blend: Some(wgpu::BlendState::ALPHA_BLENDING),
-                            write_mask: wgpu::ColorWrites::ALL,
-                        })],
-                        compilation_options: Default::default(),
-                    }),
-                    primitive: wgpu::PrimitiveState {
-                        topology: wgpu::PrimitiveTopology::TriangleList,
-                        strip_index_format: None,
-                        front_face: wgpu::FrontFace::Ccw,
-                        cull_mode: None,
-                        polygon_mode: wgpu::PolygonMode::Fill,
-                        unclipped_depth: false,
-                        conservative: false,
-                    },
-                    depth_stencil: None,
-                    multisample: wgpu::MultisampleState::default(),
-                    multiview: None,
-                    cache: None,
-                });
-
-            resources.pipeline_cache.insert(shader_hash, pipeline);
+        if resources.pipeline_cache.touch(&shader_hash) {
+            return shader_hash;
         }
+
+        // Create shader module
+        let shader_module = self
+            .device
+            .create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: Some("SDF 3D Raymarch Shader"),
+                source: wgpu::ShaderSource::Wgsl(shader_wgsl.into()),
+            });
+
+        // Create pipeline layout
+        let pipeline_layout = self
+            .device
+            .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("SDF 3D Pipeline Layout"),
+                bind_group_layouts: &[&resources.bind_group_layout],
+                push_constant_ranges: &[],
+            });
+
+        // Create render pipeline
+        let pipeline = self
+            .device
+            .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some("SDF 3D Raymarch Pipeline"),
+                layout: Some(&pipeline_layout),
+                vertex: wgpu::VertexState {
+                    module: &shader_module,
+                    entry_point: Some("vs_main"),
+                    buffers: &[],
+                    compilation_options: Default::default(),
+                },
+                fragment: Some(wgpu::FragmentState {
+                    module: &shader_module,
+                    entry_point: Some("fs_main"),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format: self.texture_format,
+                        blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                    compilation_options: Default::default(),
+                }),
+                primitive: wgpu::PrimitiveState {
+                    topology: wgpu::PrimitiveTopology::TriangleList,
+                    strip_index_format: None,
+                    front_face: wgpu::FrontFace::Ccw,
+                    cull_mode: None,
+                    polygon_mode: wgpu::PolygonMode::Fill,
+                    unclipped_depth: false,
+                    conservative: false,
+                },
+                depth_stencil: None,
+                multisample: wgpu::MultisampleState::default(),
+                multiview: None,
+                cache: None,
+            });
+
+        resources.pipeline_cache.insert(shader_hash, pipeline);
+        resources.pipeline_cache.trim_to_len(MAX_SDF_3D_PIPELINES);
 
         shader_hash
     }
@@ -311,7 +321,7 @@ impl GpuRenderer {
                 render_pass.set_scissor_rect(x as u32, y as u32, w as u32, h as u32);
 
                 let resources = self.sdf_3d_resources.as_ref().unwrap();
-                let pipeline = resources.pipeline_cache.get(&shader_hash).unwrap();
+                let pipeline = resources.pipeline_cache.peek(&shader_hash).unwrap();
                 render_pass.set_pipeline(pipeline);
                 render_pass.set_bind_group(0, &resources.bind_group, &[]);
                 render_pass.draw(0..3, 0..1); // Fullscreen triangle
@@ -346,11 +356,9 @@ impl GpuRenderer {
         // Use the actual texture format that was selected during renderer initialization
         let surface_format = self.texture_format;
 
-        for (vp_index, vp) in viewports.iter().enumerate() {
-            if !vp.playing {
-                continue;
-            }
+        self.particle_systems.advance();
 
+        for (vp_index, vp) in viewports.iter().enumerate() {
             // Generate a stable hash key for this particle system based on emitter config
             // This allows us to reuse the same GPU buffers across frames
             let mut hasher = std::collections::hash_map::DefaultHasher::new();
@@ -362,8 +370,14 @@ impl GpuRenderer {
             (vp.emitter.position_shape[2].to_bits()).hash(&mut hasher);
             let system_key = hasher.finish();
 
+            // A paused system keeps its state, so it is not counted idle.
+            if !vp.playing {
+                self.particle_systems.touch(&system_key);
+                continue;
+            }
+
             // Get or create the particle system
-            let system = self.particle_systems.entry(system_key).or_insert_with(|| {
+            let system = self.particle_systems.get_or_insert_with(system_key, || {
                 ParticleSystemGpu::new(&self.device, surface_format, vp.max_particles)
             });
 
@@ -436,5 +450,7 @@ impl GpuRenderer {
             self.uploads
                 .submit(&self.queue, std::iter::once(render_encoder.finish()));
         }
+
+        self.particle_systems.drop_idle(PARTICLE_IDLE_TICKS);
     }
 }

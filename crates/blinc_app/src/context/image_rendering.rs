@@ -234,7 +234,7 @@ impl RenderContext {
             if let blinc_gpu::primitives::LayerCommand::Push { config } = &entry.command {
                 for effect in &config.effects {
                     if let LayerEffect::MaskImage { image_url, .. } = effect {
-                        if self.renderer.has_mask_image(image_url) {
+                        if self.renderer.touch_mask_image(image_url) {
                             continue;
                         }
                         let source = blinc_image::ImageSource::from_uri(image_url);

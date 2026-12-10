@@ -41,6 +41,9 @@ mod blit;
 mod blur;
 mod blur_textures;
 mod buffers;
+mod cache_bounds;
+#[cfg(test)]
+mod cache_bounds_tests;
 #[cfg(test)]
 mod capacity_tests;
 mod config;
@@ -68,6 +71,7 @@ mod static_layer;
 mod text;
 mod uploads;
 mod viewports;
+use cache_bounds::UsedMap;
 pub use config::{GpuMemoryBudget, RendererConfig, RendererError};
 use config::{apply_renderer_config_overrides, env_u64, env_usize, log_renderer_config};
 use device_setup::{
@@ -305,8 +309,8 @@ struct Sdf3DResources {
     uniform_buffer: wgpu::Buffer,
     /// Bind group for SDF 3D uniforms
     bind_group: wgpu::BindGroup,
-    /// Cached pipelines keyed by shader hash
-    pipeline_cache: HashMap<u64, wgpu::RenderPipeline>,
+    /// Cached pipelines keyed by shader hash, the least recently used dropped past a limit
+    pipeline_cache: UsedMap<u64, wgpu::RenderPipeline>,
 }
 
 /// Primitive range boundaries for split SDF pipeline dispatch.
@@ -426,10 +430,11 @@ pub struct GpuRenderer {
     layer_texture_cache: LayerTextureCache,
     /// Cached resources for SDF 3D raymarching viewports (lazily initialized)
     sdf_3d_resources: Option<Sdf3DResources>,
-    /// Cached particle systems for GPU particle rendering (keyed by hash of emitter config)
-    particle_systems: std::collections::HashMap<u64, crate::particles::ParticleSystemGpu>,
-    /// Cache of loaded mask images by URL/path
-    mask_image_cache: HashMap<String, crate::image::GpuImage>,
+    /// Cached particle systems for GPU particle rendering (keyed by hash of emitter config),
+    /// dropped once they have been idle for `PARTICLE_IDLE_TICKS` renders
+    particle_systems: UsedMap<u64, crate::particles::ParticleSystemGpu>,
+    /// Cache of loaded mask images by URL/path, trimmed to a share of the memory budget
+    mask_image_cache: UsedMap<String, crate::image::GpuImage>,
     /// Dummy 1x1 texture view for blend mode dest binding when not needed (Normal mode)
     dummy_blend_dest_view: wgpu::TextureView,
     /// Dummy 1x1 texture for blend mode dest (needed for copy_texture_to_texture)

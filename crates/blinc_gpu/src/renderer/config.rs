@@ -194,15 +194,14 @@ impl GpuMemoryBudget {
         self.budget > 0 && self.total_tracked_bytes(layer_cache_bytes) > self.budget
     }
 
-    /// Track a mask image being added to the cache.
-    pub fn track_mask_image(&mut self, width: u32, height: u32) {
-        self.mask_image_bytes += (width as u64) * (height as u64) * 4;
+    /// Set the bytes the mask image cache holds on the GPU.
+    pub fn set_mask_image_bytes(&mut self, bytes: u64) {
+        self.mask_image_bytes = bytes;
     }
 
-    /// Track a mask image being removed from the cache.
-    pub fn untrack_mask_image(&mut self, width: u32, height: u32) {
-        let bytes = (width as u64) * (height as u64) * 4;
-        self.mask_image_bytes = self.mask_image_bytes.saturating_sub(bytes);
+    /// The bytes the mask image cache holds on the GPU.
+    pub fn mask_image_bytes(&self) -> u64 {
+        self.mask_image_bytes
     }
 
     /// Reset per-frame transient tracking (mesh textures, etc.)

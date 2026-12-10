@@ -2,7 +2,7 @@
 
 use super::{
     EffectPipelines, GpuMemoryBudget, GpuRenderer, LayerTextureCache, RendererConfig,
-    RendererError, apply_renderer_config_overrides, env_usize, load_pipeline_cache_data,
+    RendererError, UsedMap, apply_renderer_config_overrides, env_usize, load_pipeline_cache_data,
     log_renderer_config, requested_device_features, save_pipeline_cache_data,
 };
 use crate::gradient_texture::GradientTextureCache;
@@ -10,7 +10,6 @@ use crate::shaders::{
     CLEAR_QUAD_SHADER, COMPOSITE_SHADER, LAYER_COMPOSITE_SHADER, PATH_DT_SHADER, PATH_SHADER,
     SdfSources, TEXT_DT_SHADER, TEXT_SHADER,
 };
-use std::collections::HashMap;
 use std::sync::Arc;
 
 impl GpuRenderer {
@@ -432,8 +431,8 @@ impl GpuRenderer {
             path_image_sampler,
             layer_texture_cache: LayerTextureCache::new(texture_format),
             sdf_3d_resources: None,
-            particle_systems: std::collections::HashMap::new(),
-            mask_image_cache: HashMap::new(),
+            particle_systems: UsedMap::new(),
+            mask_image_cache: UsedMap::new(),
             dummy_blend_dest_view,
             dummy_blend_dest_texture: dummy_blend_dest,
             blend_target_ptr: None,

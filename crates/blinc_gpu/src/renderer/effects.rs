@@ -400,7 +400,7 @@ impl GpuRenderer {
     /// Pre-load a mask image from RGBA pixel data.
     /// Call this before rendering to ensure mask textures are available.
     pub fn load_mask_image_rgba(&mut self, url: &str, pixels: &[u8], width: u32, height: u32) {
-        if self.mask_image_cache.contains_key(url) {
+        if self.touch_mask_image(url) {
             return;
         }
         // Mask images are loaded once and sampled every frame the
@@ -437,12 +437,33 @@ impl GpuRenderer {
             bc_ok,
             Some(&label),
         );
+        self.mask_image_cache.advance();
         self.mask_image_cache.insert(url.to_string(), gpu_img);
+        self.trim_mask_images();
     }
 
     /// Check if a mask image is already loaded in cache
     pub fn has_mask_image(&self, url: &str) -> bool {
         self.mask_image_cache.contains_key(url)
+    }
+
+    /// Check if a mask image is loaded, and count it as used. A mask that a frame needs is
+    /// touched before the masks that are missing are loaded, so those loads drop other masks.
+    pub fn touch_mask_image(&mut self, url: &str) -> bool {
+        self.mask_image_cache.advance();
+        self.mask_image_cache.touch(url)
+    }
+
+    /// Keep the mask images within a quarter of the memory budget, dropping the least recently
+    /// used first. The newest stays, even when it alone is over.
+    fn trim_mask_images(&mut self) {
+        let limit = self.memory_budget.budget() / 4;
+        if limit > 0 {
+            self.mask_image_cache
+                .trim_to_cost(limit, crate::image::GpuImage::byte_size);
+        }
+        self.memory_budget
+            .set_mask_image_bytes(self.mask_image_cache.values().map(|i| i.byte_size()).sum());
     }
 
     /// Apply mask image effect: multiplies element alpha by mask value
@@ -454,6 +475,7 @@ impl GpuRenderer {
         mask_mode: u32,
     ) {
         self.ensure_mask_image_pipeline();
+        self.mask_image_cache.advance();
         let mask_img = match self.mask_image_cache.get(image_url) {
             Some(img) => img,
             None => return,

@@ -4,6 +4,10 @@ All notable changes to `blinc_gpu` will be documented in this file.
 
 ## [Unreleased]
 
+- The mask image cache holds at most a quarter of `gpu_memory_budget`, with no call to `enforce_memory_budget`. When a new mask pushes the cache over that share, the masks used longest ago leave first. A single mask that is larger than the share stays. `touch_mask_image` checks that a mask is loaded and counts it as used. `GpuMemoryBudget::mask_image_bytes` holds the bytes the masks occupy on the GPU. Before, it stayed at zero because nothing counted the masks. `GpuMemoryBudget::set_mask_image_bytes` replaces `track_mask_image` and `untrack_mask_image`. `enforce_memory_budget` drops masks in the order of last use. It dropped them in map order before.
+- A cache of SDF 3D pipelines holds at most 32. A scene that writes its values into the shader text makes a new shader for each value. Each of those pipelines stayed for the life of the renderer. Now the pipelines used longest ago leave first.
+- A GPU particle system that is not drawn for 16 renders of particles is dropped, with its buffers and pipelines. A system that is paused counts as drawn. An emitter that moves still makes a new system for each position.
+
 - `TextRenderingContext::load_font_file_to_registry` maps a font file into the text registry and does not copy the file into memory.
 - A path fill or stroke with a gradient paints every stop at its position, as a rect fill does. Each triangle of the fill takes the stop table in `gradient_table`. The fill painted from the first color to the last before, whatever the stops.
 - A gradient path brush takes the opacity around it. A path fill with a two-stop gradient ignored it.
