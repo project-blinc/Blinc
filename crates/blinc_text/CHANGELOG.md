@@ -13,6 +13,7 @@ All notable changes to `blinc_text` will be documented in this file.
 - `ColorGlyphAtlas::begin_epoch`, `touch_glyph`, `gc` and `occupancy` work as the methods of the same names on `GlyphAtlas` do. `TextRenderer::color_atlas_utilization` reports how full the colour atlas is.
 
 ### Changed
+- The glyph atlas keeps one bitmap for each eighth of a pixel of size, where it kept one for each half pixel. A size that is not a multiple of half a pixel, such as 16.2 or 13.75, gets a bitmap rasterized at that size, and no longer the bitmap of the nearest size that was asked for first. Text at a multiple of half a pixel looks as before. A size that changes by an eighth of a pixel or more between frames adds a bitmap for each glyph in each frame.
 - Text shaping uses HarfRust. `shape_with_features` accepts `blinc_text::Feature`, re-exported from HarfRust. Font bytes remain shared and the same variable weight is applied to shaping and rasterization.
 - `TextShaper` keeps the owned HarfRust font and the shape plans for each font it shapes with, so shaping a short string no longer parses the face and plans the shaping again. `FontFace::id` names a loaded face.
 - `FontFace::from_file` memory-maps the file instead of reading it, so a loaded system font is clean, shared memory rather than a heap copy. New dependency off wasm: `memmap2`.

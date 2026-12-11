@@ -143,11 +143,11 @@ pub struct TextRenderer {
     layout_engine: TextLayoutEngine,
     /// LRU cache for grayscale glyphs: (font_id, glyph_id, quantized_size) -> atlas info
     /// font_id is hash of font name or 0 for default
-    glyph_cache: LruCache<(u32, u16, u16, u8), GlyphInfo>,
+    glyph_cache: LruCache<(u32, u16, u32, u8), GlyphInfo>,
     /// Running count of what subpixel positioning has cost
     subpixel_stats: SubpixelStats,
     /// LRU cache for color glyphs (emoji) - same key format
-    color_glyph_cache: LruCache<(u32, u16, u16), GlyphInfo>,
+    color_glyph_cache: LruCache<(u32, u16, u32), GlyphInfo>,
     /// LRU cache for HarfBuzz layout results. Stores `Arc<TextLayout>`
     /// (the positioned glyph list + width/height) keyed by every
     /// shaping input. Repeated calls with identical text/font/size
@@ -1043,8 +1043,7 @@ impl TextRenderer {
         phase: u8,
         offset_x: f32,
     ) -> Result<GlyphInfo> {
-        // Quantize font size for cache key (0.5px granularity)
-        let size_key = (font_size * 2.0).round() as u16;
+        let size_key = crate::size_key::size_key(font_size);
         let cache_key = (font_id, glyph_id, size_key, phase);
 
         // A phase already in the atlas costs nothing more, so pressure
@@ -1150,8 +1149,7 @@ impl TextRenderer {
         glyph_id: u16,
         font_size: f32,
     ) -> Result<GlyphInfo> {
-        // Quantize font size for cache key (0.5px granularity)
-        let size_key = (font_size * 2.0).round() as u16;
+        let size_key = crate::size_key::size_key(font_size);
         let cache_key = (font_id, glyph_id, size_key);
 
         // Check color cache first (LruCache::get promotes to most-recently-used)

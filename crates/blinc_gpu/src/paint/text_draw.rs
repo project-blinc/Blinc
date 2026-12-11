@@ -30,8 +30,8 @@ impl GpuPaintContext<'_> {
 
         // Glyph rasterisation FLOOR + CEILING. Without these the
         // raster size tracks the post-transform display size 1:1,
-        // and the atlas size-quantiser (`(font_size*2.0).round()`)
-        // creates a fresh bucket per ~0.5px display-size band.
+        // and the atlas makes a fresh bitmap for each size it is
+        // asked for, a step of an eighth of a pixel.
         // Zoom-out below ~4px hits empty hinted bitmaps and the
         // text disappears; zoom-in pumps a new atlas entry for
         // every zoom step, releasing + re-rasterising every glyph
@@ -59,7 +59,10 @@ impl GpuPaintContext<'_> {
         // ceiling display size without the atlas filling on
         // intermediate zoom levels and starving HUD text inserts.
         const TEXT_RASTER_CEILING: f32 = 32.0;
-        let raster_size = scaled_size.clamp(TEXT_RASTER_FLOOR, TEXT_RASTER_CEILING);
+        // The raster size moves in half pixels, so a zoom adds a bitmap
+        // for each half pixel, not for each step of the atlas's key.
+        let raster_size =
+            (scaled_size.clamp(TEXT_RASTER_FLOOR, TEXT_RASTER_CEILING) * 2.0).round() / 2.0;
         let quad_scale = if raster_size > 0.0 {
             scaled_size / raster_size
         } else {

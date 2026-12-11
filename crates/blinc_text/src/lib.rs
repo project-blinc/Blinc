@@ -34,6 +34,7 @@ pub mod rasterizer;
 pub mod registry;
 pub mod renderer;
 pub mod shaper;
+mod size_key;
 pub mod subpixel;
 
 use std::sync::{Arc, Mutex, OnceLock};

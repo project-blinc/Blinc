@@ -15,9 +15,9 @@ pub(super) struct PreparedFrameText {
 
 /// The raster size for text shown `k` times larger than it is laid out, 1 when it is not shown
 /// larger, rounded to a hundredth. It follows the scale, in flight too, so the glyphs land close
-/// to 1:1 on the display. While the scale changes (`moving`) it is also moved to the glyph atlas's
-/// step: the atlas keeps one bitmap for all the sizes in a half pixel, the one asked for first, so
-/// asking for the step itself gives every path the same bitmap whatever it asked for before.
+/// to 1:1 on the display. While the scale changes (`moving`) it is also moved to a half pixel of
+/// size, so a scale adds a bitmap to the glyph atlas for each half pixel, not for each size it
+/// passes through, and every path asks for the same sizes.
 pub(super) fn raster_size(k: f32, font_size: f32, moving: bool) -> f32 {
     if !k.is_finite() {
         return 1.0;
@@ -37,8 +37,7 @@ pub(super) fn raster_size(k: f32, font_size: f32, moving: bool) -> f32 {
     }
 }
 
-/// `k` moved to the nearest size, `font_size * k`, that is on the glyph atlas's step of half a
-/// pixel.
+/// `k` moved to the nearest size, `font_size * k`, that is a multiple of half a pixel.
 fn on_atlas_step(k: f32, font_size: f32) -> f32 {
     if (k - 1.0).abs() < 1e-3 || font_size.is_nan() || font_size <= 0.0 {
         return k;

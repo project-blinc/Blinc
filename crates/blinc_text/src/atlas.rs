@@ -58,8 +58,8 @@ struct GlyphKey {
     font_id: u32,
     /// Glyph ID in the font
     glyph_id: u16,
-    /// Font size (quantized to avoid too many entries)
-    size_key: u16,
+    /// The raster size, as `size_key` keys it
+    size_key: u32,
     /// Horizontal subpixel phase this raster was rendered at. 0 is the
     /// un-offset glyph, which is the only phase without subpixel
     /// positioning.
@@ -72,8 +72,7 @@ impl GlyphKey {
     }
 
     fn with_phase(font_id: u32, glyph_id: u16, font_size: f32, phase: u8) -> Self {
-        // Quantize font size to reduce cache entries (0.5px granularity)
-        let size_key = (font_size * 2.0).round() as u16;
+        let size_key = crate::size_key::size_key(font_size);
         Self {
             font_id,
             glyph_id,
@@ -922,6 +921,37 @@ mod dirty_rect_tests {
 
         insert(&mut atlas, 1, 8, 8);
         assert_eq!(atlas.dirty_rect(), None, "cache hit wrote nothing");
+    }
+
+    /// A size within a half pixel of another has a bitmap of its own, so what a size shows does
+    /// not depend on which of the two was asked for first.
+    #[test]
+    fn sizes_in_one_half_pixel_have_bitmaps_of_their_own() {
+        let mut atlas = GlyphAtlas::new(128, 128);
+        let at = |atlas: &mut GlyphAtlas, size: f32, w: u32| {
+            atlas
+                .insert_glyph(0, 1, size, w, w, 0, 0, w as u16, &bitmap(w, w))
+                .expect("fits")
+        };
+        at(&mut atlas, 16.2, 6);
+        at(&mut atlas, 16.0, 8);
+        assert_eq!(atlas.get_glyph(0, 1, 16.0).map(|g| g.region.width), Some(8));
+        assert_eq!(atlas.get_glyph(0, 1, 16.2).map(|g| g.region.width), Some(6));
+    }
+
+    /// A size a hair from another is the same entry: the one asked for first is kept.
+    #[test]
+    fn a_size_within_a_sixteenth_has_the_bitmap_asked_for_first() {
+        let mut atlas = GlyphAtlas::new(128, 128);
+        let first = insert(&mut atlas, 1, 8, 8);
+        let again = atlas
+            .insert_glyph(0, 1, 16.04, 6, 6, 0, 0, 6, &bitmap(6, 6))
+            .expect("fits");
+        assert_eq!(
+            (again.region.x, again.region.y),
+            (first.region.x, first.region.y)
+        );
+        assert_eq!(atlas.get_glyph(0, 1, 16.0).map(|g| g.region.width), Some(8));
     }
 
     /// Growing moves every pixel into a new, larger buffer, so the whole
