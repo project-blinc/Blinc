@@ -82,7 +82,7 @@ impl RenderContext {
 
             // The scratch batch contains only the callback output to splice into the cache.
             let new_batch = scratch.take_batch();
-            // A viewport is drawn from the cached batch, which holds the last paint's.
+            // A viewport is drawn from the frame's viewports, which hold the last paint's.
             if new_batch.has_ordered_draws()
                 || new_batch.has_foreground_content()
                 || new_batch.has_foreground_layers()
@@ -140,10 +140,7 @@ impl RenderContext {
         let (width, height) = self.renderer.viewport_size();
         self.viewport_canvases
             .retain(|node| records.iter().any(|(live, _)| live == node));
-        let viewports_cached = [&self.cached_bg_batch, &self.cached_dynamic_batch]
-            .into_iter()
-            .flatten()
-            .any(|batch| !batch.viewports_3d.is_empty() || !batch.particle_viewports.is_empty());
+        let viewports_cached = !self.frame_viewports.is_empty();
         let Some(batch) = self.cached_dynamic_batch.as_mut() else {
             return false;
         };
@@ -192,9 +189,9 @@ impl RenderContext {
             let aux = record.aux_range.clone();
             let meshes = !scratch.take_pending_meshes().is_empty();
             let passes = !scratch.take_pending_gpu_passes().is_empty();
-            // Rows do not move a viewport, which is drawn from its batch at the pose it was
-            // painted at. A frame that shows one is painted in full. Out of view it needs no paint,
-            // once the paint that took it out has cleared the one in the batch.
+            // Rows do not move a viewport, which is drawn at the pose it was painted at. A frame
+            // that shows one is painted in full. Out of view it needs no paint, once the paint
+            // that took it out has cleared the frame's viewports.
             if !new_batch.viewports_3d.is_empty() || !new_batch.particle_viewports.is_empty() {
                 self.viewport_canvases.insert(*node);
             }

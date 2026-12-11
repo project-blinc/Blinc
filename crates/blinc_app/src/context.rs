@@ -56,7 +56,8 @@ mod tree_rendering;
 pub use paint_reuse::PaintBlockers;
 
 use mesh_rendering::{
-    dispatch_pending_gpu_passes, dispatch_pending_meshes, dispatch_pending_viewports,
+    FrameViewports, dispatch_pending_gpu_passes, dispatch_pending_meshes,
+    dispatch_pending_viewports,
 };
 use tree_rendering::{generate_text_decoration_primitives_by_layer, to_gpu_generic_font};
 
@@ -295,6 +296,8 @@ pub struct RenderContext {
     /// The canvases on rows that drew a shader or particle viewport. Rows do not move a
     /// viewport, so a frame in which one is in view is painted in full.
     viewport_canvases: std::collections::HashSet<LayoutNodeId>,
+    /// The viewports of the last full paint, drawn over each frame after its dynamic batch.
+    frame_viewports: FrameViewports,
     /// The texts painted inside groups of the dynamic batch, which the node table keeps sharp.
     captured_runs: Vec<cached_text::CapturedRun>,
     /// Whether motion-bound subtrees may be baked to textures; the node table never bakes them.
@@ -695,6 +698,7 @@ impl RenderContext {
             last_binding_damage_rects: Vec::new(),
             node_rows: node_rows::NodeRows::default(),
             viewport_canvases: std::collections::HashSet::new(),
+            frame_viewports: FrameViewports::default(),
             captured_runs: Vec::new(),
             promote_motion: true,
             last_css_damage_rects: Vec::new(),

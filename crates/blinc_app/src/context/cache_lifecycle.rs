@@ -42,6 +42,7 @@ impl RenderContext {
         }
         self.cached_bg_batch = None;
         self.cached_dynamic_batch = None;
+        self.frame_viewports.clear();
         self.cached_texts = None;
         self.cached_svgs = None;
         self.cached_images = None;

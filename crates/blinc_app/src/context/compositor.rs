@@ -421,6 +421,8 @@ impl RenderContext {
                         &overlay.gpu_passes,
                     );
                 }
+                self.frame_viewports
+                    .dispatch(&mut self.renderer, target_view);
                 dispatch_pending_viewports(&mut self.renderer, target_view, &overlay);
                 // Authoritative `visible_anim_active` update —
                 // walker didn't run this frame, so reset the flag
@@ -689,6 +691,8 @@ impl RenderContext {
                         &overlay.gpu_passes,
                     );
                 }
+                self.frame_viewports
+                    .dispatch(&mut self.renderer, target_view);
                 dispatch_pending_viewports(&mut self.renderer, target_view, &overlay);
 
                 // Replace the redraw signal from visible canvases and current animation
@@ -871,6 +875,8 @@ impl RenderContext {
                 &overlay.gpu_passes,
             );
         }
+        self.frame_viewports
+            .dispatch(&mut self.renderer, target_view);
         dispatch_pending_viewports(&mut self.renderer, target_view, &overlay);
 
         // Keep the redraw signal current after full paint as well as cache replay.

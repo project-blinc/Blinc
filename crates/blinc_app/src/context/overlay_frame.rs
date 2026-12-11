@@ -16,6 +16,7 @@ struct FrameCache {
     cached_css_transformed_text_prims: Option<PrimitiveBatch>,
     cached_bg_batch: Option<blinc_gpu::PrimitiveBatch>,
     cached_dynamic_batch: Option<blinc_gpu::PrimitiveBatch>,
+    frame_viewports: FrameViewports,
     css_composited_textures:
         std::collections::HashMap<u64, (blinc_gpu::renderer::LayerTexture, (u32, u32))>,
     css_composited_scratch_hash: std::collections::HashMap<u64, u64>,
@@ -67,6 +68,7 @@ impl FrameCache {
             &mut self.cached_dynamic_batch,
             &mut context.cached_dynamic_batch,
         );
+        std::mem::swap(&mut self.frame_viewports, &mut context.frame_viewports);
         std::mem::swap(
             &mut self.css_composited_textures,
             &mut context.css_composited_textures,

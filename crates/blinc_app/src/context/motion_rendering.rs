@@ -576,6 +576,12 @@ impl RenderContext {
             self.renderer.set_glyph_atlas(atlas, color_atlas);
         }
 
+        // The viewports are drawn over the whole frame, so neither this pass nor a repaint of the
+        // cached batch draws them under the dynamic batch.
+        if !used_fast_paint {
+            self.frame_viewports.take_from(&mut batch);
+        }
+
         // Cache the emitted batch before dispatch changes its projected streams.
         tracing::trace!(
             target: "blinc_app::frame_timing",
@@ -694,6 +700,11 @@ impl RenderContext {
                 scale_factor,
                 &pending_gpu_passes,
             );
+        }
+
+        // The compositor draws them over its cache paint.
+        if !self.in_compositor_inner_call {
+            self.frame_viewports.dispatch(&mut self.renderer, target);
         }
 
         // Render overlays from RenderState

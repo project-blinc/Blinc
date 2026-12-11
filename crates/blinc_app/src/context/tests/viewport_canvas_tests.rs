@@ -173,7 +173,7 @@ fn a_viewport_canvas_is_painted_again_instead_of_refreshed_in_the_batch() {
             };
             ctx.draw_sdf_viewport(rect, &viewport);
         }),
-        "the batch holds the viewport of the last paint"
+        "the frame holds the viewport of the last paint"
     );
 }
 
@@ -209,7 +209,7 @@ fn a_viewport_canvas_that_scrolled_out_of_view_stops_forcing_paints() {
     tree.dispatch_scroll_chain(pane, &[pane], 50.0, 50.0, 0.0, -100.0);
     assert!(
         !context.replay_rows_canvases(&tree),
-        "the batch still holds the viewport, which one paint clears"
+        "the frame still holds the viewport, which one paint clears"
     );
     full_paint(&mut context, &tree, &state);
     assert!(
@@ -220,4 +220,53 @@ fn a_viewport_canvas_that_scrolled_out_of_view_stops_forcing_paints() {
     // Back in view, it is drawn again.
     tree.dispatch_scroll_chain(pane, &[pane], 50.0, 50.0, 0.0, 100.0);
     assert!(!context.replay_rows_canvases(&tree), "in view again");
+}
+
+/// A pane whose content has a background of its own, with a canvas in it.
+fn scrolled_on_a_background(
+    draw: impl Fn(&mut dyn DrawContext, Rect) + Send + Sync + 'static,
+) -> RenderTree {
+    let mut tree = RenderTree::from_element(
+        &div().w(160.0).h(120.0).bg(Color::BLUE).child(
+            scroll().id("pane").w(160.0).h(120.0).child(
+                div().w(160.0).h(300.0).bg(Color::GREEN).child(
+                    canvas(move |ctx, bounds| {
+                        draw(ctx, Rect::new(0.0, 0.0, bounds.width, bounds.height))
+                    })
+                    .w(80.0)
+                    .h(60.0),
+                ),
+            ),
+        ),
+    );
+    tree.compute_layout(160.0, 120.0);
+    tree
+}
+
+#[test]
+#[ignore] // Requires GPU
+fn a_viewport_in_scroll_content_shows_over_the_background_of_its_parent() {
+    let mut context = super::main_text_clip_tests::context(true, 1);
+    context.set_promote_motion(false);
+    let tree = scrolled_on_a_background(|ctx, rect| {
+        let viewport = Sdf3DViewport {
+            shader_wgsl: FLAT.to_string(),
+            ..Default::default()
+        };
+        ctx.draw_sdf_viewport(rect, &viewport);
+    });
+    let state = state();
+    for mode in [0, 1, 2, 2] {
+        let page = frame(&mut context, &tree, &state, mode);
+        assert_eq!(
+            page.get_pixel(40, 30).0,
+            [255, 128, 0, 255],
+            "mode {mode}: inside the canvas"
+        );
+        let beside = page.get_pixel(120, 100).0;
+        assert!(
+            beside[1] > 200 && beside[0] < 50,
+            "mode {mode}: the background is still there: {beside:?}"
+        );
+    }
 }

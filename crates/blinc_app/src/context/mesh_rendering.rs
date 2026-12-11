@@ -1,17 +1,61 @@
 //! Dispatch independent canvas GPU output.
 use super::{CanvasOverlay, GpuRenderer, PendingMesh};
 
+/// The shader and particle viewports of the last full paint. They leave the static batch, whose
+/// pass would draw them under the dynamic batch, and are drawn over the frame with the meshes.
+#[derive(Default)]
+pub(super) struct FrameViewports {
+    shaders: Vec<blinc_gpu::primitives::Viewport3D>,
+    particles: Vec<blinc_gpu::primitives::ParticleViewport3D>,
+}
+
+impl FrameViewports {
+    /// Replace the viewports held with those of `batch`, which no longer draws them.
+    pub(super) fn take_from(&mut self, batch: &mut blinc_gpu::PrimitiveBatch) {
+        self.shaders = std::mem::take(&mut batch.viewports_3d);
+        self.particles = std::mem::take(&mut batch.particle_viewports);
+    }
+
+    pub(super) fn is_empty(&self) -> bool {
+        self.shaders.is_empty() && self.particles.is_empty()
+    }
+
+    pub(super) fn clear(&mut self) {
+        self.shaders.clear();
+        self.particles.clear();
+    }
+
+    /// Draw the viewports over the frame so far.
+    pub(super) fn dispatch(&self, renderer: &mut GpuRenderer, target: &wgpu::TextureView) {
+        dispatch_viewports(renderer, target, &self.shaders, &self.particles);
+    }
+}
+
 /// Dispatch the shader and particle viewports that canvases drew, over the frame so far.
 pub(super) fn dispatch_pending_viewports(
     renderer: &mut GpuRenderer,
     target: &wgpu::TextureView,
     overlay: &CanvasOverlay,
 ) {
-    if !overlay.viewports_3d.is_empty() {
-        renderer.render_sdf_3d_viewports(target, &overlay.viewports_3d);
+    dispatch_viewports(
+        renderer,
+        target,
+        &overlay.viewports_3d,
+        &overlay.particle_viewports,
+    );
+}
+
+fn dispatch_viewports(
+    renderer: &mut GpuRenderer,
+    target: &wgpu::TextureView,
+    shaders: &[blinc_gpu::primitives::Viewport3D],
+    particles: &[blinc_gpu::primitives::ParticleViewport3D],
+) {
+    if !shaders.is_empty() {
+        renderer.render_sdf_3d_viewports(target, shaders);
     }
-    if !overlay.particle_viewports.is_empty() {
-        renderer.render_particle_viewports(target, &overlay.particle_viewports);
+    if !particles.is_empty() {
+        renderer.render_particle_viewports(target, particles);
     }
 }
 
