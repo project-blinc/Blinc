@@ -2789,6 +2789,24 @@ fn scenes() -> Vec<Scene> {
             false,
         ),
         motion_gradient_scene(
+            "motion rotate, a linear gradient",
+            Channels {
+                rotate: true,
+                ..Default::default()
+            },
+            false,
+        ),
+        motion_gradient_scene(
+            "motion all, a linear gradient",
+            Channels {
+                translate: true,
+                scale: true,
+                rotate: true,
+                ..Default::default()
+            },
+            false,
+        ),
+        motion_gradient_scene(
             "motion all, a radial gradient",
             Channels {
                 translate: true,
@@ -3091,6 +3109,8 @@ const ON_ROWS: &[&str] = &[
     "motion translate, a linear gradient",
     "motion scale, a linear gradient",
     "motion move and scale, a linear gradient",
+    "motion rotate, a linear gradient",
+    "motion all, a linear gradient",
     "motion all, a radial gradient",
     "motion, an animated path fill",
     "motion, an animated path fill, scrolled",

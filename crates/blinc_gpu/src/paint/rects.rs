@@ -288,7 +288,13 @@ impl GpuPaintContext<'_> {
         // Transform gradient params to screen space
         let is_radial = fill_type == FillType::RadialGradient;
         let transformed_gradient_params = if fill_type != FillType::Solid {
-            self.transform_gradient_params(gradient_params, is_radial)
+            self.box_gradient_params(
+                gradient_params,
+                is_radial,
+                rect,
+                transformed,
+                self.current_uniform_scale(),
+            )
         } else {
             gradient_params
         };
@@ -475,7 +481,13 @@ impl GpuPaintContext<'_> {
         let gradient_params = Self::obb_to_rect_coords(&brush, gradient_params, rect, fill_type);
         let is_radial = fill_type == FillType::RadialGradient;
         let transformed_gradient_params = if fill_type != FillType::Solid {
-            self.transform_gradient_params(gradient_params, is_radial)
+            self.box_gradient_params(
+                gradient_params,
+                is_radial,
+                rect,
+                transformed,
+                self.current_uniform_scale(),
+            )
         } else {
             gradient_params
         };
@@ -600,7 +612,13 @@ impl GpuPaintContext<'_> {
         // Transform gradient params to screen space
         let is_radial = fill_type == FillType::RadialGradient;
         let transformed_gradient_params = if fill_type != FillType::Solid {
-            self.transform_gradient_params(gradient_params, is_radial)
+            self.box_gradient_params(
+                gradient_params,
+                is_radial,
+                rect,
+                transformed,
+                self.current_uniform_scale(),
+            )
         } else {
             gradient_params
         };

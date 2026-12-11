@@ -210,6 +210,36 @@ impl GpuPaintContext<'_> {
         }
     }
 
+    /// Gradient geometry in the frame the shader evaluates a box in. The shader takes a fragment
+    /// back through the primitive's local affine about the box centre, turn, skew and all, before
+    /// it reads the gradient, so the geometry is the box's as drawn upright at its transformed
+    /// centre and scaled by `scale`. Taking its points through the whole transform would apply
+    /// the turn a second time. `local` is the box before the transform and `boxed` after it.
+    pub(super) fn box_gradient_params(
+        &self,
+        params: [f32; 4],
+        is_radial: bool,
+        local: Rect,
+        boxed: Rect,
+        scale: f32,
+    ) -> [f32; 4] {
+        let place = |x: f32, y: f32| {
+            (
+                boxed.x() + (x - local.x()) * scale,
+                boxed.y() + (y - local.y()) * scale,
+            )
+        };
+        let (x1, y1) = place(params[0], params[1]);
+        if is_radial {
+            // The radius scales as it always has; only the centre moves into the box frame.
+            let [_, _, radius, tail] = self.transform_gradient_params(params, true);
+            [x1, y1, radius, tail]
+        } else {
+            let (x2, y2) = place(params[2], params[3]);
+            [x1, y1, x2, y2]
+        }
+    }
+
     /// Apply opacity to a brush by modifying the color's alpha channel
     pub(super) fn apply_opacity_to_brush(brush: Brush, opacity: f32) -> Brush {
         if opacity >= 1.0 {
