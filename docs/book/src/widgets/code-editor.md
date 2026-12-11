@@ -65,6 +65,10 @@ is text to scroll to, a scroll bar shows while you scroll.
 The height of the text is the height of its lines plus the space above and below. If the box hides
 only the space below the last line, the editor does not scroll.
 
+The editor builds only the rows near its view, plus 24 rows above and below. A long text does not
+make it build more rows. When you scroll, the editor builds the rows that come into view. The scroll
+bar still covers the whole text.
+
 ## Editing
 
 | Keys | What they do |

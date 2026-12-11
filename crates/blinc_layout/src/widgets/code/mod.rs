@@ -82,6 +82,7 @@ pub use minimap::code_minimap;
 mod control;
 mod search;
 mod suggestion;
+mod window;
 
 pub use diagnostics::{CodeDiagnostic, DiagnosticSeverity, set_code_diagnostics};
 
@@ -300,6 +301,8 @@ pub struct CodeEditorData {
     pub scroll_physics: SharedScrollPhysics,
     /// Cached viewport height (content area minus padding)
     pub viewport_height: f32,
+    /// The rows, `[first, last)` of those shown, the last build made elements for.
+    built_rows: Option<(usize, usize)>,
     /// Folded line ranges: each entry is (start_line, end_line) where
     /// start_line is the line with `{` and end_line is the matching `}`.
     /// Lines start_line+1..end_line are hidden when folded.
@@ -391,6 +394,7 @@ pub fn code_editor_state(content: impl Into<String>) -> SharedCodeEditorState {
         search_match_idx: 0,
         scroll_physics: Arc::new(Mutex::new(ScrollPhysics::default())),
         viewport_height: 0.0,
+        built_rows: None,
         folded_regions: Vec::new(),
         fold_basis: Vec::new(),
         suggestion: Default::default(),
@@ -1125,36 +1129,6 @@ impl CodeEditorData {
             cs.reset_blink();
         }
     }
-
-    /// Get styled content with syntax highlighting (uses per-line cache)
-    fn get_styled_content(&mut self) -> StyledText {
-        self.sync_highlight_cache();
-
-        if let Some(ref highlighter) = self.highlighter {
-            let mut styled_lines = Vec::with_capacity(self.lines.len());
-            for (i, line) in self.lines.iter().enumerate() {
-                if let Some(ref cached) = self.highlight_cache[i] {
-                    styled_lines.push(cached.clone());
-                } else {
-                    // Highlight single line
-                    let line_styled = highlighter.highlight(line);
-                    let styled_line = line_styled.lines.into_iter().next().unwrap_or_else(|| {
-                        crate::styled_text::StyledLine {
-                            text: line.clone(),
-                            spans: Vec::new(),
-                        }
-                    });
-                    self.highlight_cache[i] = Some(styled_line.clone());
-                    styled_lines.push(styled_line);
-                }
-            }
-            StyledText {
-                lines: styled_lines,
-            }
-        } else {
-            StyledText::plain(&self.value(), self.config.plain_ink())
-        }
-    }
 }
 
 /// Convert character position to byte position
@@ -1407,6 +1381,8 @@ impl ElementBuilder for Code {
 pub struct CodeEditor {
     inner: crate::stateful::Stateful<crate::stateful::TextFieldState>,
     state: SharedCodeEditorState,
+    /// Reports the scroll offset, so the rows built follow the view.
+    scroll_ref: crate::selector::ScrollRef,
     /// Unique instance key for state persistence
     instance_key: String,
 }
@@ -1431,6 +1407,7 @@ impl CodeEditor {
         }
 
         let data_for_click = Arc::clone(state);
+        let data_for_resize = Arc::clone(state);
         let data_for_drag = Arc::clone(state);
         let data_for_key = Arc::clone(state);
         let data_for_text = Arc::clone(state);
@@ -2037,6 +2014,7 @@ impl CodeEditor {
             .on_blur(move |_ctx| {
                 // Blur handled by FSM transition
             })
+            .on_resize(move |_| window::refill(&data_for_resize))
             .class("blinc-code")
             .overflow_y_scroll()
             .relative()
@@ -2101,9 +2079,19 @@ impl CodeEditor {
             state.lock().unwrap().scroll_physics = Arc::clone(physics);
         }
 
+        // The rows built follow the scroll: a scroll that nears the edge of them builds more.
+        let scroll_ref = crate::selector::ScrollRef::new();
+        let offset = scroll_ref.watch_y(0.0);
+        let watching = Arc::clone(state);
+        blinc_core::reactive::effect(move |g| {
+            let _ = g.get(offset);
+            window::refill(&watching);
+        });
+
         Self {
             inner,
             state: Arc::clone(state),
+            scroll_ref,
             instance_key,
         }
     }
@@ -2325,6 +2313,9 @@ impl ElementBuilder for CodeEditor {
     }
     fn scroll_physics(&self) -> Option<crate::widgets::scroll::SharedScrollPhysics> {
         self.inner.scroll_physics()
+    }
+    fn bound_scroll_ref(&self) -> Option<&crate::selector::ScrollRef> {
+        Some(&self.scroll_ref)
     }
     fn layout_style(&self) -> Option<&taffy::Style> {
         self.inner.layout_style()
@@ -2604,10 +2595,11 @@ fn find_matching_brackets(data: &CodeEditorData) -> Option<(TextPosition, TextPo
 }
 
 /// Build indent guides based on fold regions (bracket-matched blocks only).
-/// Each guide runs vertically from the line after `{` to the line with `}`.
+/// Each guide runs vertically from the line after `{` to the line with `}`, cut to the rows built.
 fn build_indent_guides(
     data: &CodeEditorData,
     visible_lines: &[usize],
+    (first_row, last_row): (usize, usize),
     line_height_px: f32,
     (top_pad, pad): (f32, f32),
 ) -> Vec<Div> {
@@ -2615,45 +2607,42 @@ fn build_indent_guides(
     let fold_regions = data.detect_fold_regions();
     let mut guides = Vec::new();
 
-    // Build a map from actual line index to visible row index
-    let mut line_to_vis: std::collections::HashMap<usize, usize> = std::collections::HashMap::new();
-    for (vis_idx, &line_idx) in visible_lines.iter().enumerate() {
-        line_to_vis.insert(line_idx, vis_idx);
-    }
-
     for region in &fold_regions {
         // Skip folded regions (they're not visible)
         if data.is_fold_start(region.start_line) {
             continue;
         }
 
-        // Get the indent level of the opening line
-        let open_line = &data.lines[region.start_line];
-        let indent_chars = open_line.chars().take_while(|c| c.is_whitespace()).count();
-        let x = data.measure_mono(&" ".repeat(indent_chars + 1)) + pad;
-
         // Guide runs from line after { to line with }
         let guide_start = region.start_line + 1;
         let guide_end = region.end_line;
 
-        if let (Some(&vis_start), Some(&vis_end)) =
-            (line_to_vis.get(&guide_start), line_to_vis.get(&guide_end))
-        {
-            let top = vis_start as f32 * line_height_px + top_pad;
-            let h = (vis_end - vis_start + 1) as f32 * line_height_px;
-            if h > 0.0 {
-                let guide = div()
-                    .class("blinc-code-guide")
-                    .absolute()
-                    .left(x)
-                    .top(top)
-                    .w(1.0)
-                    .h(h);
-                guides.push(match guide_color {
-                    Some(c) => guide.bg(c),
-                    None => guide,
-                });
+        if let (Ok(vis_start), Ok(vis_end)) = (
+            visible_lines.binary_search(&guide_start),
+            visible_lines.binary_search(&guide_end),
+        ) {
+            let from = vis_start.max(first_row);
+            let to = vis_end.min(last_row.saturating_sub(1));
+            if last_row == 0 || from > to {
+                continue;
             }
+            // Get the indent level of the opening line
+            let open_line = &data.lines[region.start_line];
+            let indent_chars = open_line.chars().take_while(|c| c.is_whitespace()).count();
+            let x = data.measure_mono(&" ".repeat(indent_chars + 1)) + pad;
+            let top = from as f32 * line_height_px + top_pad;
+            let h = (to - from + 1) as f32 * line_height_px;
+            let guide = div()
+                .class("blinc-code-guide")
+                .absolute()
+                .left(x)
+                .top(top)
+                .w(1.0)
+                .h(h);
+            guides.push(match guide_color {
+                Some(c) => guide.bg(c),
+                None => guide,
+            });
         }
     }
 
@@ -2674,19 +2663,27 @@ fn build_editor_content(
     if let Ok(mut physics) = data.scroll_physics.lock() {
         physics.fit_slack = data.config.padding;
     }
-    let styled = data.get_styled_content();
     let (content_w, h_scroll) = (data.content_width(), Arc::clone(&data.h_scroll));
+    // Only the rows near the view are built; the rest are the padding above them and the
+    // container's minimum height below.
+    let visible_lines = data.visible_lines();
+    let (first_row, last_row) = data.row_window(visible_lines.len());
+    data.built_rows = Some((first_row, last_row));
+    let window_lines = &visible_lines[first_row..last_row];
+    let styled: Vec<Option<crate::styled_text::StyledLine>> = window_lines
+        .iter()
+        .map(|&line| data.styled_line(line))
+        .collect();
     // Diagnostics measure text, which needs the editor mutably, before its config is borrowed.
     let diagnostic_overlays = {
         let (lh, pad) = (data.config.line_height_px(), data.config.padding);
-        let visible = data.visible_lines();
-        diagnostics::overlays(data, &visible, lh, (data.top_pad(), pad))
+        let top = data.top_pad() + first_row as f32 * lh;
+        diagnostics::overlays(data, window_lines, lh, (top, pad))
     };
     let top = data.top_pad();
     let suggested = suggestion::shown_text(&data.suggestion_rest());
     let config = &data.config;
     let line_height_px = config.line_height_px();
-    let visible_lines = data.visible_lines();
 
     // The Stateful container uses overflow_y_scroll, so its direct child
     // must grow taller than the viewport for scrolling to work.
@@ -2721,10 +2718,11 @@ fn build_editor_content(
         let (start, end) = order_positions(sel_start, data.cursor);
         if start != end {
             let sel_color = config.selection_color;
-            for (row, &line_idx) in visible_lines.iter().enumerate() {
+            for (offset, &line_idx) in window_lines.iter().enumerate() {
                 if line_idx < start.line || line_idx > end.line {
                     continue;
                 }
+                let row = first_row + offset;
                 let line_text = &data.lines[line_idx];
                 let line_char_count = line_text.chars().count();
                 let col_start = if line_idx == start.line {
@@ -2780,7 +2778,8 @@ fn build_editor_content(
         if let Some((open, close)) = bracket_positions {
             for pos in [open, close] {
                 // Find visible row for this line
-                if let Some(vis_row) = visible_lines.iter().position(|&l| l == pos.line)
+                if let Ok(vis_row) = visible_lines.binary_search(&pos.line)
+                    && (first_row..last_row).contains(&vis_row)
                     && pos.line < data.lines.len()
                 {
                     let before: String = data.lines[pos.line].chars().take(pos.column).collect();
@@ -2810,7 +2809,10 @@ fn build_editor_content(
 
     // Indentation guides (behind text)
     if config.indent_guides {
-        for guide_div in build_indent_guides(data, &visible_lines, line_height_px, (top, pad)) {
+        let window = (first_row, last_row);
+        for guide_div in
+            build_indent_guides(data, &visible_lines, window, line_height_px, (top, pad))
+        {
             code_area = code_area.child(guide_div);
         }
     }
@@ -2818,7 +2820,8 @@ fn build_editor_content(
     // Search match highlights
     if (data.search_active || data.find_open) && !data.search_matches.is_empty() {
         for (match_idx, &(line_idx, col_start, col_end)) in data.search_matches.iter().enumerate() {
-            if let Some(vis_row) = visible_lines.iter().position(|&l| l == line_idx)
+            if let Ok(vis_row) = visible_lines.binary_search(&line_idx)
+                && (first_row..last_row).contains(&vis_row)
                 && line_idx < data.lines.len()
             {
                 let before: String = data.lines[line_idx].chars().take(col_start).collect();
@@ -2877,10 +2880,11 @@ fn build_editor_content(
         .justify_start()
         .padding_x_px(pad)
         .padding_y_px(pad);
-    text_wrapper.style.padding.top = taffy::LengthPercentage::length(top);
-    for &line_idx in &visible_lines {
-        let line_div = if line_idx < styled.lines.len() {
-            let mut ld = build_styled_line(&styled.lines[line_idx], config, line_height_px);
+    let window_top = top + first_row as f32 * line_height_px;
+    text_wrapper.style.padding.top = taffy::LengthPercentage::length(window_top);
+    for (&line_idx, styled_line) in window_lines.iter().zip(&styled) {
+        let line_div = if let Some(styled_line) = styled_line {
+            let mut ld = build_styled_line(styled_line, config, line_height_px);
             if line_idx == data.cursor.line && !suggested.is_empty() {
                 ld = ld.child(suggestion::run(&suggested, config));
             }
@@ -2983,13 +2987,13 @@ fn build_editor_content(
         let fold_regions = data.detect_fold_regions();
         let folded_starts: Vec<usize> = data.folded_regions.iter().map(|&(s, _)| s).collect();
         container = container.child(build_gutter(
-            &visible_lines,
+            window_lines,
             line_height_px,
             config,
             &fold_regions,
             &folded_starts,
             Some(&data.diagnostics),
-            (top, pad),
+            (window_top, pad),
         ));
     }
     // Search bar is rendered as an overlay (not inside scroll content). The code area scrolls

@@ -397,10 +397,17 @@ fn matches_are_brought_out_from_under_the_bar() {
     ui.type_text("needle");
     ui.advance(400);
     ui.settle();
-    let below_bar = |ui: &Headless, nth: usize, when: &str| {
+    // The editor builds the rows near its view, so a match far from it has no mark. `last` takes
+    // the mark furthest down among those built.
+    let below_bar = |ui: &Headless, last: bool, when: &str| {
         let bar = top_of(ui, "cn-code-editor-find", 0);
         let editor = top_of(ui, "blinc-code", 0);
-        let found = top_of(ui, "blinc-code-find-match", nth);
+        let marks = nodes(ui, "blinc-code-find-match").len();
+        let found = top_of(
+            ui,
+            "blinc-code-find-match",
+            if last { marks - 1 } else { 0 },
+        );
         assert!(
             found.y >= bar.y + bar.height && found.y + found.height <= editor.y + editor.height,
             "{when}: the match is at {}, the bar ends at {}",
@@ -408,15 +415,15 @@ fn matches_are_brought_out_from_under_the_bar() {
             bar.y + bar.height
         );
     };
-    below_bar(&ui, 0, "opened");
+    below_bar(&ui, false, "opened");
     ui.key(ENTER);
     ui.advance(300);
     ui.settle();
-    below_bar(&ui, 1, "stepped down");
+    below_bar(&ui, true, "stepped down");
     ui.key(ENTER);
     ui.advance(300);
     ui.settle();
-    below_bar(&ui, 0, "stepped around to the top");
+    below_bar(&ui, false, "stepped around to the top");
 
     // Closed, the first line goes back to where it was.
     ui.key(ESC);
@@ -427,5 +434,5 @@ fn matches_are_brought_out_from_under_the_bar() {
     command(&mut ui, F, false, false);
     ui.advance(400);
     ui.settle();
-    below_bar(&ui, 0, "opened again");
+    below_bar(&ui, false, "opened again");
 }

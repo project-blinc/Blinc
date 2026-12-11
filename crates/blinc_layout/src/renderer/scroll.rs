@@ -223,13 +223,16 @@ impl RenderTree {
                 }
             }
 
-            // Update ScrollRef with current state
+            // Update ScrollRef with current state. The physics lock is released first: what
+            // follows the ref's signals may read the physics.
+            let state = (
+                (physics.offset_x.abs(), physics.offset_y.abs()),
+                (physics.content_width, physics.content_height),
+                (physics.viewport_width, physics.viewport_height),
+            );
+            drop(physics);
             if let Some(scroll_ref) = self.scroll_refs.get(&node_id) {
-                scroll_ref.update_state(
-                    (physics.offset_x.abs(), physics.offset_y.abs()),
-                    (physics.content_width, physics.content_height),
-                    (physics.viewport_width, physics.viewport_height),
-                );
+                scroll_ref.update_state(state.0, state.1, state.2);
             }
         }
 
@@ -1307,13 +1310,16 @@ impl RenderTree {
                 off_rows_animating |= !on_rows && !self.scrollbar_held(node_id);
             }
 
-            // Sync ScrollRef state with current physics (for scrollbar position updates)
+            // Sync ScrollRef state with current physics (for scrollbar position updates). The
+            // physics lock is released first: what follows the ref's signals may read the physics.
+            let state = (
+                (physics.offset_x.abs(), physics.offset_y.abs()),
+                (physics.content_width, physics.content_height),
+                (physics.viewport_width, physics.viewport_height),
+            );
+            drop(physics);
             if let Some(scroll_ref) = self.scroll_refs.get(&node_id) {
-                scroll_ref.update_state(
-                    (physics.offset_x.abs(), physics.offset_y.abs()),
-                    (physics.content_width, physics.content_height),
-                    (physics.viewport_width, physics.viewport_height),
-                );
+                scroll_ref.update_state(state.0, state.1, state.2);
             }
         }
 

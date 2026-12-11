@@ -57,6 +57,7 @@ mod code_editor_minimap;
 mod code_editor_on_change;
 mod code_editor_scroll;
 mod code_editor_selection_drag;
+mod code_editor_window;
 mod code_folding;
 mod css_late_mount_layout;
 mod glass_rim;

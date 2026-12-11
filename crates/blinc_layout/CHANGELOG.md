@@ -29,6 +29,7 @@ All notable changes to `blinc_layout` will be documented in this file.
 - The rich text editor moved to `blinc_cn` as `blinc_cn::components::rich_text_editor`, so that its toolbar can use the cn components. Its CSS rules moved to `CN_STYLES`.
 
 ### Changed
+- The code editor builds the rows near its view and 24 rows above and below it, not every line. The number of rows built follows the size of the view, not the length of the text. A scroll that comes within 6 rows of the edge of the built rows builds the next rows in place. The scroll extent and the scroll bar still cover the whole text. The minimap still draws every line.
 - The pointer state fingerprint and the SVG source interning use the seeded `foldhash` hasher where they used SipHash. Each frame computes the fingerprint to see whether hover, press or focus changed. Each build of an `svg` element hashes its source to intern it.
 - An update hashes the render props of a `Div` from its fields. Before, it built a `RenderProps` for each element and hashed that. `ElementBuilder::as_div` is new and returns `None` by default. A `Div`, and a box around one, return it. On the cn demo, the hash step of a resize took about 6.1 ms and now takes about 5.2 ms.
 - An update compares element hashes, and they now use a seeded `foldhash` hasher where they used the standard SipHash. On the cn demo, the hash step of a resize took about 8.1 ms and now takes about 6.1 ms. `blinc_layout` now depends on `foldhash`.

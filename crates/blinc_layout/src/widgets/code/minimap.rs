@@ -189,9 +189,11 @@ fn minimap_canvas(state: &SharedCodeEditorState) -> crate::canvas::Canvas {
     let state = Arc::clone(state);
     canvas(move |ctx: &mut dyn DrawContext, bounds: CanvasBounds| {
         // A paint never waits on the editor: a frame drawn while it is busy keeps the last one.
-        let Ok(data) = state.try_lock() else {
+        let Ok(mut data) = state.try_lock() else {
             return;
         };
+        // The editor highlights the rows it builds; the minimap colours every line.
+        data.highlight_all();
         let (viewport, content, offset) = data
             .scroll_physics
             .try_lock()
