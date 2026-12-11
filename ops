@@ -1,1 +1,1 @@
-{"author":{"id":"dec876858d28babbadcead4137861bf586626b8518cbce9c5f4fc52ac3b424b8"},"ops":[{"type":5,"timestamp":1796371621,"nonce":"FCLSBPhFxraxGdBbhfWNn0tGG2Y=","added":["bug","area:gpu"],"removed":null}]}
+{"author":{"id":"dec876858d28babbadcead4137861bf586626b8518cbce9c5f4fc52ac3b424b8"},"ops":[{"type":3,"timestamp":1797030636,"nonce":"hvDbgJyZdhtmj+EwUUUggI4WQ1g=","message":"Fixed in c5bd6f33a1c49bc723b9be16661a0af2be82600d. Rows and vector paint now agree on the two rotate scenes (channel difference at most 1). The path pipeline check is in fdb1903.","files":null}]}
