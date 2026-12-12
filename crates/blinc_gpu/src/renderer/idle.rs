@@ -8,12 +8,14 @@ pub(super) const IDLE_FRAMES: u64 = 60;
 
 impl GpuRenderer {
     /// Starts a frame: frees the overlay targets, the flow scene copy and the mesh pass's
-    /// window-sized targets once no frame has used them for a while, and moves the layer texture
-    /// pool's idle clock, which otherwise moves only while layered passes run. Call
-    /// it once per frame; a renderer that is never told keeps what it holds.
+    /// window-sized targets once no frame has used them for a while, drops the pooled layer
+    /// textures that no frame has released for as long, and moves the layer texture pool's idle
+    /// clock, which otherwise moves only while layered passes run. Call it once per frame; a
+    /// renderer that is never told keeps what it holds.
     pub fn next_frame(&mut self) {
         self.overlay_targets.next_frame();
         self.layer_texture_cache.evict_oversized();
+        self.layer_texture_cache.next_frame();
         let now = self.overlay_targets.frame();
         self.blur_textures.retire(now);
         if now.saturating_sub(self.scene_copy_last_frame) > IDLE_FRAMES {

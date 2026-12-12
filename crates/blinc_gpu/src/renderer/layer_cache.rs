@@ -1,6 +1,7 @@
 //! Offscreen layer textures and the cache that pools them by size.
 
 use super::GpuRenderer;
+use super::idle::IDLE_FRAMES;
 use std::collections::HashMap;
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -24,6 +25,8 @@ pub struct LayerTexture {
     pub depth_view: Option<wgpu::TextureView>,
     /// Optional depth texture (kept alive for the view)
     pub(super) depth_texture: Option<wgpu::Texture>,
+    /// The frame of the cache's clock in which the texture last went back to the pool.
+    pub(super) released_at: u64,
 }
 
 impl LayerTexture {
@@ -82,6 +85,7 @@ impl LayerTexture {
             has_depth: with_depth,
             depth_view,
             depth_texture,
+            released_at: 0,
         }
     }
 
@@ -175,8 +179,8 @@ pub struct LayerTextureCache {
     pub(super) pool_xlarge: Vec<LayerTexture>, // > 512
     /// Texture format used for all layer textures
     pub(super) format: wgpu::TextureFormat,
-    /// Maximum textures per bucket
-    pub(super) max_per_bucket: usize,
+    /// Frames started, by `next_frame`. Stamps the textures that go back to the pool.
+    pub(super) frame: u64,
     /// Cache statistics
     pub(super) stats: TextureCacheStats,
     /// Number of consecutive frames without a successful `acquire()`.
@@ -194,6 +198,19 @@ const IDLE_DROP_THRESHOLD: u32 = 60;
 /// Drop the entire pool after this many idle frames (~2 s at 60fps).
 pub(super) const IDLE_FULL_FLUSH: u32 = 120;
 
+impl TextureSizeBucket {
+    /// The most textures the pool keeps in the bucket. A frame keeps the textures it holds at
+    /// once and the rest age out, so this bounds a pool whose frames are not counted and a burst
+    /// of sizes.
+    pub(super) fn pool_cap(self) -> usize {
+        match self {
+            Self::Small | Self::Medium => 32,
+            Self::Large => 16,
+            Self::XLarge => 8,
+        }
+    }
+}
+
 impl LayerTextureCache {
     /// Create a new layer texture cache
     pub fn new(format: wgpu::TextureFormat) -> Self {
@@ -204,7 +221,7 @@ impl LayerTextureCache {
             pool_large: Vec::with_capacity(2),
             pool_xlarge: Vec::with_capacity(2),
             format,
-            max_per_bucket: 2,
+            frame: 0,
             stats: TextureCacheStats::default(),
             idle_frames: 0,
         }
@@ -354,10 +371,11 @@ impl LayerTextureCache {
 
     /// Release a texture back to the pool
     ///
-    /// If the pool bucket is full or the texture is too large, it's dropped.
-    pub fn release(&mut self, texture: LayerTexture) {
+    /// If the pool bucket is full, the texture is dropped.
+    pub fn release(&mut self, mut texture: LayerTexture) {
         let bucket = TextureSizeBucket::from_size(texture.size);
-        let max = self.max_per_bucket;
+        let max = bucket.pool_cap();
+        texture.released_at = self.frame;
 
         let pool = match bucket {
             TextureSizeBucket::Small => &mut self.pool_small,
@@ -394,6 +412,24 @@ impl LayerTextureCache {
         self.stats.pool_memory_bytes = bytes;
     }
 
+    /// Starts a frame: drops the pooled textures that no frame has released in the last
+    /// `IDLE_FRAMES`. A texture a frame takes and gives back is stamped again, so what the frames
+    /// use at once stays and what they stop using goes, however busy the rest of the pool is.
+    pub(super) fn next_frame(&mut self) {
+        self.frame = self.frame.saturating_add(1);
+        let frame = self.frame;
+        for bucket in [
+            TextureSizeBucket::Small,
+            TextureSizeBucket::Medium,
+            TextureSizeBucket::Large,
+            TextureSizeBucket::XLarge,
+        ] {
+            self.get_pool_mut(bucket)
+                .retain(|t| frame.saturating_sub(t.released_at) <= IDLE_FRAMES);
+        }
+        self.update_pool_stats();
+    }
+
     /// Clear oversized textures from the pool
     ///
     /// Call this at frame start to evict any large textures that accumulated.
@@ -404,17 +440,13 @@ impl LayerTextureCache {
     /// still.
     pub fn evict_oversized(&mut self) {
         // Trim pools that are over capacity
-        while self.pool_small.len() > self.max_per_bucket {
-            self.pool_small.pop();
-        }
-        while self.pool_medium.len() > self.max_per_bucket {
-            self.pool_medium.pop();
-        }
-        while self.pool_large.len() > self.max_per_bucket {
-            self.pool_large.pop();
-        }
-        while self.pool_xlarge.len() > self.max_per_bucket {
-            self.pool_xlarge.pop();
+        for bucket in [
+            TextureSizeBucket::Small,
+            TextureSizeBucket::Medium,
+            TextureSizeBucket::Large,
+            TextureSizeBucket::XLarge,
+        ] {
+            self.get_pool_mut(bucket).truncate(bucket.pool_cap());
         }
 
         // Idle-frame eviction. Saturating add keeps us at u32::MAX after

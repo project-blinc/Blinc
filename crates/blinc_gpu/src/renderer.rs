@@ -808,10 +808,10 @@ mod tests {
             assert_eq!(cache.named_count(), 3);
             assert_eq!(cache.pool_size(), 0);
 
-            // Clear named - should release to pool (capped at max_per_bucket=2)
+            // Clear named: the textures go back to the pool
             cache.clear_named();
             assert_eq!(cache.named_count(), 0);
-            assert_eq!(cache.pool_size(), 2);
+            assert_eq!(cache.pool_size(), 3);
         });
     }
 
@@ -823,21 +823,69 @@ mod tests {
             };
 
             let mut cache = LayerTextureCache::new(wgpu::TextureFormat::Bgra8Unorm);
-            // Default max_per_bucket is 4 (bucketed by size: Small/Medium/Large)
+            let cap = TextureSizeBucket::Small.pool_cap();
 
-            // Acquire and release more than max_per_bucket textures in Small bucket (64x64)
+            // Acquire and release more textures than the Small bucket keeps
             let mut textures = Vec::new();
-            for _ in 0..8 {
+            for _ in 0..cap + 8 {
                 textures.push(cache.acquire(&device, (64, 64), false));
             }
-
-            // Release all
             for tex in textures {
                 cache.release(tex);
             }
 
-            // Pool should be capped at max_per_bucket (2) for the Small bucket
-            assert_eq!(cache.pool_size(), 2);
+            assert_eq!(cache.pool_size(), cap);
+        });
+    }
+
+    #[test]
+    fn layer_texture_cache_keeps_the_textures_a_frame_holds_at_once() {
+        pollster::block_on(async {
+            let Some((device, _queue)) = create_test_device().await else {
+                return;
+            };
+
+            let mut cache = LayerTextureCache::new(wgpu::TextureFormat::Bgra8Unorm);
+            for frame in 0..4 {
+                cache.next_frame();
+                let held: Vec<_> = (0..5)
+                    .map(|_| cache.acquire_exact(&device, (700, 500), false))
+                    .collect();
+                for texture in held {
+                    cache.release(texture);
+                }
+                // Only the first frame allocates.
+                assert_eq!(cache.stats().misses, 5, "frame {frame}");
+            }
+            assert_eq!(cache.pool_size(), 5);
+        });
+    }
+
+    #[test]
+    fn layer_texture_cache_drops_a_texture_no_frame_released_while_others_are_used() {
+        pollster::block_on(async {
+            let Some((device, _queue)) = create_test_device().await else {
+                return;
+            };
+
+            let mut cache = LayerTextureCache::new(wgpu::TextureFormat::Bgra8Unorm);
+            let stale = cache.acquire_exact(&device, (1920, 1080), false);
+            cache.release(stale);
+            assert_eq!(cache.pool_size(), 1);
+
+            // A small layer is taken and given back every frame, so the pool is never idle.
+            let mut frames = 0;
+            while cache.pool_size() > 1 || frames == 0 {
+                cache.next_frame();
+                let small = cache.acquire_exact(&device, (64, 64), false);
+                cache.release(small);
+                frames += 1;
+                assert!(frames <= idle::IDLE_FRAMES + 2, "the texture was kept");
+            }
+            assert_eq!(frames, idle::IDLE_FRAMES + 1);
+            assert_eq!(cache.pool_size(), 1);
+            let left = cache.get_pool(TextureSizeBucket::Small);
+            assert_eq!(left.len(), 1, "the texture still used stays");
         });
     }
 
