@@ -23,6 +23,30 @@ pub(super) fn scale_aware_tolerance(scale: f32) -> f32 {
     (DEFAULT_TESSELLATION_TOLERANCE / scale.max(1e-3)).max(0.005)
 }
 
+/// The screen segment that gives a linear gradient from `start` to `end`, taken through an affine
+/// map, the same ramp. The shader projects a fragment onto the segment. Mapping the two ends is
+/// right when the map keeps angles, and not under a skew or under a scale along a slanted axis,
+/// where the lines of equal colour are no longer square to the mapped axis. The segment starts
+/// at the mapped start and runs along the ramp's own gradient, long enough for the ramp to reach 1.
+fn screen_linear_gradient(affine: [f32; 6], start: [f32; 2], end: [f32; 2]) -> [f32; 4] {
+    let [a, b, c, d, tx, ty] = affine;
+    let map = |p: [f32; 2]| [a * p[0] + c * p[1] + tx, b * p[0] + d * p[1] + ty];
+    let (from, to) = (map(start), map(end));
+    let (dx, dy) = (end[0] - start[0], end[1] - start[1]);
+    let (det, len2) = (a * d - b * c, dx * dx + dy * dy);
+    if det.abs() < 1e-12 || len2 < 1e-12 {
+        return [from[0], from[1], to[0], to[1]];
+    }
+    // The ramp's gradient in screen space: the local axis through the inverse transpose of the
+    // map, over its own squared length.
+    let (wx, wy) = (
+        (d * dx - b * dy) / (det * len2),
+        (a * dy - c * dx) / (det * len2),
+    );
+    let along = wx * wx + wy * wy;
+    [from[0], from[1], from[0] + wx / along, from[1] + wy / along]
+}
+
 impl GpuPaintContext<'_> {
     pub(super) fn fill_path_impl(&mut self, path: &Path, brush: Brush) {
         // Apply current opacity to the brush
@@ -250,16 +274,12 @@ impl GpuPaintContext<'_> {
                 let first = g.first_color();
                 let last = g.last_color();
                 match g {
-                    blinc_core::Gradient::Linear { start, end, .. } => {
-                        let s = apply([start.x, start.y]);
-                        let e = apply([end.x, end.y]);
-                        (
-                            1u32,
-                            [first.r, first.g, first.b, first.a],
-                            [last.r, last.g, last.b, last.a],
-                            [s[0], s[1], e[0], e[1]],
-                        )
-                    }
+                    blinc_core::Gradient::Linear { start, end, .. } => (
+                        1u32,
+                        [first.r, first.g, first.b, first.a],
+                        [last.r, last.g, last.b, last.a],
+                        screen_linear_gradient(affine.elements, [start.x, start.y], [end.x, end.y]),
+                    ),
                     blinc_core::Gradient::Radial { center, radius, .. } => {
                         let c = apply([center.x, center.y]);
                         (
@@ -368,5 +388,76 @@ impl GpuPaintContext<'_> {
 
             self.push_native_primitive(prim);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::screen_linear_gradient;
+
+    fn map(m: [f32; 6], p: [f32; 2]) -> [f32; 2] {
+        [
+            m[0] * p[0] + m[2] * p[1] + m[4],
+            m[1] * p[0] + m[3] * p[1] + m[5],
+        ]
+    }
+
+    /// How far along `seg` the point is, 0 at its start and 1 at its end.
+    fn ramp(seg: [f32; 4], p: [f32; 2]) -> f32 {
+        let (dx, dy) = (seg[2] - seg[0], seg[3] - seg[1]);
+        ((p[0] - seg[0]) * dx + (p[1] - seg[1]) * dy) / (dx * dx + dy * dy)
+    }
+
+    fn maps() -> Vec<[f32; 6]> {
+        let (cos, sin) = (0.6f32, 0.8f32);
+        vec![
+            [1.0, 0.0, 0.0, 1.0, 5.0, -3.0],
+            [2.0 * cos, 2.0 * sin, -2.0 * sin, 2.0 * cos, 30.0, 4.0],
+            [1.5, 0.0, 0.0, 2.0, 10.0, 10.0],
+            [1.0, 0.0, 0.364, 1.0, -7.0, 2.0],
+            [1.0, 0.3, 0.0, 1.0, 0.0, 0.0],
+            [cos, sin, 0.5 * cos - sin, 0.5 * sin + cos, 12.0, -9.0],
+            [-1.0, 0.0, 0.0, 1.0, 100.0, 0.0],
+        ]
+    }
+
+    /// A point has the same place on the ramp in the box's own frame as on the screen segment.
+    #[test]
+    fn a_screen_segment_gives_the_ramp_of_the_local_one() {
+        for (start, end) in [([0.0, 0.0], [160.0, 0.0]), ([10.0, 5.0], [40.0, 70.0])] {
+            let (dx, dy) = (end[0] - start[0], end[1] - start[1]);
+            let local = [start[0], start[1], end[0], end[1]];
+            for m in maps() {
+                let seg = screen_linear_gradient(m, start, end);
+                for q in [[0.0, 0.0], [50.0, 20.0], [160.0, 30.0], [-10.0, 40.0]] {
+                    let want = ramp(local, q);
+                    let got = ramp(seg, map(m, q));
+                    assert!(
+                        (got - want).abs() < 1e-3,
+                        "{m:?} {start:?}-{end:?} at {q:?}: {got} for {want} ({dx} {dy})"
+                    );
+                }
+            }
+        }
+    }
+
+    /// A map that keeps angles takes the ends where mapping them takes them.
+    #[test]
+    fn a_turn_and_a_scale_map_the_ends() {
+        let (cos, sin) = (0.6f32, 0.8f32);
+        let m = [2.0 * cos, 2.0 * sin, -2.0 * sin, 2.0 * cos, 30.0, 4.0];
+        let (start, end) = ([0.0, 0.0], [160.0, 30.0]);
+        let seg = screen_linear_gradient(m, start, end);
+        let (from, to) = (map(m, start), map(m, end));
+        for (got, want) in seg.iter().zip([from[0], from[1], to[0], to[1]]) {
+            assert!((got - want).abs() < 1e-2, "{seg:?} for {from:?} {to:?}");
+        }
+    }
+
+    #[test]
+    fn a_map_with_no_area_keeps_the_mapped_ends() {
+        let m = [1.0, 2.0, 2.0, 4.0, 1.0, 1.0];
+        let seg = screen_linear_gradient(m, [0.0, 0.0], [10.0, 0.0]);
+        assert_eq!(seg, [1.0, 1.0, 11.0, 21.0]);
     }
 }
