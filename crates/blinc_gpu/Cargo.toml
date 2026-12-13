@@ -28,12 +28,10 @@ android = ["vulkan"]                    # Android only uses Vulkan (native windo
 ios = ["metal"]                         # iOS only uses Metal (native windowing)
 harmony = ["vulkan"]                    # HarmonyOS prefers Vulkan (native windowing)
 web = ["webgpu", "webgl"]               # Browser: WebGPU primary, WebGL2 fallback
-# Runtime BC1/BC3 texture encoding for 2D images and masks. ~50-150 ms
-# encode per 2K × 2K RGBA at load, 4-8× GPU VRAM reduction for the
-# image cache. Off by default so the `tbc` dep is opt-in; enable
-# unconditionally from the app crate since tbc is pure Rust and
-# compiles everywhere Blinc ships.
-bc-encode = ["dep:tbc"]
+# Runtime BC1/BC3 texture encoding for 2D images and masks, and BC4/BC5 for single-channel data and
+# normal maps. BC1 and BC3 take 4-8× less GPU memory than RGBA8 in the image cache. The encoders are
+# pure Rust in this crate and need no dependency, so the feature gates only the code.
+bc-encode = []
 # Presents the frames of a resizing window in the same transaction as the resize. Needs the Metal
 # surface of `third_party/wgpu-hal`, which the workspace patches in and crates.io does not have, so
 # only workspace builds can turn it on. See `surface_present`.
@@ -45,10 +43,6 @@ blinc_flow = { path = "../blinc_flow", version = "0.6.0" }
 web-time = "1.1"
 blinc_paint = { path = "../blinc_paint", version = "0.6.0" }
 blinc_text = { path = "../blinc_text", version = "0.6.0" }
-
-# Optional BC encoder — only pulled in when `bc-encode` is enabled.
-# Same pure-Rust crate blinc_gltf uses for mesh-texture compression.
-tbc = { version = "0.3", optional = true }
 
 # GPU
 wgpu.workspace = true

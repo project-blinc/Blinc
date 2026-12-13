@@ -3,7 +3,7 @@
 
 mod aux_routing;
 mod backdrop;
-mod bc4_quality;
+mod bc_quality;
 mod clip_fill_rule;
 mod composite_layers;
 mod display_list;
