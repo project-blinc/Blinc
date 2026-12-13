@@ -188,28 +188,6 @@ impl GpuPaintContext<'_> {
         }
     }
 
-    pub(super) fn transform_gradient_params(&self, params: [f32; 4], is_radial: bool) -> [f32; 4] {
-        if is_radial {
-            // Radial gradient: (cx, cy, radius, 0)
-            let center = self.transform_point(Point::new(params[0], params[1]));
-            // Scale radius by average scale factor
-            let affine = self.current_affine();
-            let a = affine.elements[0];
-            let b = affine.elements[1];
-            let c = affine.elements[2];
-            let d = affine.elements[3];
-            let scale_x = (a * a + b * b).sqrt();
-            let scale_y = (c * c + d * d).sqrt();
-            let avg_scale = (scale_x + scale_y) / 2.0;
-            [center.x, center.y, params[2] * avg_scale, params[3]]
-        } else {
-            // Linear gradient: (x1, y1, x2, y2)
-            let start = self.transform_point(Point::new(params[0], params[1]));
-            let end = self.transform_point(Point::new(params[2], params[3]));
-            [start.x, start.y, end.x, end.y]
-        }
-    }
-
     /// Gradient geometry in the frame the shader evaluates a box in. The shader takes a fragment
     /// back through the primitive's local affine about the box centre, turn, skew and all, before
     /// it reads the gradient, so the geometry is the box's as drawn upright at its transformed
@@ -231,9 +209,9 @@ impl GpuPaintContext<'_> {
         };
         let (x1, y1) = place(params[0], params[1]);
         if is_radial {
-            // The radius scales as it always has; only the centre moves into the box frame.
-            let [_, _, radius, tail] = self.transform_gradient_params(params, true);
-            [x1, y1, radius, tail]
+            // The radius scales with the box, as the points do. The shader draws the circle in
+            // the box's frame, and the local affine makes it the ellipse the map gives.
+            [x1, y1, params[2] * scale, params[3]]
         } else {
             let (x2, y2) = place(params[2], params[3]);
             [x1, y1, x2, y2]

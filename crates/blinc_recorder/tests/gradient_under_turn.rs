@@ -16,6 +16,9 @@ const BAR_H: f32 = 30.0;
 const RADIUS: f32 = 60.0;
 const CELL: (u32, u32) = (300, 170);
 
+/// The most a channel may differ from the model. The pixels that match sit within half a level.
+const TOLERANCE: f64 = 2.0;
+
 const RED: [f64; 3] = [255.0, 0.0, 0.0];
 const BLUE: [f64; 3] = [0.0, 0.0, 255.0];
 
@@ -35,6 +38,10 @@ struct Case {
     /// `[[a, c], [b, d]]`: screen x = a x + c y, screen y = b x + d y, about the centre.
     matrix: [[f64; 2]; 2],
     ramp: Ramp,
+    /// Whether the canvas path is compared as well as the rect. A path fill draws a radial
+    /// gradient as a circle in screen space, which is the ellipse CSS draws only when the map
+    /// keeps angles.
+    path: bool,
 }
 
 fn cases() -> Vec<Case> {
@@ -46,30 +53,49 @@ fn cases() -> Vec<Case> {
             rule: "",
             matrix: [[1.0, 0.0], [0.0, 1.0]],
             ramp: Ramp::Linear,
+            path: true,
         },
         Case {
             name: "turned 35 degrees",
             rule: "rotate(35deg)",
             matrix: [[turn.cos(), -turn.sin()], [turn.sin(), turn.cos()]],
             ramp: Ramp::Linear,
+            path: true,
         },
         Case {
             name: "turned 35 degrees, radial",
             rule: "rotate(35deg)",
             matrix: [[turn.cos(), -turn.sin()], [turn.sin(), turn.cos()]],
             ramp: Ramp::Radial,
+            path: true,
+        },
+        Case {
+            name: "scaled 1.5 by 2, radial",
+            rule: "scale(1.5, 2)",
+            matrix: [[1.5, 0.0], [0.0, 2.0]],
+            ramp: Ramp::Radial,
+            path: false,
         },
         Case {
             name: "scaled 1.5 by 2",
             rule: "scale(1.5, 2)",
             matrix: [[1.5, 0.0], [0.0, 2.0]],
             ramp: Ramp::Linear,
+            path: true,
         },
         Case {
             name: "skewed 20 degrees",
             rule: "skewX(20deg)",
             matrix: [[1.0, skew.tan()], [0.0, 1.0]],
             ramp: Ramp::Linear,
+            path: true,
+        },
+        Case {
+            name: "skewed 20 degrees, radial",
+            rule: "skewX(20deg)",
+            matrix: [[1.0, skew.tan()], [0.0, 1.0]],
+            ramp: Ramp::Radial,
+            path: false,
         },
     ]
 }
@@ -195,7 +221,7 @@ fn compare(ui: &mut Headless, centre: (f64, f64), case: &Case) -> Report {
                 .map(|i| (f64::from(got[i]) - want[i]).abs())
                 .fold(0.0, f64::max);
             report.worst = report.worst.max(off);
-            if off > 4.0 && report.first_bad.is_none() {
+            if off > TOLERANCE && report.first_bad.is_none() {
                 report.first_bad = Some(format!(
                     "at {x},{y}: {got:?}, CSS gives {want:?} (t = {t:.3})"
                 ));
@@ -215,6 +241,9 @@ fn a_gradient_follows_its_box_under_a_transform_in_a_rect_and_in_a_path() {
     let mut failures = Vec::new();
     for (row, case) in cases.iter().enumerate() {
         for path in [false, true] {
+            if path && !case.path {
+                continue;
+            }
             let (left, top) = corner(row, path);
             let centre = (f64::from(left + BAR_W / 2.0), f64::from(top + BAR_H / 2.0));
             let what = format!("{} {}", if path { "path" } else { "rect" }, case.name);
