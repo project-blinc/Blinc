@@ -399,6 +399,28 @@ pub fn invert(a: Affine) -> Option<Affine> {
     Some([ia, ib, ic, id, -(ia * tx + ic * ty), -(ib * tx + id * ty)])
 }
 
+/// `p` as a renderer that applies the rows itself draws it: with the slot cleared, its path clip
+/// and the corners of a mesh triangle followed on copies of their rows in `aux`. `p` as it is
+/// when it names no row.
+pub fn resolve_primitive_in(
+    rows: &[NodeRow],
+    p: &GpuPrimitive,
+    aux: &mut Vec<[f32; 4]>,
+) -> GpuPrimitive {
+    let mut p = *p;
+    follow_path_clip(rows, &mut p, aux);
+    move_mesh_triangle(rows, &mut p, aux);
+    if p.node_slot().is_none() {
+        return p;
+    }
+    let mesh = p.type_info[0] == PrimitiveType::Mesh as u32;
+    let mut resolved = resolve_primitive(rows, &p);
+    if mesh {
+        settle_mesh_triangle(&mut resolved, aux);
+    }
+    resolved
+}
+
 /// For a renderer that applies the rows itself: give `p`'s path clip, when it follows the rows,
 /// a copy of its shape rows in `aux` moved as the shaders move it with the table. A contour's
 /// points are moved, as a full paint would have placed them; another shape's frame is given

@@ -500,16 +500,8 @@ impl GpuRenderer {
                 .iter()
                 .map(|p| {
                     // Rows are in the frame of the window; this pass draws in the layer's.
-                    let mut moved = *p;
-                    crate::node_table::move_mesh_triangle(&rows, &mut moved, &mut tight_aux_data);
-                    let mut op = match moved.node_slot() {
-                        Some(_) => {
-                            let mut op = crate::node_table::resolve_primitive(&rows, &moved);
-                            crate::node_table::settle_mesh_triangle(&mut op, &tight_aux_data);
-                            op
-                        }
-                        None => moved,
-                    };
+                    let mut op =
+                        crate::node_table::resolve_primitive_in(&rows, p, &mut tight_aux_data);
                     op.bounds[0] -= offset_x;
                     op.bounds[1] -= offset_y;
                     // Also offset clip bounds if they're valid (not the "no clip" default)

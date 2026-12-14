@@ -36,6 +36,12 @@ fn scene() -> Vec<GpuPrimitive> {
 }
 
 fn draw(r: &mut GpuRenderer, primitives: Vec<GpuPrimitive>) -> Vec<u8> {
+    let mut batch = PrimitiveBatch::new();
+    batch.primitives = primitives;
+    draw_batch(r, &batch)
+}
+
+fn draw_batch(r: &mut GpuRenderer, batch: &PrimitiveBatch) -> Vec<u8> {
     let device = r.device_arc();
     let queue = r.queue_arc();
     let texture = device.create_texture(&wgpu::TextureDescriptor {
@@ -53,9 +59,7 @@ fn draw(r: &mut GpuRenderer, primitives: Vec<GpuPrimitive>) -> Vec<u8> {
         view_formats: &[],
     });
     let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-    let mut batch = PrimitiveBatch::new();
-    batch.primitives = primitives;
-    r.render(&view, &batch);
+    r.render(&view, batch);
 
     let readback = device.create_buffer(&wgpu::BufferDescriptor {
         label: None,
@@ -222,4 +226,68 @@ fn a_mesh_triangle_under_a_row_is_resolved_with_its_corners_moved() {
     assert_eq!(resolved.aux_data[at], [15.0, 17.0, 45.0, 17.0]);
     assert_eq!(resolved.aux_data[at + 1][..2], [30.0, 57.0]);
     assert_eq!(resolved.aux_data[0], [10.0, 20.0, 40.0, 20.0]);
+}
+
+/// A layer with an effect is drawn in a pass of its own, which shifts the primitives into the
+/// layer's frame. A clip that follows the rows must move there as it does in a pass that is given
+/// the batch with its rows already applied.
+#[test]
+fn a_layer_pass_moves_a_path_clip_that_follows_the_rows() {
+    use crate::primitives::{ClipType, LayerCommand};
+    use blinc_core::{Color, LayerConfig, LayerEffect};
+
+    let Some(mut r) = renderer(true) else {
+        return;
+    };
+    if !r.node_table_enabled() {
+        return;
+    }
+    assert!(r.set_node_rows(&[NodeRow::new(
+        [30.0, 0.0],
+        [1.0; 2],
+        [0.0; 2],
+        0.0,
+        1.0,
+        None
+    )]));
+    // The clip's rows as a path clip writes them: a frame, the kind, the rect, its radii and shapes.
+    let mut bar = GpuPrimitive::rect(20.0, 20.0, 40.0, 40.0).with_color(0.9, 0.3, 0.1, 1.0);
+    bar.type_info[2] = ClipType::Rect as u32;
+    bar.clip_radius = [0.0; 4];
+    bar.clip_corner_shape = [1.0; 4];
+    bar.clip_shape[0] = 1.0;
+    bar.set_node_slot(Some(0));
+    bar.set_node_path_from(Some(0));
+    let mut config = LayerConfig::new();
+    config.effects = vec![LayerEffect::DropShadow {
+        offset_x: 0.0,
+        offset_y: 4.0,
+        blur: 2.0,
+        spread: 0.0,
+        color: Color::rgba(0.0, 0.0, 0.0, 0.5),
+    }];
+    let mut batch = PrimitiveBatch::new();
+    batch.aux_data = vec![
+        [1.0, 0.0, 0.0, 1.0],
+        [0.0, 0.0, 4.0, 0.0],
+        [20.0, 20.0, 20.0, 40.0],
+        [0.0; 4],
+        [1.0; 4],
+    ];
+    batch.push_layer_command(LayerCommand::Push { config });
+    batch.primitives.push(bar);
+    batch.push_layer_command(LayerCommand::Pop);
+
+    let resolved_first = r.with_node_rows_applied(&batch).into_owned();
+    let expected = draw_batch(&mut r, &resolved_first);
+    let actual = draw_batch(&mut r, &batch);
+
+    // The left half of the bar, at x 50 to 70 once it has moved.
+    let at = |pixels: &[u8], x: usize, y: usize| pixels[(y * SIZE as usize + x) * 4 + 3];
+    assert!(at(&expected, 60, 40) > 200, "the resolved frame is empty");
+    let (worst, over) = compare(&expected, &actual);
+    assert!(
+        worst <= 3 && over == 0,
+        "the layer pass left the clip where it was painted: worst {worst}, {over} pixels over two levels"
+    );
 }

@@ -40,20 +40,6 @@ impl GpuRenderer {
         true
     }
 
-    /// `prim` as it is drawn with its node's rows applied on the CPU and no slot left, for the
-    /// passes that shift primitives into another frame before drawing them.
-    pub(crate) fn resolve_node_slot(
-        &self,
-        prim: &crate::primitives::GpuPrimitive,
-    ) -> crate::primitives::GpuPrimitive {
-        match prim.node_slot() {
-            Some(_) => {
-                crate::node_table::resolve_primitive(&self.node_rows_cpu.lock().unwrap(), prim)
-            }
-            None => *prim,
-        }
-    }
-
     /// `batch` with the rows applied on the CPU to every primitive that names one, or `batch`
     /// itself when none does.
     pub(crate) fn with_node_rows_applied<'a>(
@@ -69,15 +55,7 @@ impl GpuRenderer {
         let rows = self.node_rows_cpu.lock().unwrap();
         let mut aux = std::mem::take(&mut resolved.aux_data);
         for p in &mut resolved.primitives {
-            crate::node_table::follow_path_clip(&rows, p, &mut aux);
-            crate::node_table::move_mesh_triangle(&rows, p, &mut aux);
-            if p.node_slot().is_some() {
-                let mesh = p.type_info[0] == crate::primitives::PrimitiveType::Mesh as u32;
-                *p = crate::node_table::resolve_primitive(&rows, p);
-                if mesh {
-                    crate::node_table::settle_mesh_triangle(p, &aux);
-                }
-            }
+            *p = crate::node_table::resolve_primitive_in(&rows, p, &mut aux);
         }
         resolved.aux_data = aux;
         for image in &mut resolved.dynamic_images {
