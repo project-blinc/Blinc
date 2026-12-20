@@ -178,11 +178,13 @@ impl GpuRenderer {
     pub fn begin_frame_submission(&self) {
         if self.has_storage_buffers {
             self.uploads.begin_frame();
+            self.primitive_stage.lock().unwrap().begin_frame();
         }
     }
 
     /// Submit what the frame queued and stop queueing.
     pub fn end_frame_submission(&self) {
+        self.primitive_stage.lock().unwrap().end_frame();
         self.uploads.end_frame(&self.queue);
     }
 

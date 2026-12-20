@@ -66,6 +66,9 @@ mod node_table_tests;
 mod overlay_msaa;
 mod overlay_render;
 mod pipelines;
+mod primitive_stage;
+#[cfg(test)]
+mod primitive_stage_tests;
 mod sdf_dispatch;
 mod static_layer;
 mod text;
@@ -334,6 +337,28 @@ struct SdfPrimitiveRanges {
     runs: Vec<(SdfPipelineCategory, u32, u32)>,
 }
 
+impl SdfPrimitiveRanges {
+    /// Moves every range up by `base` primitives, for primitives that start `base` into the buffer.
+    fn shift(&mut self, base: u32) {
+        if base == 0 {
+            return;
+        }
+        for range in [
+            &mut self.core,
+            &mut self.shadow,
+            &mut self.sdf_3d,
+            &mut self.notch,
+            &mut self.text,
+        ] {
+            *range = range.start + base..range.end + base;
+        }
+        for run in &mut self.runs {
+            run.1 += base;
+            run.2 += base;
+        }
+    }
+}
+
 /// The GPU renderer using wgpu
 ///
 /// This is the main rendering engine that:
@@ -354,6 +379,8 @@ pub struct GpuRenderer {
     pub(crate) queue: Arc<wgpu::Queue>,
     /// Buffer writes, staged until the next submit
     pub(crate) uploads: uploads::Uploads,
+    /// Where each pass's primitives sit in the primitive buffer, and what the buffer holds
+    primitive_stage: std::sync::Mutex<primitive_stage::PrimitiveStage>,
     /// Render pipelines
     pipelines: Pipelines,
     /// Effect pipelines (lazily created on first use)

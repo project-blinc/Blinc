@@ -790,6 +790,33 @@ fn main() {
         ui.set_async_image_decode(true);
     }
 
+    // `COSTS_ONLY_SCROLL=<frames>`: nothing but wheel steps of 36 px, 90 frames down and 90 back
+    // up, for a sampling profiler.
+    if let Some(frames) = std::env::var("COSTS_ONLY_SCROLL")
+        .ok()
+        .and_then(|v| v.parse::<usize>().ok())
+    {
+        ui.move_to(450.0, 500.0);
+        let mut times = Vec::new();
+        for i in 0..frames {
+            let down = (i / 90) % 2 == 0;
+            ui.scroll(0.0, if down { -36.0 } else { 36.0 });
+            ui.advance(16);
+            let (session, render) = ui.paint_timed(true).expect("a frame");
+            times.push((session, render));
+        }
+        let median = |mut v: Vec<f64>| {
+            v.sort_by(|a, b| a.total_cmp(b));
+            (v[v.len() / 2], v[v.len() * 9 / 10])
+        };
+        let (s, s90) = median(times.iter().map(|t| t.0).collect());
+        let (r, r90) = median(times.iter().map(|t| t.1).collect());
+        println!(
+            "scroll: session {s:.2} / {s90:.2} ms, render {r:.2} / {r90:.2} ms over {frames} frames"
+        );
+        return;
+    }
+
     // `COSTS_SWEEP=1`: scroll the whole page 200 px a frame and name the slowest frames.
     if std::env::var("COSTS_SWEEP").is_ok() {
         ui.move_to(450.0, 500.0);

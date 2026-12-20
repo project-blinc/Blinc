@@ -48,6 +48,10 @@ impl GpuRenderer {
             let slice = &primitives[range.start..end];
             let bytes = bytemuck::cast_slice::<GpuPrimitive, u8>(slice);
             let offset_bytes = (range.start as u64) * stride;
+            self.primitive_stage
+                .lock()
+                .unwrap()
+                .overwrite(offset_bytes as usize, bytes);
             self.uploads.write(
                 &self.device,
                 &self.queue,
@@ -59,9 +63,9 @@ impl GpuRenderer {
     }
 
     /// Safely write primitives to buffer, truncating if necessary to prevent overflow
-    pub(super) fn write_primitives_safe(&self, primitives: &[GpuPrimitive]) {
+    pub(super) fn write_primitives_safe(&self, primitives: &[GpuPrimitive]) -> u32 {
         if primitives.is_empty() {
-            return;
+            return 0;
         }
         let max_primitives = self.config.max_primitives;
         let primitives_to_write = if primitives.len() > max_primitives {
@@ -100,16 +104,36 @@ impl GpuRenderer {
                     },
                 );
             }
-        } else {
-            // Tier 1/2: write to storage buffer as before
+            return 0;
+        }
+        let bytes = bytemuck::cast_slice::<GpuPrimitive, u8>(primitives_to_write);
+        if !self.has_vertex_storage {
+            // The instance buffer of this tier is rebuilt from the primitives at the start of
+            // the buffer, so they stay there.
+            self.primitive_stage.lock().unwrap().overwrite(0, bytes);
             self.uploads.write(
                 &self.device,
                 &self.queue,
                 &self.buffers.primitives,
                 0,
-                bytemuck::cast_slice(primitives_to_write),
+                bytes,
+            );
+            return 0;
+        }
+        // Storage buffer: the pass takes the next span of the buffer, and only the primitives
+        // that differ from what the span holds are written.
+        let placement = self.primitive_stage.lock().unwrap().place(bytes);
+        let stride = std::mem::size_of::<GpuPrimitive>();
+        for range in placement.writes {
+            self.uploads.write(
+                &self.device,
+                &self.queue,
+                &self.buffers.primitives,
+                (placement.base * stride + range.start) as u64,
+                &bytes[range],
             );
         }
+        placement.base as u32
     }
 
     /// Sort primitives by `SdfPipelineCategory` and compute contiguous ranges.
@@ -201,7 +225,7 @@ impl GpuRenderer {
             }
         }
         ranges.runs = Self::compute_category_runs(primitives);
-        self.write_primitives_safe(primitives);
+        ranges.shift(self.write_primitives_safe(primitives));
 
         // VERTEX_STORAGE fallback: build instance data and upload to VB
         if !self.has_vertex_storage {

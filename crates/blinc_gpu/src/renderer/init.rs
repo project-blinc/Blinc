@@ -392,6 +392,10 @@ impl GpuRenderer {
             device,
             queue,
             uploads: super::uploads::Uploads::new(),
+            primitive_stage: std::sync::Mutex::new(super::primitive_stage::PrimitiveStage::new(
+                std::mem::size_of::<crate::primitives::GpuPrimitive>(),
+                config.max_primitives,
+            )),
             pipelines,
             effect_pipelines: EffectPipelines {
                 blur: None,
