@@ -532,6 +532,8 @@ impl AndroidApp {
         let mut gesture_down: Option<(f32, f32)> = None;
         let mut gesture_moves: u32 = 0;
         let mut pinch_state = PinchState::default();
+        // Whether an app back handler took the last press of Back.
+        let mut back_taken = false;
 
         tracing::info!("Entering Android event loop");
 
@@ -1140,6 +1142,20 @@ impl AndroidApp {
                                     }
                                 }
                                 AndroidInputEvent::KeyEvent(key_event) => {
+                                    // Back goes to the app's back handlers first. If
+                                    // none takes it, Android gets the press and the
+                                    // release. Android then leaves the app.
+                                    if key_event.key_code() == Keycode::Back {
+                                        if key_event.action() == KeyAction::Down {
+                                            back_taken =
+                                                blinc_layout::back_handler::dispatch_back();
+                                        }
+                                        return if back_taken {
+                                            InputStatus::Handled
+                                        } else {
+                                            InputStatus::Unhandled
+                                        };
+                                    }
                                     crate::mobile_paint::request_full_paint();
                                     // Forward soft-keyboard / hardware-keyboard
                                     // input to the Rust text-input widget. The
