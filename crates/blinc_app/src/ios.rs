@@ -49,26 +49,20 @@ mod bench;
 #[path = "ios/ime.rs"]
 mod ime;
 
-use std::sync::{
-    Arc, Mutex,
-    atomic::{AtomicBool, Ordering},
-};
+use std::sync::{Arc, Mutex, OnceLock, atomic::Ordering};
 
-use blinc_animation::AnimationScheduler;
-use blinc_core::context_state::{BlincContextState, HookState, SharedHookState};
-use blinc_core::reactive::{ReactiveGraph, SignalId};
+use blinc_core::context_state::BlincContextState;
+use blinc_core::reactive::ReactiveGraph;
 use blinc_layout::event_router::MouseButton;
-use blinc_layout::overlay_state::OverlayContext;
 use blinc_layout::prelude::*;
-use blinc_layout::widgets::overlay::{OverlayManager, overlay_manager};
 use blinc_platform::assets::set_global_asset_loader;
 use blinc_platform_ios::{Gesture, GestureDetector, IOSAssetLoader, IOSWakeProxy, TouchPhase};
 
 use crate::app::BlincApp;
 use crate::error::{BlincError, Result};
 use crate::windowed::{
-    RefDirtyFlag, SharedAnimationScheduler, SharedElementRegistry, SharedReactiveGraph,
-    SharedReadyCallbacks, WindowedContext,
+    RefDirtyFlag, SharedAnimationScheduler, SharedElementRegistry, SharedReadyCallbacks,
+    WindowedContext,
 };
 
 // =============================================================================
@@ -157,22 +151,9 @@ fn follow_system_color_scheme() -> bool {
 
     const EVERY: u32 = 15;
     static TICKS: AtomicU32 = AtomicU32::new(0);
-    static SEEN: Mutex<Option<blinc_theme::ColorScheme>> = Mutex::new(None);
 
-    if !TICKS.fetch_add(1, Ordering::Relaxed).is_multiple_of(EVERY) {
-        return false;
-    }
-    let scheme = blinc_theme::detect_system_color_scheme();
-    let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
-    let previous = seen.replace(scheme);
-    if previous.is_none_or(|p| p == scheme) {
-        return false;
-    }
-    tracing::info!("System color scheme changed to {:?}", scheme);
-    if let Some(theme) = blinc_theme::ThemeState::try_get() {
-        theme.set_scheme(scheme);
-    }
-    true
+    TICKS.fetch_add(1, Ordering::Relaxed).is_multiple_of(EVERY)
+        && crate::mobile_state::follow_system_color_scheme()
 }
 
 impl IOSApp {
@@ -270,47 +251,27 @@ impl IOSApp {
             blinc_core::native_bridge::NativeBridgeState::init();
         }
 
-        // Shared state — reactive graph is the process-global one so
-        // bare `signal()` / `effect()` / `computed()` interop with
-        // `State<T>` / `Stateful::deps`.
-        let ref_dirty_flag: RefDirtyFlag = Arc::new(AtomicBool::new(false));
-        let reactive: SharedReactiveGraph = blinc_core::reactive::global_graph();
-        let hooks: SharedHookState = Arc::new(Mutex::new(HookState::new()));
+        // Keep this state for the life of the process. A new context in the
+        // same process starts here again.
+        let crate::mobile_state::ProcessState {
+            reactive,
+            dirty_flag: ref_dirty_flag,
+            hooks,
+            overlays,
+        } = crate::mobile_state::process_state();
 
-        // Initialize global context state singleton
-        if !BlincContextState::is_initialized() {
-            #[allow(clippy::type_complexity)]
-            let stateful_callback: Arc<dyn Fn(&[SignalId]) + Send + Sync> =
-                Arc::new(|signal_ids| {
-                    blinc_layout::check_stateful_deps(signal_ids);
-                });
-            BlincContextState::init_with_callback(
-                Arc::clone(&reactive),
-                Arc::clone(&hooks),
-                Arc::clone(&ref_dirty_flag),
-                stateful_callback.clone(),
-            );
-            blinc_core::reactive::set_stateful_deps_notifier(move |ids| stateful_callback(ids));
-        }
-
-        // Animation scheduler with wake proxy
-        let mut scheduler = AnimationScheduler::new();
-
-        // Set up wake proxy for iOS
-        let wake_proxy = IOSWakeProxy::new();
-        let wake_proxy_clone = wake_proxy.clone();
-        scheduler.set_wake_callback(move || wake_proxy_clone.wake());
-
-        scheduler.start_background();
-        let animations: SharedAnimationScheduler = Arc::new(Mutex::new(scheduler));
-
-        // Set global scheduler handle
-        {
-            let scheduler_handle = animations.lock().unwrap().handle();
-            blinc_animation::set_global_scheduler(scheduler_handle);
-            // Default look of the layout widgets, ahead of the theme's own CSS.
-            blinc_layout::ua_styles::install();
-        }
+        // Animation scheduler with wake proxy, both made once per process.
+        // The scheduler's thread wakes the first proxy. Every context reads
+        // that proxy.
+        static WAKE_PROXY: OnceLock<IOSWakeProxy> = OnceLock::new();
+        let wake_proxy = WAKE_PROXY.get_or_init(IOSWakeProxy::new).clone();
+        let animations = crate::mobile_state::scheduler(|scheduler| {
+            let wake_proxy = wake_proxy.clone();
+            scheduler.set_wake_callback(move || wake_proxy.wake());
+            scheduler.start_background();
+        });
+        // Default look of the layout widgets, ahead of the theme's own CSS.
+        blinc_layout::ua_styles::install();
 
         // Element registry for query API
         let element_registry: SharedElementRegistry =
@@ -339,12 +300,6 @@ impl IOSApp {
 
         // Ready callbacks
         let ready_callbacks: SharedReadyCallbacks = Arc::new(Mutex::new(Vec::new()));
-
-        // Overlay manager
-        let overlays: OverlayManager = overlay_manager();
-        if !OverlayContext::is_initialized() {
-            OverlayContext::init(Arc::clone(&overlays));
-        }
 
         // Connect theme animation to scheduler
         blinc_theme::ThemeState::get().set_scheduler(&animations);
@@ -408,6 +363,7 @@ impl IOSApp {
             animations,
             ready_callbacks,
             wake_proxy,
+            stylesheets_added: 0,
             rebuild_count: 0,
             last_touch_pos: None,
             is_scrolling: false,
@@ -447,6 +403,8 @@ pub struct IOSRenderContext {
     ready_callbacks: SharedReadyCallbacks,
     /// Wake proxy for animation thread
     wake_proxy: IOSWakeProxy,
+    /// Number of stylesheets in this context
+    stylesheets_added: usize,
     /// Number of rebuilds
     rebuild_count: u64,
     /// Touch tracking for scroll delta calculation
@@ -649,10 +607,10 @@ impl IOSRenderContext {
         // land on the first frame. Same pattern as
         // `windowed.rs:5228-5234`.
         {
-            let queued = blinc_core::BlincContextState::get().drain_stylesheets();
-            for css in queued {
-                self.windowed_ctx.add_css(&css);
-            }
+            crate::mobile_state::add_stylesheets(
+                &mut self.windowed_ctx,
+                &mut self.stylesheets_added,
+            );
         }
 
         // Build UI — compose the user UI with all overlay surfaces
@@ -1238,8 +1196,6 @@ impl IOSRenderContext {
 // =============================================================================
 // Rust UI Builder Registration
 // =============================================================================
-
-use std::sync::OnceLock;
 
 /// Type for Rust UI builder function that directly creates/updates the render tree
 type RustUIBuilder = Box<dyn Fn(&mut IOSRenderContext) + Send + Sync>;

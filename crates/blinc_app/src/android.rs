@@ -89,23 +89,17 @@ use android_activity::input::{
 use android_activity::{AndroidApp as NdkAndroidApp, InputStatus, MainEvent, PollEvent};
 use ndk::native_window::NativeWindow;
 
-use blinc_animation::AnimationScheduler;
-use blinc_core::context_state::{BlincContextState, HookState, SharedHookState};
-use blinc_core::reactive::{ReactiveGraph, SignalId};
+use blinc_core::context_state::BlincContextState;
+use blinc_core::reactive::ReactiveGraph;
 use blinc_layout::event_router::MouseButton;
-use blinc_layout::overlay_state::OverlayContext;
 use blinc_layout::prelude::*;
-use blinc_layout::widgets::overlay::{OverlayManager, overlay_manager};
 use blinc_platform::assets::set_global_asset_loader;
 use blinc_platform_android::AndroidAssetLoader;
 use blinc_platform_android::input::{PinchPhase, PinchState, TouchPointer, detect_pinch};
 
 use crate::app::BlincApp;
 use crate::error::{BlincError, Result};
-use crate::windowed::{
-    RefDirtyFlag, SharedAnimationScheduler, SharedElementRegistry, SharedReactiveGraph,
-    SharedReadyCallbacks, WindowedContext,
-};
+use crate::windowed::{SharedElementRegistry, SharedReadyCallbacks, WindowedContext};
 
 struct AndroidSurfaceState {
     surface: wgpu::Surface<'static>,
@@ -385,41 +379,21 @@ impl AndroidApp {
         // Initialize the theme system
         Self::init_theme();
 
-        // Shared state — process-global reactive graph so bare
-        // `signal()` interops with `State<T>` / `Stateful::deps`.
-        let ref_dirty_flag: RefDirtyFlag = Arc::new(AtomicBool::new(false));
-        let reactive: SharedReactiveGraph = blinc_core::reactive::global_graph();
-        let hooks: SharedHookState = Arc::new(Mutex::new(HookState::new()));
-
-        // Initialize global context state singleton
-        if !BlincContextState::is_initialized() {
-            #[allow(clippy::type_complexity)]
-            let stateful_callback: Arc<dyn Fn(&[SignalId]) + Send + Sync> =
-                Arc::new(|signal_ids| {
-                    blinc_layout::check_stateful_deps(signal_ids);
-                });
-            BlincContextState::init_with_callback(
-                Arc::clone(&reactive),
-                Arc::clone(&hooks),
-                Arc::clone(&ref_dirty_flag),
-                stateful_callback.clone(),
-            );
-            blinc_core::reactive::set_stateful_deps_notifier(move |ids| stateful_callback(ids));
-        }
+        // Keep this state for the life of the process. A new activity in the
+        // same process starts here again.
+        let crate::mobile_state::ProcessState {
+            reactive,
+            dirty_flag: ref_dirty_flag,
+            hooks,
+            overlays,
+        } = crate::mobile_state::process_state();
 
         // Animation scheduler - single-threaded for mobile efficiency
         // Unlike desktop, we tick animations on main thread to avoid mutex contention
         // and high CPU usage from background thread + main thread fighting
-        let scheduler = AnimationScheduler::new();
-        let animations: SharedAnimationScheduler = Arc::new(Mutex::new(scheduler));
-
-        // Set global scheduler handle
-        {
-            let scheduler_handle = animations.lock().unwrap().handle();
-            blinc_animation::set_global_scheduler(scheduler_handle);
-            // Default look of the layout widgets, ahead of the theme's own CSS.
-            blinc_layout::ua_styles::install();
-        }
+        let animations = crate::mobile_state::scheduler(|_| {});
+        // Default look of the layout widgets, ahead of the theme's own CSS.
+        blinc_layout::ua_styles::install();
 
         // Element registry for query API
         let element_registry: SharedElementRegistry =
@@ -449,14 +423,10 @@ impl AndroidApp {
         // Ready callbacks
         let ready_callbacks: SharedReadyCallbacks = Arc::new(Mutex::new(Vec::new()));
 
-        // Overlay manager
-        let overlays: OverlayManager = overlay_manager();
-        if !OverlayContext::is_initialized() {
-            OverlayContext::init(Arc::clone(&overlays));
-        }
-
         // Connect theme animation to scheduler
         blinc_theme::ThemeState::get().set_scheduler(&animations);
+        // The system may have changed since the last run in this process.
+        crate::mobile_state::follow_system_color_scheme();
 
         // Render state and motion states
         let shared_motion_states = blinc_layout::create_shared_motion_states();
@@ -479,6 +449,8 @@ impl AndroidApp {
         let mut surface: Option<wgpu::Surface<'static>> = None;
         let mut surface_config: Option<wgpu::SurfaceConfiguration> = None;
         let mut ctx: Option<WindowedContext> = None;
+        // Number of stylesheets in `ctx`.
+        let mut stylesheets_added = 0;
         let mut render_tree: Option<RenderTree> = None;
         let mut native_ime_snapshot = None;
         let mut accessibility_published = accessibility::Published::default();
@@ -494,8 +466,6 @@ impl AndroidApp {
         let mut scroll_was_animating = false;
         let mut running = true;
         let mut focused = false;
-        // The scheme that the system used when the last configuration was read.
-        let mut system_scheme = blinc_theme::detect_system_color_scheme();
         // Latest keyboard inset already pushed into `windowed_ctx.keyboard_inset`.
         // The poll loop reads `PENDING_IME_INSET_PX` (set from Kotlin via the
         // `Java_com_blinc_BlincNativeBridge_nativeDispatchKeyboardInset` JNI
@@ -742,13 +712,7 @@ impl AndroidApp {
                             // theme follows a change of the system, as it does on a desktop. A
                             // configuration change of another kind, a turn of the device, leaves
                             // a scheme that the app set alone.
-                            let scheme = blinc_theme::detect_system_color_scheme();
-                            if scheme != system_scheme {
-                                tracing::info!("System color scheme changed to {:?}", scheme);
-                                system_scheme = scheme;
-                                if let Some(theme) = blinc_theme::ThemeState::try_get() {
-                                    theme.set_scheme(scheme);
-                                }
+                            if crate::mobile_state::follow_system_color_scheme() {
                                 needs_rebuild = true;
                                 needs_redraw_next_frame = true;
                             }
@@ -1506,11 +1470,14 @@ impl AndroidApp {
                         pending_sa_bottom,
                         pending_sa_left,
                     );
+                    // Mark them applied here. Kotlin doesn't send unchanged
+                    // values again. A new activity finds the last values
+                    // pending before it has a context.
+                    last_applied_safe_area_top_px = pending_sa_top;
+                    last_applied_safe_area_right_px = pending_sa_right;
+                    last_applied_safe_area_bottom_px = pending_sa_bottom;
+                    last_applied_safe_area_left_px = pending_sa_left;
                 }
-                last_applied_safe_area_top_px = pending_sa_top;
-                last_applied_safe_area_right_px = pending_sa_right;
-                last_applied_safe_area_bottom_px = pending_sa_bottom;
-                last_applied_safe_area_left_px = pending_sa_left;
             }
 
             // =========================================================
@@ -1786,10 +1753,7 @@ impl AndroidApp {
                     // styles land on the first frame. Same pattern as
                     // `windowed.rs:5228-5234`.
                     {
-                        let queued = blinc_core::BlincContextState::get().drain_stylesheets();
-                        for css in queued {
-                            windowed_ctx.add_css(&css);
-                        }
+                        crate::mobile_state::add_stylesheets(windowed_ctx, &mut stylesheets_added);
                     }
 
                     // Build UI — compose user UI with all overlay surfaces

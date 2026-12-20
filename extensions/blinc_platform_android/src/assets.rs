@@ -9,6 +9,8 @@ use blinc_platform::{PlatformError, Result};
 
 #[cfg(target_os = "android")]
 use android_activity::AndroidApp;
+#[cfg(target_os = "android")]
+use ndk::asset::AssetManager;
 
 #[cfg(target_os = "android")]
 use std::ffi::CString;
@@ -19,30 +21,33 @@ use std::ffi::CString;
 #[cfg_attr(not(target_os = "android"), derive(Default))]
 pub struct AndroidAssetLoader {
     #[cfg(target_os = "android")]
-    app: AndroidApp,
+    asset_manager: AssetManager,
 }
 
 #[cfg(target_os = "android")]
 impl AndroidAssetLoader {
     /// Create a new Android asset loader with the given AndroidApp
+    ///
+    /// Keep only the AssetManager of the application, which lives as long as
+    /// the process. Keeping the AndroidApp would keep the activity alive after
+    /// Android destroys it.
     pub fn new(app: AndroidApp) -> Self {
-        Self { app }
+        Self {
+            asset_manager: app.asset_manager(),
+        }
     }
 
     /// Load an asset by path (relative to assets/ folder in APK)
     fn load_from_assets(&self, path: &str) -> Result<Vec<u8>> {
-        use ndk::asset::{Asset, AssetManager};
         use std::io::Read;
-
-        // Get the asset manager from the AndroidApp
-        let asset_manager = self.app.asset_manager();
 
         // Convert path to CString for NDK
         let c_path = CString::new(path)
             .map_err(|e| PlatformError::AssetLoad(format!("Invalid path: {}", e)))?;
 
         // Open the asset
-        let mut asset = asset_manager
+        let mut asset = self
+            .asset_manager
             .open(&c_path)
             .ok_or_else(|| PlatformError::AssetLoad(format!("Asset not found: {}", path)))?;
 
@@ -76,8 +81,6 @@ impl AssetLoader for AndroidAssetLoader {
     }
 
     fn exists(&self, path: &AssetPath) -> bool {
-        use ndk::asset::AssetManager;
-
         let asset_path = match path {
             AssetPath::Relative(rel) => rel.as_str(),
             AssetPath::Absolute(abs) => abs.trim_start_matches('/'),
@@ -90,8 +93,7 @@ impl AssetLoader for AndroidAssetLoader {
         };
 
         // Try to open the asset
-        let asset_manager = self.app.asset_manager();
-        asset_manager.open(&c_path).is_some()
+        self.asset_manager.open(&c_path).is_some()
     }
 
     fn platform_name(&self) -> &'static str {
