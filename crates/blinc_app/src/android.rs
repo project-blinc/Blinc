@@ -1800,6 +1800,9 @@ impl AndroidApp {
                     // What the widgets create while building, the effects above all, belongs to
                     // this build and goes when the next one has replaced the tree.
                     let build_pass = build_scope.begin();
+                    // Widget state, e.g. a scroll position, is kept under keys that count
+                    // calls per source line. The desktop runner resets the counts here too.
+                    blinc_layout::reset_call_counters();
                     let element = {
                         let user_ui = ui_builder(windowed_ctx);
                         let overlay_layer = windowed_ctx.overlay_manager.build_overlay_layer();
