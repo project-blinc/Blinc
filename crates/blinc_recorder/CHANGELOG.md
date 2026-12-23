@@ -8,6 +8,7 @@
 
 ### Added
 
+- The crate is published to crates.io with the `headless` feature, which docs.rs builds. The crate README shows a `Headless` test, and the testing chapter of the book shows the dev-dependency line.
 - `Headless::wait_for_image_decode(limit)` waits until every image that the decode worker started has finished, so a test makes an image arrive at a chosen frame without sleeping.
 - A test paints gradients offscreen and reads the pixels along them to make sure that each stop is painted where it sits. It covers rect, path, radial path, stroke, circle and notch fills, a rect with a side border drawn by CSS and one drawn by the native per-side border call, and a path fill under opacity. The motion scenes add a path fill with three stops.
 - `Headless::set_media_environment` sets what the surface reports to the media features beyond the size. A surface reports nothing until it is set. A block on the pointer, the scheme or the pixel density does not match until then. When a change flips a block, the session builds the page again.

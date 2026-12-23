@@ -20,6 +20,36 @@ Recording and debugging infrastructure for Blinc applications.
 - **Visual Testing**: Screenshot comparison for regression testing
 - **Debug Server**: Live inspection of running applications
 
+## Testing a UI without a window
+
+The `headless` feature adds `Headless`. It builds a real UI offscreen with the renderer that a window uses. You drive the pointer, the keys and the clock, and you read back the tree or the frame.
+
+```toml
+[dev-dependencies]
+blinc_recorder = { version = "0.7", features = ["headless"] }
+```
+
+```rust
+use blinc_layout::prelude::*;
+use blinc_recorder::Headless;
+use blinc_theme::{ColorScheme, HybridTheme};
+
+#[test]
+fn a_box_is_found_by_its_class() {
+    if !Headless::available() {
+        return; // no GPU adapter on this machine
+    }
+    let mut ui = Headless::new(400, 200).expect("headless");
+    ui.theme(HybridTheme::bundle(), ColorScheme::Dark);
+    ui.mount(|_| div().class("card").w(120.0).h(40.0));
+    ui.settle();
+
+    assert!(ui.find(".card").is_some());
+}
+```
+
+`Headless::available()` is false on a machine with no GPU adapter. Return early in that case, as the example does. The [testing chapter](https://project-blinc.github.io/Blinc/contributing/testing.html) of the book covers input, image goldens and what keeps a test from flaking.
+
 ## Recording Sessions
 
 ```rust

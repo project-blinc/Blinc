@@ -26,7 +26,12 @@ cannot be said as a value.
 ## Headless
 
 `Headless` builds a real UI offscreen through the renderer a window uses. You control the pointer
-and the clock.
+and the clock. An app uses it from crates.io, as a dev-dependency:
+
+```toml
+[dev-dependencies]
+blinc_recorder = { version = "0.7", features = ["headless"] }
+```
 
 ```rust
 use blinc_cn::prelude::*;

@@ -75,6 +75,7 @@ mod nested_clips;
 mod overlay_css_active;
 mod overlay_owners;
 mod plain_shader_parity;
+mod readme_example;
 mod resize;
 mod resize_without_build;
 mod scroll_content_clip;

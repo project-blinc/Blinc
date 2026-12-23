@@ -37,6 +37,14 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(plan[-1]["name"], "blinc")
         self.assertIn("blinc", publisher.RELEASE_CRATES)
 
+    def test_recorder_follows_the_app_it_tests_in_the_release(self):
+        source = metadata(package("blinc_recorder", ["blinc_app", "blinc_core"]),
+                          package("blinc_app", ["blinc_core"]), package("blinc_core"))
+        selected = [p["name"] for p in source["packages"]]
+        names = [p["name"] for p in publisher.release_plan(source, selected)]
+        self.assertEqual(names, ["blinc_core", "blinc_app", "blinc_recorder"])
+        self.assertIn("blinc_recorder", publisher.RELEASE_CRATES)
+
     def test_css_precedes_layout_even_if_selection_is_reversed(self):
         source = metadata(package("layout", ["css"]), package("css"))
         plan = publisher.release_plan(source, ["layout", "css"])
