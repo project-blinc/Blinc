@@ -1547,56 +1547,114 @@ fn scroll_inner_clips_scene(name: &'static str) -> Scene {
     }
 }
 
-/// An image whose load is held until the scene lets it finish: a named pipe, which the worker that
-/// loads it blocks on, so the image arrives at a chosen step on the clock the scene runs by.
+/// A gate a decode waits on until the scene opens it.
+#[derive(Default)]
+struct Gate {
+    open: Mutex<bool>,
+    changed: std::sync::Condvar,
+    /// Set when a decode has reached the gate.
+    reached: std::sync::atomic::AtomicBool,
+}
+
+/// The gates of the late images in this process, by the name written in each image's file.
+fn gates() -> &'static Mutex<std::collections::HashMap<String, Arc<Gate>>> {
+    static GATES: std::sync::OnceLock<Mutex<std::collections::HashMap<String, Arc<Gate>>>> =
+        std::sync::OnceLock::new();
+    GATES.get_or_init(Default::default)
+}
+
+const GATE_MAGIC: &[u8] = b"blinc-gate:";
+
+/// Decodes a file that holds only the name of a gate: it waits for the gate to open, then yields
+/// one orange pixel.
+struct GateDecoder;
+
+impl blinc_image::ImageDecoder for GateDecoder {
+    fn formats(&self) -> &[blinc_image::ImageFormat] {
+        &[]
+    }
+
+    fn decode(&self, bytes: &[u8]) -> blinc_image::Result<blinc_image::DecodedImage> {
+        let name = bytes
+            .strip_prefix(GATE_MAGIC)
+            .ok_or_else(|| blinc_image::ImageError::UnsupportedFormat("not a gate".into()))?;
+        let gate = gates()
+            .lock()
+            .unwrap()
+            .get(String::from_utf8_lossy(name).as_ref())
+            .cloned()
+            .ok_or_else(|| blinc_image::ImageError::UnsupportedFormat("no such gate".into()))?;
+        gate.reached
+            .store(true, std::sync::atomic::Ordering::Release);
+        let mut open = gate.open.lock().unwrap();
+        while !*open {
+            open = gate.changed.wait(open).unwrap();
+        }
+        Ok(blinc_image::DecodedImage {
+            pixels: vec![200, 120, 40, 255],
+            width: 1,
+            height: 1,
+        })
+    }
+}
+
+/// An image whose decode is held until the scene lets it finish. The file is real, so the worker
+/// reads it at once, and a decoder registered for the test then waits on the image's gate. The
+/// image arrives at a chosen step on every platform, whatever the load on the machine.
 struct LateImage {
     path: std::path::PathBuf,
+    name: String,
+    gate: Arc<Gate>,
 }
 
 impl LateImage {
     fn new() -> Self {
         static COUNT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        static REGISTERED: std::sync::Once = std::sync::Once::new();
+        REGISTERED.call_once(|| {
+            let mut registry = blinc_image::DecoderRegistry::with_builtins();
+            registry.register(Arc::new(GateDecoder));
+            blinc_image::decoder::set_global_registry(registry);
+        });
         let n = COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let path =
-            std::env::temp_dir().join(format!("blinc-late-image-{}-{n}.png", std::process::id()));
-        let _ = std::fs::remove_file(&path);
-        let made = std::process::Command::new("mkfifo")
-            .arg(&path)
-            .status()
-            .expect("mkfifo runs");
-        assert!(made.success(), "mkfifo made the pipe");
-        Self { path }
+        let name = format!("{}-{n}", std::process::id());
+        let path = std::env::temp_dir().join(format!("blinc-late-image-{name}.gate"));
+        let mut bytes = GATE_MAGIC.to_vec();
+        bytes.extend_from_slice(name.as_bytes());
+        std::fs::write(&path, bytes).expect("the gate file is written");
+        let gate = Arc::new(Gate::default());
+        gates().lock().unwrap().insert(name.clone(), gate.clone());
+        Self { path, name, gate }
     }
 
     fn source(&self) -> String {
         self.path.to_string_lossy().into_owned()
     }
 
-    /// Let the load finish, and wait for the worker to decode and upload the image, so the next
-    /// frame is the first paint after it arrives.
-    fn release(&self) {
-        let mut bytes = Vec::new();
-        {
-            let mut encoder = png::Encoder::new(&mut bytes, 1, 1);
-            encoder.set_color(png::ColorType::Rgb);
-            encoder.set_depth(png::BitDepth::Eight);
-            let mut writer = encoder.write_header().unwrap();
-            writer.write_image_data(&[200, 120, 40]).unwrap();
+    /// Let the decode finish, and wait for the worker to upload the image, so the next frame is
+    /// the first paint after it arrives.
+    fn release(&self, ui: &mut Headless) {
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(120);
+        while !self.gate.reached.load(std::sync::atomic::Ordering::Acquire) {
+            assert!(
+                std::time::Instant::now() < end,
+                "no worker reached the gate: the late image was never requested"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(1));
         }
-        let path = self.path.clone();
-        let writer = std::thread::spawn(move || std::fs::write(path, bytes));
-        std::thread::sleep(std::time::Duration::from_millis(300));
+        *self.gate.open.lock().unwrap() = true;
+        self.gate.changed.notify_all();
         assert!(
-            writer.is_finished(),
-            "no worker was waiting on the pipe: the late image was never requested"
+            ui.wait_for_image_decode(std::time::Duration::from_secs(120)),
+            "the late image never arrived"
         );
-        writer.join().unwrap().unwrap();
     }
 }
 
 impl Drop for LateImage {
     fn drop(&mut self) {
         let _ = std::fs::remove_file(&self.path);
+        gates().lock().unwrap().remove(&self.name);
     }
 }
 
@@ -1666,7 +1724,7 @@ fn scroll_grouped_images_scene(name: &'static str, late: bool, skeleton: bool) -
                 if step == 4
                     && let Some(late) = &late
                 {
-                    late.release();
+                    late.release(ui);
                 }
             })
         }),
@@ -2750,7 +2808,6 @@ fn scenes() -> Vec<Scene> {
         scroll_spinners_scene("scroll a list of spinners"),
         scroll_inner_clips_scene("scroll a page with clips of its own"),
         scroll_grouped_images_scene("scroll grouped images, then stop", false, false),
-        #[cfg(unix)]
         scroll_grouped_images_scene("scroll images, one arrives late", true, false),
         scroll_grouped_images_scene("scroll images, a skeleton arrives late", true, true),
         scroll_grouped_icons_scene("scroll grouped icons"),

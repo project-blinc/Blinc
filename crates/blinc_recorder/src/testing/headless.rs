@@ -392,6 +392,12 @@ impl Headless {
         self.app.context().set_async_image_decode(on);
     }
 
+    /// Wait until every image the worker started has finished, so the next frame is the first
+    /// to draw them. `false` if `limit` passed first.
+    pub fn wait_for_image_decode(&mut self, limit: std::time::Duration) -> bool {
+        self.app.context().wait_for_image_decode(limit)
+    }
+
     /// The window context the UI is built with.
     pub fn context(&mut self) -> &mut WindowedContext {
         &mut self.ctx

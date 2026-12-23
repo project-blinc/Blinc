@@ -29,6 +29,7 @@ serde = { version = "1.0", features = ["derive"] }
 tracing.workspace = true
 
 [dev-dependencies]
+blinc_image = { path = "../blinc_image", version = "0.6.0" }
 blinc_cn = { path = "../blinc_cn", version = "0.6.0" }
 blinc_theme = { path = "../blinc_theme", version = "0.6.0" }
 blinc_text = { path = "../blinc_text", version = "0.6.0" }

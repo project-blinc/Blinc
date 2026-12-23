@@ -4,7 +4,12 @@
 //! serves OpenGL through one locked context, and gives up on a thread that waits long for it.
 
 use std::collections::HashMap;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
+use std::time::Duration;
+
+use web_time::Instant;
 
 use blinc_gpu::GpuImage;
 use blinc_layout::ImageRetry;
@@ -33,6 +38,17 @@ pub(super) struct ImageDecoder {
     pending: HashMap<String, (u32, ImageRetry)>,
     tx: Sender<(String, Option<Loaded>)>,
     rx: Receiver<(String, Option<Loaded>)>,
+    /// Workers that have not yet sent their result.
+    unsent: Arc<AtomicUsize>,
+}
+
+/// Counts a worker as sent when it ends, however it ends.
+struct Unsent(Arc<AtomicUsize>);
+
+impl Drop for Unsent {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::Release);
+    }
 }
 
 impl ImageDecoder {
@@ -45,7 +61,21 @@ impl ImageDecoder {
             pending: HashMap::new(),
             tx,
             rx,
+            unsent: Arc::new(AtomicUsize::new(0)),
         }
+    }
+
+    /// Wait until every worker started so far has sent its result, so the next
+    /// [`take`](Self::take) returns all of them. `false` if `limit` passed first.
+    pub fn wait_until_sent(&self, limit: Duration) -> bool {
+        let end = Instant::now() + limit;
+        while self.unsent.load(Ordering::Acquire) > 0 {
+            if Instant::now() >= end {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        true
     }
 
     /// Whether an image is underway.
@@ -68,9 +98,12 @@ impl ImageDecoder {
         let (device, queue, tx) = (self.device.clone(), self.queue.clone(), self.tx.clone());
         let upload_here = !self.upload_on_take;
         let owned = source.to_owned();
+        self.unsent.fetch_add(1, Ordering::AcqRel);
+        let counted = Unsent(Arc::clone(&self.unsent));
         let spawned = std::thread::Builder::new()
             .name("blinc-image-decode".into())
             .spawn(move || {
+                let _counted = counted;
                 let image =
                     blinc_image::ImageData::load(blinc_image::ImageSource::from_uri(&owned))
                         .ok()

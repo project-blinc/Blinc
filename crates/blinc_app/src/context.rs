@@ -797,6 +797,23 @@ impl RenderContext {
         let _ = on;
     }
 
+    /// Wait until every image the worker has started has finished, so the next paint is the
+    /// first to draw them. For tests and tools that need an image to arrive at a chosen frame.
+    /// `false` if `limit` passed first. Returns at once when images do not load on a worker.
+    pub fn wait_for_image_decode(&self, limit: std::time::Duration) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.image_decode
+                .as_ref()
+                .is_none_or(|d| d.wait_until_sent(limit))
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = limit;
+            true
+        }
+    }
+
     /// Whether an image is loading on the worker.
     fn image_decode_busy(&self) -> bool {
         #[cfg(not(target_arch = "wasm32"))]

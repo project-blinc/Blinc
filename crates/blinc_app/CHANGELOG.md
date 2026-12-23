@@ -6,6 +6,8 @@ All notable changes to `blinc_app` will be documented in this file.
 
 - Breaking: `BlincConfig` is `#[non_exhaustive]`, and it has the new fields `node_table` and `motion_promotion`. A struct literal outside the crate no longer compiles. Start from `BlincConfig::default()` and set the fields that you change. A field added later is then not a breaking change.
 
+- `RenderContext::wait_for_image_decode(limit)` waits until every image that the decode worker started has finished, so a test or a tool can make an image arrive at a chosen frame without sleeping. It returns `false` if `limit` passes first.
+
 - On the web, the Delete key deletes the character after the caret in a text input, a text area, the code editor and the rich text editor. The web runner passed the DOM key code, which is 46 for Delete, and these widgets expect 127, the code that the desktop runner sends. Backspace and the other keys were not affected.
 
 - A shader viewport or a particle system that a canvas draws in scroll content is no longer hidden by the background of a parent. The static batch drew the viewport, and the dynamic batch, which holds scroll content, drew over it. The viewports now leave the static batch, and each frame draws them after the dynamic batch, with the meshes. A viewport therefore also draws over the text, SVGs and images of its frame. Before, it drew over shapes only.
