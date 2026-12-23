@@ -1,1 +1,1 @@
-{"author":{"id":"dec876858d28babbadcead4137861bf586626b8518cbce9c5f4fc52ac3b424b8"},"ops":[{"type":5,"timestamp":1798054199,"nonce":"n9vlSXRpRCTP6Wr+rhy4s6jzZUs=","added":null,"removed":["milestone:0.7.0"]}]}
+{"author":{"id":"dec876858d28babbadcead4137861bf586626b8518cbce9c5f4fc52ac3b424b8"},"ops":[{"type":5,"timestamp":1798054199,"nonce":"3ioc9lzIfDzAzHj8FnqIF4mXGdc=","added":["milestone:0.8.0"],"removed":null}]}
