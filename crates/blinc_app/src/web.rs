@@ -1546,7 +1546,7 @@ impl WebApp {
                     // codes the desktop runner builds in
                     // `windowed.rs:3052` exactly, so the same widget
                     // key shortcuts work without translation.
-                    let key_code = evt.key_code();
+                    let key_code = blinc_platform_web::input::widget_key_code(evt.key_code());
                     let shift = evt.shift_key();
                     let ctrl = evt.ctrl_key();
                     let alt = evt.alt_key();
@@ -1619,7 +1619,7 @@ impl WebApp {
                     if app.yields_key(&evt) {
                         return;
                     }
-                    let key_code = evt.key_code();
+                    let key_code = blinc_platform_web::input::widget_key_code(evt.key_code());
                     let shift = evt.shift_key();
                     let ctrl = evt.ctrl_key();
                     let alt = evt.alt_key();

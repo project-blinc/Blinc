@@ -154,6 +154,17 @@ pub fn convert_key_from_dom(dom_key: &str) -> Key {
     }
 }
 
+/// The key code the widgets expect for the DOM `keyCode` of a key press.
+///
+/// The widgets read the codes that the desktop runner builds. They are the DOM codes, except for
+/// Delete: the DOM says 46 and the widgets say 127.
+pub fn widget_key_code(dom_key_code: u32) -> u32 {
+    match dom_key_code {
+        46 => 127,
+        other => other,
+    }
+}
+
 fn convert_printable_char(s: &str) -> Key {
     let mut chars = s.chars();
     let first = match chars.next() {
@@ -253,12 +264,7 @@ pub fn mouse_released(button: MouseButton, x: f32, y: f32) -> InputEvent {
 
 /// Build a keyboard event with state + modifiers.
 pub fn keyboard_event(key: Key, state: KeyState, modifiers: Modifiers) -> InputEvent {
-    InputEvent::Keyboard(KeyboardEvent {
-        key,
-        state,
-        modifiers,
-        text: None,
-    })
+    InputEvent::Keyboard(KeyboardEvent::new(key, state, modifiers, None))
 }
 
 // ===========================================================================
@@ -317,6 +323,15 @@ mod tests {
         assert_eq!(convert_key_from_dom("F12"), Key::F12);
         // F1 must NOT be misclassified as Key::F + Key::Num1.
         assert_ne!(convert_key_from_dom("F1"), Key::F);
+    }
+
+    #[test]
+    fn delete_has_the_widget_code_and_other_keys_keep_the_dom_code() {
+        assert_eq!(widget_key_code(46), 127);
+        assert_eq!(widget_key_code(8), 8);
+        assert_eq!(widget_key_code(13), 13);
+        assert_eq!(widget_key_code(37), 37);
+        assert_eq!(widget_key_code(190), 190);
     }
 
     #[test]
