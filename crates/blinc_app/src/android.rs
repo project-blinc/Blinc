@@ -494,6 +494,8 @@ impl AndroidApp {
         let mut scroll_was_animating = false;
         let mut running = true;
         let mut focused = false;
+        // The scheme that the system used when the last configuration was read.
+        let mut system_scheme = blinc_theme::detect_system_color_scheme();
         // Latest keyboard inset already pushed into `windowed_ctx.keyboard_inset`.
         // The poll loop reads `PENDING_IME_INSET_PX` (set from Kotlin via the
         // `Java_com_blinc_BlincNativeBridge_nativeDispatchKeyboardInset` JNI
@@ -732,6 +734,23 @@ impl AndroidApp {
                                         needs_redraw_next_frame = true;
                                     }
                                 }
+                            }
+                        }
+
+                        MainEvent::ConfigChanged { .. } => {
+                            // The user may have switched the system between light and dark. The
+                            // theme follows a change of the system, as it does on a desktop. A
+                            // configuration change of another kind, a turn of the device, leaves
+                            // a scheme that the app set alone.
+                            let scheme = blinc_theme::detect_system_color_scheme();
+                            if scheme != system_scheme {
+                                tracing::info!("System color scheme changed to {:?}", scheme);
+                                system_scheme = scheme;
+                                if let Some(theme) = blinc_theme::ThemeState::try_get() {
+                                    theme.set_scheme(scheme);
+                                }
+                                needs_rebuild = true;
+                                needs_redraw_next_frame = true;
                             }
                         }
 
@@ -1693,6 +1712,19 @@ impl AndroidApp {
             if animations_active {
                 needs_redraw = true;
                 needs_redraw_next_frame = true;
+            }
+
+            // A change of scheme blends the colors of the old scheme into those of the new one,
+            // a step on each frame. The tree reads the colors when it is built, so each step
+            // builds it again, the one that ends the blend included, and the next frame is due
+            // until then.
+            if let Some(theme) = blinc_theme::ThemeState::try_get() {
+                let was_animating = theme.is_animating();
+                if theme.tick() || was_animating {
+                    needs_rebuild = true;
+                    needs_redraw = true;
+                    needs_redraw_next_frame = true;
+                }
             }
 
             // =========================================================

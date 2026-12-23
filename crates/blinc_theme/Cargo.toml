@@ -25,6 +25,17 @@ rustc-hash = { workspace = true }
 objc2 = { workspace = true, optional = true }
 objc2-foundation = { workspace = true, optional = true }
 
+# Android reads `Configuration.uiMode` of the activity through JNI, and iOS reads the interface
+# style of the key window from UIKit.
+[target.'cfg(target_os = "android")'.dependencies]
+jni = { workspace = true }
+ndk-context = "0.1"
+
+[target.'cfg(target_os = "ios")'.dependencies]
+objc2 = { workspace = true }
+objc2-foundation = { workspace = true }
+objc2-ui-kit = { workspace = true }
+
 # Web color-scheme detection — `window.matchMedia(...)` lives in
 # `web_sys::Window`. Pulled in only on wasm32 so non-web builds don't
 # carry the web-sys dep tree.

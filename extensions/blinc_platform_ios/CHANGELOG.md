@@ -4,6 +4,9 @@ All notable changes to `blinc_platform_ios` will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- `is_dark_mode()` returns whether the interface is dark. It always returned `false`. It reads the key window, and only the main thread can do that, so it is `false` on any other thread.
+
 ### Input
 - Native marked-text composition, candidate replacement and UTF-16 selection synchronize with Blinc editable widgets through the UIKit keyboard connection.
 

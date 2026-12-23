@@ -127,18 +127,10 @@ pub fn get_display_scale() -> f64 {
     1.0
 }
 
-/// Check if the system is in dark mode
-#[cfg(target_os = "ios")]
+/// Whether the interface is in dark mode. Only the main thread can read it, so this is `false`
+/// anywhere else. See [`blinc_theme::detect_system_color_scheme`].
 pub fn is_dark_mode() -> bool {
-    // TODO: Implement proper dark mode detection using UITraitCollection
-    // For now, default to light mode
-    false
-}
-
-/// Placeholder for non-iOS builds
-#[cfg(not(target_os = "ios"))]
-pub fn is_dark_mode() -> bool {
-    false
+    blinc_theme::detect_system_color_scheme() == blinc_theme::ColorScheme::Dark
 }
 
 /// Get the safe area insets for the key window.

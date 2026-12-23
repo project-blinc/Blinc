@@ -4,6 +4,8 @@ All notable changes to `blinc_app` will be documented in this file.
 
 ## [Unreleased]
 
+- On Android and iOS, the theme follows the system between light and dark. A cold start in dark mode used the light theme, and a change while the app ran did nothing. The Android runner reads the scheme again on `MainEvent::ConfigChanged`, and the iOS runner reads it on the display link. A scheme that the app set with `ThemeState::set_scheme` stays until the system changes. The Android activity must list `uiMode` in `android:configChanges`, as the templates do.
+
 - Breaking: `BlincConfig` is `#[non_exhaustive]`, and it has the new fields `node_table` and `motion_promotion`. A struct literal outside the crate no longer compiles. Start from `BlincConfig::default()` and set the fields that you change. A field added later is then not a breaking change.
 
 - `RenderContext::wait_for_image_decode(limit)` waits until every image that the decode worker started has finished, so a test or a tool can make an image arrive at a chosen frame without sleeping. It returns `false` if `limit` passes first.

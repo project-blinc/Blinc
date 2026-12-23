@@ -4,6 +4,9 @@ All notable changes to `blinc_theme` will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- `detect_system_color_scheme()` reads the system on Android and iOS. It always returned light there. Android reads `Configuration.uiMode` of the activity through JNI, so the activity must list `uiMode` in `android:configChanges`. iOS reads `userInterfaceStyle` of the key window, so a style that the app forces in `Info.plist` is the one reported, and a thread other than the main thread gets light.
+
 ### Added
 - `default_theme_bundle()` returns Blinc's default theme, `DefaultTheme`, which is the Universal Hybrid theme. It looks the same on every platform.
 - `MacOSTheme`, `WindowsTheme`, `LinuxTheme` and `WebTheme` build on every host. The build included each of them only on its own platform, so a test on another host had no way to render them. `platform_theme_bundle()` still picks the one for the platform the program is built for.

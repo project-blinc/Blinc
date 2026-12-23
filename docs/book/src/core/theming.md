@@ -453,8 +453,13 @@ Blinc automatically detects the system's preferred color scheme on supported pla
 | macOS | `AppleInterfaceStyle` from UserDefaults |
 | Windows | `AppsUseLightTheme` in the registry, read with `reg query`. The scheme is light when the value is missing |
 | Linux | `GTK_THEME` and the GNOME `gsettings` colour scheme; light when neither says otherwise. The XDG desktop portal is not queried, so other desktops should pass the scheme explicitly |
-| iOS | Native UITraitCollection |
-| Android | Configuration.uiMode |
+| iOS | `userInterfaceStyle` of the key window |
+| Android | `Configuration.uiMode` of the activity |
+
+On Android and iOS, the runner follows the system while the app runs. When the user switches between light and dark, the theme moves to the new scheme with the animated transition. A scheme that your app sets with `set_scheme` stays until the system changes.
+
+- On iOS, a style that the app forces with `UIUserInterfaceStyle` in `Info.plist` is the style that Blinc reads. Only the main thread can read it. Any other thread gets the light scheme.
+- On Android, the activity must list `uiMode` in `android:configChanges`, as the project templates do. Without it, Android destroys the activity when the mode changes.
 
 ### Manual Detection
 

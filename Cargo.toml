@@ -144,7 +144,7 @@ jni = "0.21"
 # Platform: iOS
 objc2 = "0.6.3"
 objc2-foundation = { version = "0.3.2", features = ["NSBundle", "NSString", "NSPathUtilities"] }
-objc2-ui-kit = { version = "0.3.2", features = ["UIScreen", "UIWindow", "UIView", "UIApplication", "UIResponder"] }
+objc2-ui-kit = { version = "0.3.2", features = ["UIScreen", "UIWindow", "UIView", "UIApplication", "UIResponder", "UITraitCollection"] }
 objc2-metal = "0.3.2"
 
 # Async runtime

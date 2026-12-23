@@ -148,6 +148,33 @@ unsafe fn lookup_extern_fn(name: &[u8]) -> Option<extern "C" fn()> {
 /// UIKit application lifecycle.
 pub struct IOSApp;
 
+/// Follow the system between light and dark, as the theme does on a desktop. The display link
+/// asks whether a frame is due on every tick, on the main thread, so this reads the interface
+/// style there, once every few ticks. A change of the system takes the theme to the new scheme and
+/// says that a frame is due. A scheme that the app set is left alone until the system changes.
+fn follow_system_color_scheme() -> bool {
+    use std::sync::atomic::AtomicU32;
+
+    const EVERY: u32 = 15;
+    static TICKS: AtomicU32 = AtomicU32::new(0);
+    static SEEN: Mutex<Option<blinc_theme::ColorScheme>> = Mutex::new(None);
+
+    if !TICKS.fetch_add(1, Ordering::Relaxed).is_multiple_of(EVERY) {
+        return false;
+    }
+    let scheme = blinc_theme::detect_system_color_scheme();
+    let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+    let previous = seen.replace(scheme);
+    if previous.is_none_or(|p| p == scheme) {
+        return false;
+    }
+    tracing::info!("System color scheme changed to {:?}", scheme);
+    if let Some(theme) = blinc_theme::ThemeState::try_get() {
+        theme.set_scheme(scheme);
+    }
+    true
+}
+
 impl IOSApp {
     /// Initialize the iOS asset loader
     fn init_asset_loader() {
@@ -463,6 +490,7 @@ impl IOSRenderContext {
     ///   tick polls `fire_long_press_timer_if_due` while the user
     ///   holds their finger still on a text input)
     pub fn needs_render(&self) -> bool {
+        let scheme_changed = follow_system_color_scheme();
         let dirty = self.ref_dirty_flag.load(Ordering::SeqCst);
         let wake_requested = self.wake_proxy.take_wake_request();
         let animations_active = self
@@ -493,7 +521,17 @@ impl IOSRenderContext {
             .as_ref()
             .is_some_and(|tree| tree.scrollbar_fade_due());
 
+        let theme_animating =
+            blinc_theme::ThemeState::try_get().is_some_and(|theme| theme.is_animating());
+        // The tree reads the theme colors when it is built, so a change of scheme and each step
+        // of the blend that follows it build it again.
+        if scheme_changed || theme_animating {
+            self.ref_dirty_flag.store(true, Ordering::SeqCst);
+        }
+
         dirty
+            || scheme_changed
+            || theme_animating
             || wake_requested
             || self.scroll_animating
             || animations_active
@@ -1316,6 +1354,12 @@ pub extern "C" fn blinc_build_frame(ctx: *mut IOSRenderContext) {
         // Tick animations
         if let Ok(sched) = ctx.animations.lock() {
             sched.tick();
+        }
+
+        // A change of scheme blends the colors of the old scheme into those of the new one, a
+        // step on each frame. `needs_render` keeps the frames coming until the blend ends.
+        if let Some(theme) = blinc_theme::ThemeState::try_get() {
+            theme.tick();
         }
 
         // Scroll momentum advances every frame, not only on frames that rebuild the tree. A
