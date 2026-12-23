@@ -64,9 +64,10 @@ fn a_shader_viewport_in_a_canvas_shows_on_every_frame() {
 fn a_particle_viewport_in_a_canvas_reaches_the_renderer_on_every_frame() {
     let mut context = super::main_text_clip_tests::context(true, 1);
     let tree = scene(|ctx, rect| {
-        let data = ParticleSystemData {
-            max_particles: 64,
-            ..Default::default()
+        let data = {
+            let mut value = ParticleSystemData::default();
+            value.max_particles = 64;
+            value
         };
         ctx.draw_particles(rect, &data);
     });

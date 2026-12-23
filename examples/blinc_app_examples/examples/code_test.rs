@@ -15,13 +15,9 @@ fn main() -> Result<()> {
         .with_max_level(tracing::Level::DEBUG)
         .init();
 
-    let config = WindowConfig {
-        title: "Code Test".to_string(),
-        width: 800,
-        height: 600,
-        resizable: true,
-        ..Default::default()
-    };
+    let config = WindowConfig::new("Code Test")
+        .size(800, 600)
+        .resizable(true);
 
     blinc_app::windowed::WindowedApp::run(config, build_ui)
 }

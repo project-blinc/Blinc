@@ -46,6 +46,7 @@ pub struct ShapeDesc {
 ///   Total: 160 bytes
 #[repr(C)]
 #[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable)]
+#[non_exhaustive]
 pub struct GpuGlassPrimitive {
     /// Bounds (x, y, width, height)
     pub bounds: [f32; 4],

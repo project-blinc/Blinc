@@ -30,15 +30,11 @@ fn main() -> Result<()> {
         )
         .init();
 
-    let config = WindowConfig {
-        title: "Blinc Styling API Demo".to_string(),
-        width: 1000,
-        height: 800,
-        resizable: true,
-        fullscreen: false,
-        animation_fps_cap: Some(30),
-        ..Default::default()
-    };
+    let config = WindowConfig::new("Blinc Styling API Demo")
+        .size(1000, 800)
+        .resizable(true)
+        .fullscreen(false)
+        .animation_fps_cap(Some(30));
 
     WindowedApp::run(config, build_ui)
 }

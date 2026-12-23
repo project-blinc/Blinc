@@ -76,13 +76,9 @@ fn main() -> Result<()> {
         )
         .init();
 
-    let config = WindowConfig {
-        title: "Router Navigation — GH #35".to_string(),
-        width: 400,
-        height: 350,
-        resizable: true,
-        ..Default::default()
-    };
+    let config = WindowConfig::new("Router Navigation — GH #35")
+        .size(400, 350)
+        .resizable(true);
 
     // GH #39 reproducer + visual check: per-route `PageTransition`
     // should make navigations visibly animate. Pre-fix, the

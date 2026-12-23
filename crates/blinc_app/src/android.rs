@@ -2071,15 +2071,16 @@ impl AndroidApp {
 
         let config = crate::BlincConfig::default();
 
-        let renderer_config = RendererConfig {
-            max_primitives: config.max_primitives,
-            max_glass_primitives: config.max_glass_primitives,
-            max_glyphs: config.max_glyphs,
-            sample_count: 1,
-            texture_format: None,
-            unified_text_rendering: true,
-            pipeline_cache_path,
-            ..RendererConfig::default()
+        let renderer_config = {
+            let mut value = RendererConfig::default();
+            value.max_primitives = config.max_primitives;
+            value.max_glass_primitives = config.max_glass_primitives;
+            value.max_glyphs = config.max_glyphs;
+            value.sample_count = 1;
+            value.texture_format = None;
+            value.unified_text_rendering = true;
+            value.pipeline_cache_path = pipeline_cache_path;
+            value
         };
 
         // Create instance with Vulkan backend

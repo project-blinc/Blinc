@@ -21,13 +21,9 @@ fn main() -> Result<()> {
         )
         .init();
 
-    let config = WindowConfig {
-        title: "Emoji & HTML Entities Demo".to_string(),
-        width: 900,
-        height: 800,
-        resizable: true,
-        ..Default::default()
-    };
+    let config = WindowConfig::new("Emoji & HTML Entities Demo")
+        .size(900, 800)
+        .resizable(true);
 
     blinc_app::windowed::WindowedApp::run(config, build_ui)
 }

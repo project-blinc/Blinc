@@ -116,6 +116,7 @@ impl From<SolidMaterial> for Material {
 ///
 /// Creates a frosted glass effect similar to macOS vibrancy or iOS blur.
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct GlassMaterial {
     /// Blur intensity (0-50, default 20)
     pub blur: f32,

@@ -59,9 +59,10 @@ where
     F: FnMut(&mut WindowedContext) -> E + 'static,
     E: ElementBuilder + 'static,
 {
-    let config = WindowConfig {
-        title: title.to_string(),
-        ..Default::default()
+    let config = {
+        let mut value = WindowConfig::default();
+        value.title = title.to_string();
+        value
     };
     WindowedApp::run(config, ui_builder)
 }

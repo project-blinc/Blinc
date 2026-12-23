@@ -100,6 +100,7 @@ impl StableNodeId {
 /// This allows Taffy to call back and measure text with the actual
 /// available width, enabling proper multi-line height calculation.
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct TextMeasureContext {
     /// The text content to measure
     pub content: String,
@@ -122,6 +123,25 @@ pub struct TextMeasureContext {
     pub font_weight: u16,
     /// Whether text is italic
     pub italic: bool,
+}
+
+impl TextMeasureContext {
+    /// A context for `content` at `font_size`, in the system font at normal weight, with a line
+    /// height of 1.2, no extra spacing and no wrapping.
+    pub fn new(content: impl Into<String>, font_size: f32) -> Self {
+        Self {
+            content: content.into(),
+            font_size,
+            line_height: 1.2,
+            letter_spacing: 0.0,
+            word_spacing: 0.0,
+            wrap: false,
+            font_name: None,
+            generic_font: crate::div::GenericFont::System,
+            font_weight: 400,
+            italic: false,
+        }
+    }
 }
 
 /// Half the leading of one line: the space the line box adds above the

@@ -18,13 +18,9 @@ fn main() -> Result<()> {
         .with_max_level(tracing::Level::INFO)
         .init();
 
-    let config = WindowConfig {
-        title: "Image Layer Test".to_string(),
-        width: 800,
-        height: 600,
-        resizable: true,
-        ..Default::default()
-    };
+    let config = WindowConfig::new("Image Layer Test")
+        .size(800, 600)
+        .resizable(true);
 
     blinc_app::windowed::WindowedApp::run(config, build_ui)
 }

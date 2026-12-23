@@ -96,6 +96,7 @@ pub enum AnimationFps {
 
 /// Window configuration
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct WindowConfig {
     /// Window title
     pub title: String,

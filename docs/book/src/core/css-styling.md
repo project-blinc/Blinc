@@ -1537,10 +1537,7 @@ the result into the existing tree. If your build function does not read
 build.
 
 ```rust
-let config = WindowConfig {
-    rebuild_on_resize: false,
-    ..Default::default()
-};
+let config = WindowConfig::default().rebuild_on_resize(false);
 ```
 
 With this option, Blinc updates the root size and runs layout on the existing

@@ -88,12 +88,7 @@ fn main() -> Result<()> {
         )
         .init();
 
-    let config = WindowConfig {
-        title: "Canvas Kit Demo".to_string(),
-        width: 900,
-        height: 700,
-        ..Default::default()
-    };
+    let config = WindowConfig::new("Canvas Kit Demo").size(900, 700);
 
     blinc_app::windowed::WindowedApp::run(config, build_ui)
 }

@@ -203,12 +203,7 @@ fn main() -> Result<()> {
         .with_max_level(tracing::Level::INFO)
         .init();
 
-    let config = WindowConfig {
-        title: "KHR_texture_transform — marble_cliff_02".to_string(),
-        width: 960,
-        height: 720,
-        ..Default::default()
-    };
+    let config = WindowConfig::new("KHR_texture_transform — marble_cliff_02").size(960, 720);
     blinc_app::windowed::WindowedApp::run(config, build_ui)
 }
 

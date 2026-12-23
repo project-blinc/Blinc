@@ -50,6 +50,7 @@ pub enum LineBreakMode {
 
 /// Options for text layout
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct LayoutOptions {
     /// Maximum width for line wrapping (None = no wrapping)
     pub max_width: Option<f32>,

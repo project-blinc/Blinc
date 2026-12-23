@@ -13,25 +13,22 @@ pub(super) struct Painted {
 }
 
 fn background_only(props: &KeyframeProperties) -> bool {
-    props.background_color.is_some()
-        && KeyframeProperties {
-            background_color: None,
-            ..props.clone()
-        } == KeyframeProperties::default()
+    let mut rest = props.clone();
+    rest.background_color = None;
+    props.background_color.is_some() && rest == KeyframeProperties::default()
 }
 
 /// A background that changes along with a move, a scale or a turn, and nothing else.
 fn background_and_pose(props: &KeyframeProperties) -> bool {
-    background_only(&KeyframeProperties {
-        translate_x: None,
-        translate_y: None,
-        scale_x: None,
-        scale_y: None,
-        rotate: None,
-        skew_x: None,
-        skew_y: None,
-        ..props.clone()
-    })
+    let mut rest = props.clone();
+    rest.translate_x = None;
+    rest.translate_y = None;
+    rest.scale_x = None;
+    rest.scale_y = None;
+    rest.rotate = None;
+    rest.skew_x = None;
+    rest.skew_y = None;
+    background_only(&rest)
 }
 
 impl RenderTree {

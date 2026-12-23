@@ -137,11 +137,9 @@ fn a_run_of_emoji_wraps_by_the_advance_it_is_drawn_with() {
     }
 
     let engine = TextLayoutEngine::new();
-    let opts = LayoutOptions {
-        max_width: Some(40.0),
-        line_break: blinc_text::LineBreakMode::Character,
-        ..LayoutOptions::default()
-    };
+    let mut opts = LayoutOptions::default();
+    opts.max_width = Some(40.0);
+    opts.line_break = blinc_text::LineBreakMode::Character;
     let with = engine.layout_with_fallbacks(&text, &primary, SIZE, &opts, &faces);
     let without = engine.layout(&text, &primary, SIZE, &opts);
 

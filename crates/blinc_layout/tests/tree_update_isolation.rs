@@ -188,9 +188,10 @@ fn handles_keep_their_tree_namespace_when_local_ids_match() {
     let first = RenderTree::from_element(&div().id("card").opacity(0.2));
     let mut second = RenderTree::from_element(&div().id("card").opacity(0.8));
     let handle = ElementHandle::<()>::new("card", second.element_registry().clone());
-    let props = blinc_layout::element::RenderProps {
-        opacity: 0.4,
-        ..Default::default()
+    let props = {
+        let mut value = blinc_layout::element::RenderProps::default();
+        value.opacity = 0.4;
+        value
     };
     handle.mark_visual_dirty(props);
     assert!(first.take_pending_property_updates().is_empty());

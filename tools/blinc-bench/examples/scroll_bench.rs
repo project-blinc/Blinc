@@ -92,12 +92,8 @@ fn main() -> Result<()> {
         )
         .init();
 
-    let config = WindowConfig {
-        title: format!("Scroll bench: {} rows, {}", rows(), mode()),
-        width: 480,
-        height: 800,
-        ..Default::default()
-    };
+    let config =
+        WindowConfig::new(format!("Scroll bench: {} rows, {}", rows(), mode())).size(480, 800);
     blinc_app::windowed::WindowedApp::run(config, build_ui)
 }
 

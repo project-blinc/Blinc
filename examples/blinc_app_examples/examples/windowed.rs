@@ -23,13 +23,9 @@ fn main() -> Result<()> {
         .init();
 
     // Configure the window
-    let config = WindowConfig {
-        title: "Blinc Windowed Example".to_string(),
-        width: 800,
-        height: 600,
-        resizable: true,
-        ..Default::default()
-    };
+    let config = WindowConfig::new("Blinc Windowed Example")
+        .size(800, 600)
+        .resizable(true);
 
     // Run the windowed application
     // Note: State is managed at the component level using keyed use_state

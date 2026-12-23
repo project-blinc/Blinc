@@ -29,13 +29,7 @@ use blinc_app::prelude::*;
 use blinc_app::windowed::{WindowedApp, WindowConfig};
 
 fn main() -> Result<()> {
-    let config = WindowConfig {
-        title: "My App".to_string(),
-        width: 800,
-        height: 600,
-        resizable: true,
-        ..Default::default()
-    };
+    let config = WindowConfig::new("My App").size(800, 600).resizable(true);
 
     WindowedApp::run(config, |ctx| build_ui(ctx))
 }
@@ -83,20 +77,13 @@ fn main() {
 ## Window Configuration
 
 ```rust
-let config = WindowConfig {
-    title: "My App".to_string(),
-    width: 1024,
-    height: 768,
-    min_width: Some(400),
-    min_height: Some(300),
-    max_width: None,
-    max_height: None,
-    resizable: true,
-    decorations: true,
-    transparent: false,
-    always_on_top: false,
-    ..Default::default()
-};
+let config = WindowConfig::new("My App")
+    .size(1024, 768)
+    .min_size(400, 300)
+    .resizable(true)
+    .decorations(true)
+    .transparent(false)
+    .always_on_top(false);
 ```
 
 ## Font Loading

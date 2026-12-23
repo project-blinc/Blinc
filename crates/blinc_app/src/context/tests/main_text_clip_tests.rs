@@ -9,10 +9,11 @@ pub(super) fn context(unified: bool, samples: u32) -> RenderContext {
         blinc_theme::HybridTheme::bundle(),
         blinc_theme::ColorScheme::Light,
     );
-    let renderer = pollster::block_on(GpuRenderer::new(blinc_gpu::RendererConfig {
-        sample_count: 1,
-        unified_text_rendering: unified,
-        ..Default::default()
+    let renderer = pollster::block_on(GpuRenderer::new({
+        let mut value = blinc_gpu::RendererConfig::default();
+        value.sample_count = 1;
+        value.unified_text_rendering = unified;
+        value
     }))
     .expect("offscreen GPU required");
     let device = renderer.device_arc();
@@ -190,9 +191,10 @@ fn main_text_clip_glass_and_foreground_effects_restore_owned_rows() {
                                     ctx.fill_rect(
                                         Rect::new(400.0, 400.0, 20.0, 20.0),
                                         CornerRadius::ZERO,
-                                        Brush::Glass(GlassStyle {
-                                            simple: true,
-                                            ..Default::default()
+                                        Brush::Glass({
+                                            let mut value = GlassStyle::default();
+                                            value.simple = true;
+                                            value
                                         }),
                                     );
                                 }

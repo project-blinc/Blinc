@@ -30,13 +30,9 @@ fn main() -> Result<()> {
         )
         .init();
 
-    let config = WindowConfig {
-        title: "Carousel Demo - Selector API".to_string(),
-        width: 600,
-        height: 800,
-        resizable: true,
-        ..Default::default()
-    };
+    let config = WindowConfig::new("Carousel Demo - Selector API")
+        .size(600, 800)
+        .resizable(true);
 
     blinc_app::windowed::WindowedApp::run(config, build_ui)
 }

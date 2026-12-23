@@ -314,13 +314,9 @@ fn main() -> Result<()> {
         .with_max_level(tracing::Level::INFO)
         .init();
 
-    let config = WindowConfig {
-        title: "glTF Animation Demo — buster_drone".to_string(),
-        width: 1024,
-        height: 768,
-        animation_fps_cap: Some(120),
-        ..Default::default()
-    };
+    let config = WindowConfig::new("glTF Animation Demo — buster_drone")
+        .size(1024, 768)
+        .animation_fps_cap(Some(120));
 
     blinc_app::windowed::WindowedApp::run(config, build_ui)
 }

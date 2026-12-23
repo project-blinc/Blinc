@@ -38,6 +38,7 @@ pub struct PathBatch {
 
 /// Batch of GPU primitives for efficient rendering
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct PrimitiveBatch {
     /// Paired stream captures, joined before native dispatch.
     pub cross_stream_groups: super::cross_stream::CrossStreamGroups,
@@ -93,6 +94,7 @@ pub struct RetainedImage {
 
 /// An ordered raw upload or retained texture draw.
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct DynamicImage {
     /// Local paint cursor, or None for an explicitly separate legacy draw.
     pub paint_order: Option<ImagePaintOrder>,

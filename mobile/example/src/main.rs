@@ -641,12 +641,7 @@ fn main() -> Result<()> {
         .with_max_level(tracing::Level::INFO)
         .init();
 
-    let config = WindowConfig {
-        title: "Blinc Mobile Example".to_string(),
-        width: 400,
-        height: 700,
-        ..Default::default()
-    };
+    let config = WindowConfig::new("Blinc Mobile Example").size(400, 700);
 
     WindowedApp::run_with_theme(
         config,

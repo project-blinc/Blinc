@@ -22,13 +22,9 @@ fn main() -> Result<()> {
         .with_max_level(tracing::Level::INFO)
         .init();
 
-    let config = WindowConfig {
-        title: "Code Element Demo".to_string(),
-        width: 1000,
-        height: 800,
-        resizable: true,
-        ..Default::default()
-    };
+    let config = WindowConfig::new("Code Element Demo")
+        .size(1000, 800)
+        .resizable(true);
 
     blinc_app::windowed::WindowedApp::run(config, build_ui)
 }

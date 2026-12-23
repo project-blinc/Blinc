@@ -105,14 +105,10 @@ fn main() -> Result<()> {
         )
         .init();
 
-    let config = WindowConfig {
-        title: "SVG Animation Demo".to_string(),
-        width: 1100,
-        height: 800,
-        resizable: true,
-        fullscreen: false,
-        ..Default::default()
-    };
+    let config = WindowConfig::new("SVG Animation Demo")
+        .size(1100, 800)
+        .resizable(true)
+        .fullscreen(false);
 
     WindowedApp::run(config, build_ui)
 }

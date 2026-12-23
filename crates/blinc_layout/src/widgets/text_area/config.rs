@@ -4,6 +4,7 @@ use super::*;
 
 /// TextArea configuration
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct TextAreaConfig {
     /// Placeholder text shown when empty
     pub placeholder: String,

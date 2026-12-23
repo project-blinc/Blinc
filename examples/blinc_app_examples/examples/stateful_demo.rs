@@ -39,13 +39,9 @@ fn main() -> Result<()> {
         .with_max_level(tracing::Level::INFO)
         .init();
 
-    let config = WindowConfig {
-        title: "Stateful + Signal-bound Demo".to_string(),
-        width: 900,
-        height: 800,
-        resizable: true,
-        ..Default::default()
-    };
+    let config = WindowConfig::new("Stateful + Signal-bound Demo")
+        .size(900, 800)
+        .resizable(true);
 
     WindowedApp::run_with_theme(
         config,

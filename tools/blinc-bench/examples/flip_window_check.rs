@@ -114,16 +114,17 @@ fn main() -> Result<()> {
         )
         .init();
 
-    let config = WindowConfig {
-        title: format!("FLIP check: {} tiles, {}", tiles(), mode()),
-        width: 480,
-        height: 40 + tiles() as u32 * 46 + 60,
-        position: std::env::var("POS").ok().and_then(|v| {
+    let config = {
+        let mut value = WindowConfig::default();
+        value.title = format!("FLIP check: {} tiles, {}", tiles(), mode());
+        value.width = 480;
+        value.height = 40 + tiles() as u32 * 46 + 60;
+        value.position = std::env::var("POS").ok().and_then(|v| {
             let (x, y) = v.split_once(',')?;
             Some((x.parse().ok()?, y.parse().ok()?))
-        }),
-        maximized: flag("MAX"),
-        ..Default::default()
+        });
+        value.maximized = flag("MAX");
+        value
     };
     WindowedApp::run(config, build_ui)
 }

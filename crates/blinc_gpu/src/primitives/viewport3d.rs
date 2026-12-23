@@ -86,6 +86,7 @@ pub struct Viewport3D {
 
 /// GPU particle viewport for rendering particle systems
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct ParticleViewport3D {
     /// Identity of the system across frames
     pub id: u64,

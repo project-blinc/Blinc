@@ -85,13 +85,13 @@ fn main() -> Result<()> {
             std::process::exit(0);
         });
     }
-    let config = WindowConfig {
-        title: format!("CSS check: {} cards, {}", number("CARDS", 140.0), mode()),
-        width: 720,
-        height: 480,
-        animation_fps_cap: std::env::var("FPS_CAP").ok().and_then(|v| v.parse().ok()),
-        ..Default::default()
-    };
+    let config = WindowConfig::new(format!(
+        "CSS check: {} cards, {}",
+        number("CARDS", 140.0),
+        mode()
+    ))
+    .size(720, 480)
+    .animation_fps_cap(std::env::var("FPS_CAP").ok().and_then(|v| v.parse().ok()));
     WindowedApp::run(config, build_ui)
 }
 

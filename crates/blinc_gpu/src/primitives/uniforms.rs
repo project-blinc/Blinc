@@ -38,6 +38,7 @@ impl Uniforms {
 /// Uniform buffer for glass shader
 #[repr(C)]
 #[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable)]
+#[non_exhaustive]
 pub struct GlassUniforms {
     pub viewport_size: [f32; 2],
     pub time: f32,
@@ -96,6 +97,7 @@ pub struct CompositeUniforms {
 ///   Total: 128 bytes
 #[repr(C)]
 #[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable)]
+#[non_exhaustive]
 pub struct LayerCompositeUniforms {
     /// Source rectangle in layer texture (x, y, width, height) - normalized 0-1
     pub source_rect: [f32; 4],

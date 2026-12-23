@@ -478,6 +478,7 @@ impl AnimatedRenderBounds {
 
 /// Which properties to animate
 #[derive(Clone, Debug, Default)]
+#[non_exhaustive]
 pub struct AnimateProperties {
     /// Animate x, y position
     pub position: bool,

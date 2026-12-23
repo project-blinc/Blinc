@@ -21,12 +21,7 @@ pub fn theme_bundle() -> ThemeBundle {
 #[cfg(not(target_arch = "wasm32"))]
 fn main() -> Result<()> {
     WindowedApp::run_with_theme(
-        WindowConfig {
-            title: "CN Time and Colour Pickers".into(),
-            width: 880,
-            height: 640,
-            ..Default::default()
-        },
+        WindowConfig::new("CN Time and Colour Pickers").size(880, 640),
         theme_bundle(),
         blinc_theme::detect_system_color_scheme(),
         build_ui,

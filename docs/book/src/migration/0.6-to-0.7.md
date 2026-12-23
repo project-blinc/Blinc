@@ -44,3 +44,67 @@ another width wraps differently than in 0.6. Give the parent the width the edito
 `NotchRenderData` is removed. A `Notch` is a `Div` element whose `RenderProps::notch` holds its
 outline, so code that matched on it as a canvas needs no change, and a stylesheet rule on its
 class now sets its fill, border, radius and shadow.
+
+## Struct literals
+
+A struct that gained fields since 0.6 is `#[non_exhaustive]`, so a later release can add a field
+without a break. Outside its own crate, you cannot build such a struct with a literal, not even with
+`..Default::default()`. Start from `default()` or a constructor, and assign the fields. A pattern
+that destructures one of these structs needs a `..` at the end.
+
+```rust
+// 0.6
+let options = LayoutOptions {
+    word_spacing: 2.0,
+    ..Default::default()
+};
+
+// 0.7
+let mut options = LayoutOptions::default();
+options.word_spacing = 2.0;
+```
+
+These structs are affected:
+
+- `blinc_css`: `ElementStyle` and `GlassMaterial`.
+- `blinc_layout`: `RenderProps`, `MotionBindings`, `CodeConfig`, `TextInputConfig`,
+  `TextAreaConfig`, `ImageRenderInfo`, `ImageData`, `CompositeBindingMeta`, `TextMeasureContext`,
+  `PendingSubtreeRebuild`, `AnimateProperties`, `CenterPeak`, `CanvasPaintRecord` and
+  `EventContext`.
+- `blinc_animation`: `KeyframeProperties`.
+- `blinc_core`: `GlassStyle` and `ParticleSystemData`.
+- `blinc_platform`: `WindowConfig` and `KeyboardEvent`.
+- `blinc_text`: `LayoutOptions`.
+- `blinc_app`: `BlincConfig`.
+- `blinc_gpu`: `GlassUniforms`, `LayerCompositeUniforms`, `DynamicImage`, `RendererConfig`,
+  `PrimitiveBatch`, `ParticleViewport3D`, `GpuPrimitive` and `GpuGlassPrimitive`.
+
+A window is built with the builder of `WindowConfig`. The builder has a method for every field.
+
+```rust
+// 0.6
+let config = WindowConfig {
+    title: "My app".to_string(),
+    width: 800,
+    height: 600,
+    ..Default::default()
+};
+
+// 0.7
+let config = WindowConfig::new("My app").size(800, 600);
+```
+
+Three types have a new constructor, because they have no useful `Default`:
+`KeyboardEvent::new(key, state, modifiers, text)`, `TextMeasureContext::new(content, font_size)`
+and `CompositeBindingMeta::new(dynamic_batch, primitive_range)`. `GlassMaterial` has builder
+methods, such as `GlassMaterial::new().blur(12.0)`.
+
+## Other changes that need a code change
+
+- `blinc_platform_desktop::input::convert_keyboard_event` takes the text of the key press as a
+  fourth parameter.
+- A `match` on `ElementState` or `SideLength` needs arms for their new variants.
+- `GpuRenderer::apply_blur` takes a `BlurQuality` in place of a pass count, and the `fuchsia`
+  feature of `blinc_gpu` is removed.
+
+The `CHANGELOG.md` of each crate lists the other breaking changes.

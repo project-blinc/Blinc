@@ -5283,19 +5283,15 @@ fn main() -> blinc_app::Result<()> {
         )
         .init();
 
-    let config = WindowConfig {
-        title: "Node Editor Demo".to_string(),
-        width: 1100,
-        height: 720,
+    let config = WindowConfig::new("Node Editor Demo")
+        .size(1100, 720)
         // Cap animation-driven redraws at 30 fps. The edge-state
         // shimmer / pulse don't need vsync to read smoothly, and
         // without this the FpsAdapter ramps up to 120 fps under
         // continuous animation — pinning ~40% CPU in debug. A
         // fixed cap disables the adaptive ramp.
-        // animation_fps_cap: Some(30),
-        animation_fps: AnimationFps::Adaptive,
-        ..Default::default()
-    };
+        // .animation_fps_cap(Some(30))
+        .animation_fps(AnimationFps::Adaptive);
 
     // Use the Hybrid Universal bundle in dark mode — gives us the
     // ShapeTokens + multi-layer shadows the editor consumes.

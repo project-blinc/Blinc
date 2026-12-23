@@ -7,10 +7,11 @@ fn draw(p: &mut GpuPaintContext<'_>, nested: bool) {
     p.fill_rect(
         Rect::new(10.0, 10.0, 120.0, 100.0),
         CornerRadius::ZERO,
-        Brush::Glass(GlassStyle {
-            simple: true,
-            depth: u32::from(nested),
-            ..Default::default()
+        Brush::Glass({
+            let mut value = GlassStyle::default();
+            value.simple = true;
+            value.depth = u32::from(nested);
+            value
         }),
     );
 }

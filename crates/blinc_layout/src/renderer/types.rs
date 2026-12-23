@@ -207,6 +207,7 @@ pub struct SvgData {
 
 /// Image data for rendering
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct ImageData {
     /// Image source (file path, URL, or base64 data)
     pub source: String,

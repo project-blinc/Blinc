@@ -28,13 +28,9 @@ fn main() -> Result<()> {
         .expect("compile");
 
     WindowedApp::run(
-        WindowConfig {
-            title: "Blinc DSL — Reactive bindings".to_string(),
-            width: 720,
-            height: 560,
-            resizable: true,
-            ..Default::default()
-        },
+        WindowConfig::new("Blinc DSL — Reactive bindings")
+            .size(720, 560)
+            .resizable(true),
         move |ctx| {
             div()
                 .w(ctx.width)

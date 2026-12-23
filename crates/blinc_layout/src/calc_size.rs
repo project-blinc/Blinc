@@ -416,10 +416,11 @@ mod tests {
     fn a_div_styled_with_a_share_of_the_parent_takes_it() {
         use crate::element_style::ElementStyle;
 
-        let style = ElementStyle {
-            width: Some(StyleDimension::Calc(calc(1.0, -40.0))),
-            height: Some(StyleDimension::Calc(calc(0.5, 0.0))),
-            ..Default::default()
+        let style = {
+            let mut value = ElementStyle::default();
+            value.width = Some(StyleDimension::Calc(calc(1.0, -40.0)));
+            value.height = Some(StyleDimension::Calc(calc(0.5, 0.0)));
+            value
         };
         let mut boxed = div().id("box");
         boxed.set_style(&style);
@@ -434,10 +435,11 @@ mod tests {
     fn styled_page(width_px: f32, max_px: f32) -> crate::div::Div {
         use crate::element_style::ElementStyle;
 
-        let style = ElementStyle {
-            width: Some(StyleDimension::Calc(calc(1.0, width_px))),
-            max_width: Some(StyleDimension::Calc(calc(1.0, max_px))),
-            ..Default::default()
+        let style = {
+            let mut value = ElementStyle::default();
+            value.width = Some(StyleDimension::Calc(calc(1.0, width_px)));
+            value.max_width = Some(StyleDimension::Calc(calc(1.0, max_px)));
+            value
         };
         let mut boxed = div().id("box").h(20.0);
         boxed.set_style(&style);
@@ -475,10 +477,11 @@ mod tests {
         use crate::element_style::{ElementStyle, SideLength, SpacingRect};
 
         let side = SideLength::Calc(calc(0.1, px));
-        let style = ElementStyle {
-            padding: Some(SpacingRect::of(side, side, side, side)),
-            gap: Some(side),
-            ..Default::default()
+        let style = {
+            let mut value = ElementStyle::default();
+            value.padding = Some(SpacingRect::of(side, side, side, side));
+            value.gap = Some(side);
+            value
         };
         let mut boxed = div().id("box").child(div().id("child").w(10.0).h(10.0));
         boxed.set_style(&style);
@@ -489,9 +492,10 @@ mod tests {
     fn a_div_styled_with_a_calc_gap_takes_it() {
         use crate::element_style::{ElementStyle, SideLength};
 
-        let style = ElementStyle {
-            gap: Some(SideLength::Calc(calc(0.1, 4.0))),
-            ..Default::default()
+        let style = {
+            let mut value = ElementStyle::default();
+            value.gap = Some(SideLength::Calc(calc(0.1, 4.0)));
+            value
         };
         let mut boxed = div()
             .id("box")

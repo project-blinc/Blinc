@@ -675,6 +675,10 @@ fn format_fallback_title(stem: &str) -> String {
 /// `resizable` is explicitly `false` — when `true` (or defaulted),
 /// the canvas should fill the viewport like a normal web page.
 fn extract_window_size(source: &str) -> Option<(u32, u32)> {
+    // The builder form: `WindowConfig::new(..).size(w, h).resizable(false)`.
+    if let Some(chain_start) = source.find("WindowConfig::new(") {
+        return extract_builder_window_size(&source[chain_start..]);
+    }
     // Find the WindowConfig block
     let config_start = source.find("WindowConfig")?;
     let block = &source[config_start..];
@@ -704,6 +708,22 @@ fn extract_window_size(source: &str) -> Option<(u32, u32)> {
     }
 
     match (width, height) {
+        (Some(w), Some(h)) if w > 0 && h > 0 => Some((w, h)),
+        _ => None,
+    }
+}
+
+/// Read the size of a `WindowConfig::new(..)` chain, which ends at the first `;`. As with the
+/// literal form, only a window that is not resizable has a fixed size.
+fn extract_builder_window_size(chain: &str) -> Option<(u32, u32)> {
+    let chain = chain.split(';').next()?;
+    let compact: String = chain.chars().filter(|c| !c.is_whitespace()).collect();
+    if !compact.contains(".resizable(false)") {
+        return None;
+    }
+    let args = compact.split(".size(").nth(1)?.split(')').next()?;
+    let (width, height) = args.split_once(',')?;
+    match (width.parse::<u32>().ok(), height.parse::<u32>().ok()) {
         (Some(w), Some(h)) if w > 0 && h > 0 => Some((w, h)),
         _ => None,
     }
@@ -2696,5 +2716,24 @@ fn main() {
 
     if !failed.is_empty() || !build_failures.is_empty() {
         std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod window_size_tests {
+    use super::extract_window_size;
+
+    #[test]
+    fn a_fixed_size_builder_window_has_its_size() {
+        let source = "let config = WindowConfig::new(\"Demo\")\n    .size(400, 300)\n    .resizable(false);\nrun(config);";
+        assert_eq!(extract_window_size(source), Some((400, 300)));
+    }
+
+    #[test]
+    fn a_resizable_builder_window_has_no_fixed_size() {
+        let source = "let config = WindowConfig::new(\"Demo\").size(400, 300).resizable(true);";
+        assert_eq!(extract_window_size(source), None);
+        let source = "let config = WindowConfig::new(\"Demo\").size(400, 300);";
+        assert_eq!(extract_window_size(source), None);
     }
 }

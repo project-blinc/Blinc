@@ -111,13 +111,14 @@ mod macos {
     pub fn run() {
         let event_loop = DesktopPlatform::new()
             .unwrap()
-            .create_event_loop_with_config(WindowConfig {
-                title: "Blinc native accessibility probe".into(),
-                visible: false,
-                active: false,
-                width: 400,
-                height: 300,
-                ..Default::default()
+            .create_event_loop_with_config({
+                let mut value = WindowConfig::default();
+                value.title = "Blinc native accessibility probe".into();
+                value.visible = false;
+                value.active = false;
+                value.width = 400;
+                value.height = 300;
+                value
             })
             .unwrap();
         event_loop.run(|event, window| {

@@ -17,10 +17,7 @@ fn main() -> Result<()> {
     "#,
     );
     WindowedApp::run_with_theme(
-        WindowConfig {
-            title: "My Blinc app".into(),
-            ..Default::default()
-        },
+        WindowConfig::new("My Blinc app"),
         theme,
         ColorScheme::Dark,
         |ctx| {

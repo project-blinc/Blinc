@@ -92,6 +92,7 @@ impl std::error::Error for RendererError {}
 
 /// Configuration for creating a renderer
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct RendererConfig {
     /// Maximum number of primitives per batch
     pub max_primitives: usize,

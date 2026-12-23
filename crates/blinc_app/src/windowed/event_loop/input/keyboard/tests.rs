@@ -173,12 +173,7 @@ fn platform_text_and_option_characters_survive_unhandled_key_presses() {
         ),
         (Key::Char('漢'), "漢", Modifiers::default()),
     ] {
-        let event = KeyboardEvent {
-            key,
-            text: Some(text.into()),
-            modifiers,
-            state: KeyState::Pressed,
-        };
+        let event = KeyboardEvent::new(key, KeyState::Pressed, modifiers, Some(text.into()));
         let mut events = Vec::new();
         queue_key_press(
             &mut events,
@@ -345,16 +340,16 @@ fn altgr_text_in_code_does_not_trigger_ctrl_shortcuts() {
 #[test]
 fn ctrl_alt_text_requires_printable_platform_output() {
     use blinc_platform::{KeyState, KeyboardEvent, Modifiers};
-    let mut event = KeyboardEvent {
-        key: Key::A,
-        state: KeyState::Pressed,
-        modifiers: Modifiers {
+    let mut event = KeyboardEvent::new(
+        Key::A,
+        KeyState::Pressed,
+        Modifiers {
             ctrl: true,
             alt: true,
             ..Default::default()
         },
-        text: None,
-    };
+        None,
+    );
     assert_eq!(super::key_char(&event), None);
     event.text = Some("ą".into());
     assert_eq!(super::key_char(&event), Some('ą'));

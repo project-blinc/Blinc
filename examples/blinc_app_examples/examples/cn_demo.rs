@@ -57,18 +57,14 @@ fn main() -> Result<()> {
         // .with_env_filter("blinc_layout::event_dispatch=debug")
         .init();
 
-    let config = WindowConfig {
-        title: "blinc_cn Components Demo".to_string(),
-        width: 900,
-        height: 900,
-        resizable: true,
-        fullscreen: false,
-        animation_fps_cap: None,
-        max_frame_latency: 2,
+    let config = WindowConfig::new("blinc_cn Components Demo")
+        .size(900, 900)
+        .resizable(true)
+        .fullscreen(false)
+        .animation_fps_cap(None)
+        .max_frame_latency(2)
         // The build reads no size: the root fills the window, and the page padding is CSS.
-        rebuild_on_resize: false,
-        ..Default::default()
-    };
+        .rebuild_on_resize(false);
 
     WindowedApp::run_with_theme(
         config,

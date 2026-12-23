@@ -32,9 +32,10 @@ fn each_separator_adds_the_spacing_to_what_is_measured_and_drawn() {
 
     let mut renderer = TextRenderer::new();
     let mut last_x = |word_spacing: f32| {
-        let options = LayoutOptions {
-            word_spacing,
-            ..LayoutOptions::default()
+        let options = {
+            let mut value = LayoutOptions::default();
+            value.word_spacing = word_spacing;
+            value
         };
         renderer
             .prepare_text_with_style(

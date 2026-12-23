@@ -177,14 +177,10 @@ fn main() -> Result<()> {
         .with_max_level(tracing::Level::INFO)
         .init();
 
-    let config = WindowConfig {
-        title: "Blinc Sortable Demo".to_string(),
-        width: 900,
-        height: 850,
-        resizable: true,
-        fullscreen: false,
-        ..Default::default()
-    };
+    let config = WindowConfig::new("Blinc Sortable Demo")
+        .size(900, 850)
+        .resizable(true)
+        .fullscreen(false);
 
     WindowedApp::run(config, build_ui)
 }

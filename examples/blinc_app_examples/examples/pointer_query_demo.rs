@@ -127,14 +127,10 @@ fn main() -> Result<()> {
         )
         .init();
 
-    let config = WindowConfig {
-        title: "Pointer Query Demo".to_string(),
-        width: 1200,
-        height: 800,
-        resizable: true,
-        fullscreen: false,
-        ..Default::default()
-    };
+    let config = WindowConfig::new("Pointer Query Demo")
+        .size(1200, 800)
+        .resizable(true)
+        .fullscreen(false);
 
     WindowedApp::run(config, build_ui)
 }

@@ -139,9 +139,10 @@ fn cached_text_clip_glass_layers_restore_walker_rows() {
                         ctx.fill_rect(
                             Rect::new(400.0, 400.0, 20.0, 20.0),
                             CornerRadius::ZERO,
-                            Brush::Glass(GlassStyle {
-                                simple: true,
-                                ..Default::default()
+                            Brush::Glass({
+                                let mut value = GlassStyle::default();
+                                value.simple = true;
+                                value
                             }),
                         );
                     }

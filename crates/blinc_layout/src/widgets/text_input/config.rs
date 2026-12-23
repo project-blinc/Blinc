@@ -6,6 +6,7 @@
 use super::*;
 
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct TextInputConfig {
     pub width: f32,
     pub height: f32,

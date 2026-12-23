@@ -831,10 +831,8 @@ impl RenderTree {
                     if props.background_color.is_some()
                         && let Some(mut render_node) = self.render_nodes.get_mut(&node_id)
                     {
-                        let fill = blinc_animation::KeyframeProperties {
-                            background_color: props.background_color,
-                            ..Default::default()
-                        };
+                        let mut fill = blinc_animation::KeyframeProperties::default();
+                        fill.background_color = props.background_color;
                         Self::apply_keyframe_props_to_render(&mut render_node.props, &fill);
                     }
                     continue;
@@ -878,12 +876,10 @@ impl RenderTree {
             || props.rotate.is_some();
         // The same properties the bake takes, and a turn as well, which rows apply and a blit
         // does not.
-        let without_turn = blinc_animation::KeyframeProperties {
-            rotate: None,
-            // Something the bake takes, so that a turn alone is not an empty set.
-            translate_x: props.translate_x.or(Some(0.0)),
-            ..props.clone()
-        };
+        let mut without_turn = props.clone();
+        without_turn.rotate = None;
+        // Something the bake takes, so that a turn alone is not an empty set.
+        without_turn.translate_x = props.translate_x.or(Some(0.0));
         // A group keeps its opacity command; a single primitive takes its alpha.
         let fades = props.opacity.is_some();
         if !(moves || fades)
@@ -2048,18 +2044,7 @@ impl RenderTree {
         } else if has_backdrop {
             let existing = match &props.material {
                 Some(Material::Glass(g)) => g.clone(),
-                _ => GlassMaterial {
-                    blur: 0.0,
-                    tint: blinc_core::Color::rgba(1.0, 1.0, 1.0, 0.1),
-                    saturation: 1.0,
-                    brightness: 1.0,
-                    noise: 0.0,
-                    border_thickness: 0.0,
-                    shadow: None,
-                    simple: true,
-                    aberration: 0.0,
-                    bevel: 1.0,
-                },
+                _ => GlassMaterial::new().blur(0.0).border(0.0).with_simple(true),
             };
             let mut glass = existing;
             if let Some(b) = anim_props.backdrop_blur {
@@ -2163,10 +2148,8 @@ impl RenderTree {
     ) -> blinc_animation::KeyframeProperties {
         use blinc_animation::KeyframeProperties;
 
-        let mut kp = KeyframeProperties {
-            opacity: Some(props.opacity),
-            ..Default::default()
-        };
+        let mut kp = KeyframeProperties::default();
+        kp.opacity = Some(props.opacity);
 
         // Extract transform components via QR decomposition
         // Decomposes the 2x2 portion [a,c; b,d] into scale, rotation, and skew.

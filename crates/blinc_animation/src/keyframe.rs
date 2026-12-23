@@ -112,6 +112,7 @@ impl KeyframeAnimation {
 
 /// Properties that can be animated in a multi-property keyframe
 #[derive(Clone, Debug, Default, PartialEq)]
+#[non_exhaustive]
 pub struct KeyframeProperties {
     /// Opacity (0.0 to 1.0)
     pub opacity: Option<f32>,

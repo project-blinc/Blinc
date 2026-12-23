@@ -17,13 +17,9 @@ fn main() -> Result<()> {
         .with_max_level(tracing::Level::INFO)
         .init();
 
-    let config = WindowConfig {
-        title: "Tabler Icons Demo".to_string(),
-        width: 960,
-        height: 800,
-        resizable: true,
-        ..Default::default()
-    };
+    let config = WindowConfig::new("Tabler Icons Demo")
+        .size(960, 800)
+        .resizable(true);
 
     WindowedApp::run(config, build_ui)
 }

@@ -271,6 +271,7 @@ pub struct CenterCut {
 /// ─────────╱    ╲─────────
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct CenterPeak {
     /// Width of the peak at the base
     pub width: f32,

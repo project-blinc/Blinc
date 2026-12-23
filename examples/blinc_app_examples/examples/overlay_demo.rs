@@ -20,13 +20,9 @@ fn main() -> Result<()> {
         .with_max_level(tracing::Level::INFO)
         .init();
 
-    let config = WindowConfig {
-        title: "Blinc Overlay Demo".to_string(),
-        width: 900,
-        height: 700,
-        resizable: true,
-        ..Default::default()
-    };
+    let config = WindowConfig::new("Blinc Overlay Demo")
+        .size(900, 700)
+        .resizable(true);
 
     blinc_app::windowed::WindowedApp::run(config, build_ui)
 }

@@ -1,22 +1,10 @@
 //! A text node's measure context changes in place, and the next layout
 //! measures what it now holds.
-use blinc_layout::div::GenericFont;
 use blinc_layout::{LayoutNodeId, LayoutTree, TextMeasureContext};
 use taffy::prelude::*;
 
 fn context(content: &str) -> TextMeasureContext {
-    TextMeasureContext {
-        content: content.into(),
-        font_size: 16.0,
-        line_height: 1.2,
-        letter_spacing: 0.0,
-        word_spacing: 0.0,
-        wrap: false,
-        font_name: None,
-        generic_font: GenericFont::System,
-        font_weight: 400,
-        italic: false,
-    }
+    TextMeasureContext::new(content, 16.0)
 }
 
 fn width(tree: &mut LayoutTree, root: LayoutNodeId, node: LayoutNodeId) -> f32 {

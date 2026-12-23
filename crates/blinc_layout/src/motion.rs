@@ -262,6 +262,7 @@ pub struct TimelineRotation {
 /// This struct holds references to animated values that are sampled every frame
 /// during rendering, enabling smooth continuous animations.
 #[derive(Clone, Default)]
+#[non_exhaustive]
 pub struct MotionBindings {
     /// Animated X translation
     pub translate_x: Option<SharedAnimatedValue>,

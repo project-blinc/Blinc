@@ -53,12 +53,7 @@ fn main() -> Result<()> {
         .init();
 
     blinc_app::windowed::WindowedApp::run(
-        WindowConfig {
-            title: "Video Player Demo".into(),
-            width: 960,
-            height: 640,
-            ..Default::default()
-        },
+        WindowConfig::new("Video Player Demo").size(960, 640),
         build_ui,
     )
 }

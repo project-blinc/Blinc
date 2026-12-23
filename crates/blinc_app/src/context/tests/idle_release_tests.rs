@@ -12,9 +12,10 @@ fn context() -> RenderContext {
         blinc_theme::HybridTheme::bundle(),
         blinc_theme::ColorScheme::Light,
     );
-    let renderer = pollster::block_on(GpuRenderer::new(blinc_gpu::RendererConfig {
-        sample_count: 1,
-        ..Default::default()
+    let renderer = pollster::block_on(GpuRenderer::new({
+        let mut value = blinc_gpu::RendererConfig::default();
+        value.sample_count = 1;
+        value
     }))
     .expect("offscreen GPU required");
     let device = renderer.device_arc();

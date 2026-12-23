@@ -38,13 +38,9 @@ fn main() -> Result<()> {
     // typography) and their shadcn-flavoured CSS from a single
     // bundle.
     WindowedApp::run_with_theme(
-        WindowConfig {
-            title: "Blinc DSL — cn.* + signal binding".to_string(),
-            width: 720,
-            height: 600,
-            resizable: true,
-            ..Default::default()
-        },
+        WindowConfig::new("Blinc DSL — cn.* + signal binding")
+            .size(720, 600)
+            .resizable(true),
         hybrid::HybridTheme::bundle().with_css(CN_STYLES),
         blinc_theme::ColorScheme::Dark,
         move |ctx| {

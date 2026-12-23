@@ -288,11 +288,12 @@ fn css_lifecycle_unchanged_transparent_offscreen_and_settled_frames_keep_cache()
 
 fn playback_source(color: Option<Color>) -> ActiveCssAnimation {
     use blinc_animation::{Easing, KeyframeProperties, MultiKeyframeAnimation};
-    let properties = KeyframeProperties {
-        opacity: Some(0.5),
-        corner_radius: Some([Some(0.0); 4]),
-        background_color: color.map(|c| [c.r, c.g, c.b, c.a]),
-        ..Default::default()
+    let properties = {
+        let mut value = KeyframeProperties::default();
+        value.opacity = Some(0.5);
+        value.corner_radius = Some([Some(0.0); 4]);
+        value.background_color = color.map(|c| [c.r, c.g, c.b, c.a]);
+        value
     };
     ActiveCssAnimation::new(
         MultiKeyframeAnimation::new(1000)

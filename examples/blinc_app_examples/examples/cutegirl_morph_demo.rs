@@ -254,12 +254,8 @@ fn main() -> Result<()> {
         .with_max_level(tracing::Level::INFO)
         .init();
 
-    let config = WindowConfig {
-        title: "CuteGirl Morph Demo — Phase 2 vertex-stage blend shapes".to_string(),
-        width: 1024,
-        height: 768,
-        ..Default::default()
-    };
+    let config = WindowConfig::new("CuteGirl Morph Demo — Phase 2 vertex-stage blend shapes")
+        .size(1024, 768);
 
     blinc_app::windowed::WindowedApp::run(config, build_ui)
 }

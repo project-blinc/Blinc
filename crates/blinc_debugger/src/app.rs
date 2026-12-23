@@ -103,13 +103,9 @@ pub fn run(width: u32, height: u32, file: Option<PathBuf>, connect: Option<Strin
     }
 
     // Configure the window
-    let config = WindowConfig {
-        title: "Blinc Debugger".to_string(),
-        width,
-        height,
-        resizable: true,
-        ..Default::default()
-    };
+    let config = WindowConfig::new("Blinc Debugger")
+        .size(width, height)
+        .resizable(true);
 
     // Run the windowed application
     let state_for_ui = app_state.clone();

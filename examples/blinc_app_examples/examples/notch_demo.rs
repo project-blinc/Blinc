@@ -115,16 +115,12 @@ fn main() -> Result<()> {
         )
         .init();
 
-    let config = WindowConfig {
-        title: "Notch Menu Bar Demo".to_string(),
-        width: 800,
-        height: 600,
-        resizable: true,
-        fullscreen: false,
-        animation_fps: AnimationFps::Fixed(30),
-        max_frame_latency: 2,
-        ..Default::default()
-    };
+    let config = WindowConfig::new("Notch Menu Bar Demo")
+        .size(800, 600)
+        .resizable(true)
+        .fullscreen(false)
+        .animation_fps(AnimationFps::Fixed(30))
+        .max_frame_latency(2);
 
     blinc_app::windowed::WindowedApp::run(config, build_ui)
 }

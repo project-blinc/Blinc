@@ -42,12 +42,7 @@ fn main() -> blinc_app::Result<()> {
         .with_max_level(tracing::Level::INFO)
         .init();
 
-    let config = WindowConfig {
-        title: "My Example".to_string(),
-        width: 800,
-        height: 600,
-        ..Default::default()
-    };
+    let config = WindowConfig::new("My Example").size(800, 600);
 
     // Closure wrapper: on edition 2024 a free fn `-> impl Element`
     // captures its input lifetime in the return type, which breaks the
@@ -92,12 +87,7 @@ fn main() -> Result<()> {
         .with_max_level(tracing::Level::INFO)
         .init();
 
-    let config = WindowConfig {
-        title: "My New Example".to_string(),
-        width: 800,
-        height: 600,
-        ..Default::default()
-    };
+    let config = WindowConfig::new("My New Example").size(800, 600);
 
     // Closure wrapper: on edition 2024 a free fn `-> impl Element`
     // captures its input lifetime in the return type, which breaks the

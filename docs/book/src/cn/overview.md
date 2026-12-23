@@ -25,10 +25,7 @@ use blinc::layout::prelude::{div, text};
 
 fn main() -> Result<()> {
     WindowedApp::run_with_theme(
-        WindowConfig {
-            title: "My cn app".to_string(),
-            ..Default::default()
-        },
+        WindowConfig::new("My cn app"),
         cn_bundle(),
         ColorScheme::Light,
         |_ctx| {

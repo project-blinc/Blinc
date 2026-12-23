@@ -17,13 +17,9 @@ fn main() -> Result<()> {
         )
         .init();
 
-    let config = WindowConfig {
-        title: "Text Input Demo".to_string(),
-        width: 900,
-        height: 700,
-        resizable: true,
-        ..Default::default()
-    };
+    let config = WindowConfig::new("Text Input Demo")
+        .size(900, 700)
+        .resizable(true);
 
     blinc_app::windowed::WindowedApp::run(config, build_ui)
 }

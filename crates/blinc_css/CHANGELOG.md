@@ -2,13 +2,15 @@
 
 ## [Unreleased]
 
+- Breaking: `ElementStyle` and `GlassMaterial` are `#[non_exhaustive]`, so a later release can add fields without a break. A struct literal does not compile outside `blinc_css`, with or without `..Default::default()`. Use `default()` and assign the fields, or the builder methods of `GlassMaterial`.
+
 ### Changed
 - Breaking: `ElementStyle` gains `custom_properties` and `deferred`. Exhaustive struct literals need the fields.
 - A custom property in a rule other than `:root` is not reported as an unknown property. The rule sets it on the elements it matches.
 - When its value does not parse, a declaration that reads a `var()` which nothing sets at parse time is not reported. A rule can set the custom property on the element, and the element decides.
 - Breaking: `StructuralPseudo::NthChild`, `NthLastChild`, `NthOfType` and `NthLastOfType` hold an `Nth` where they held a `usize`.
 - Breaking: `SideLength` has a new variant, `Auto`. A `match` on it needs an arm for it.
-- Breaking: `ElementState` has new variants, `Indeterminate` and `FocusWithin`. A `match` on it needs an arm for each.
+- Breaking: `ElementState` has new variants, `Indeterminate` and `FocusWithin`. A `match` on it needs an arm for each. `Disabled` and `Checked` follow the new variants, so the number that `as` gives for them is one higher.
 - A selector with a pseudo-class that the parser does not know, such as `:user-invalid`, is invalid. The parser skips the rule with a warning. It ignored the pseudo-class before, so `input:user-invalid` applied to every input.
 - `:nth-child` and the other `:nth-*` selectors skip the rule, with a warning, when the argument is missing or is not `An+B`. A missing argument was ignored before, so the rule matched without it.
 - Breaking: the sides of `SpacingRect` and the fields `ElementStyle::gap`, `row_gap`, `column_gap`, `top`, `right`, `bottom` and `left` are `Option<SideLength>`, which is pixels or a share of the parent plus pixels, where they were `Option<f32>`. `SpacingRect::uniform`, `xy` and `new` still take pixels, `SpacingRect::of` takes sides, and `SideLength::px` gives the pixels of a plain length. The builder methods that take pixels are unchanged.

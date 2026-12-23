@@ -108,13 +108,9 @@ fn main() -> Result<()> {
         )
         .init();
 
-    let config = WindowConfig {
-        title: "Wet Glass Demo".to_string(),
-        width: 900,
-        height: 650,
-        resizable: true,
-        ..Default::default()
-    };
+    let config = WindowConfig::new("Wet Glass Demo")
+        .size(900, 650)
+        .resizable(true);
 
     WindowedApp::run(config, build_ui)
 }

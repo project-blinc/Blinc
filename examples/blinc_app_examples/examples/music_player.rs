@@ -215,14 +215,10 @@ fn main() -> Result<()> {
         .with_max_level(tracing::Level::INFO)
         .init();
 
-    let config = WindowConfig {
-        title: "Music Player".to_string(),
-        width: 600,
-        height: 700,
-        resizable: true,
-        fullscreen: false,
-        ..Default::default()
-    };
+    let config = WindowConfig::new("Music Player")
+        .size(600, 700)
+        .resizable(true)
+        .fullscreen(false);
 
     WindowedApp::run(config, build_ui)
 }

@@ -120,6 +120,7 @@ pub enum MouseButton {
 
 /// Keyboard event
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct KeyboardEvent {
     /// The key that was pressed or released
     pub key: Key,
@@ -134,6 +135,16 @@ pub struct KeyboardEvent {
 }
 
 impl KeyboardEvent {
+    /// A key event, with the text the platform produced for it if any.
+    pub fn new(key: Key, state: KeyState, modifiers: Modifiers, text: Option<String>) -> Self {
+        Self {
+            key,
+            state,
+            modifiers,
+            text,
+        }
+    }
+
     /// The character this press typed, from the platform's layout-aware text.
     /// Control characters (Enter, Backspace, Ctrl chords) are not text.
     pub fn typed_char(&self) -> Option<char> {

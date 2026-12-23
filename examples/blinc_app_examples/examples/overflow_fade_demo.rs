@@ -49,14 +49,10 @@ fn main() -> Result<()> {
         .with_max_level(tracing::Level::INFO)
         .init();
 
-    let config = WindowConfig {
-        title: "Blinc Overflow Fade Demo".to_string(),
-        width: 900,
-        height: 750,
-        resizable: true,
-        fullscreen: false,
-        ..Default::default()
-    };
+    let config = WindowConfig::new("Blinc Overflow Fade Demo")
+        .size(900, 750)
+        .resizable(true)
+        .fullscreen(false);
 
     WindowedApp::run(config, build_ui)
 }

@@ -464,12 +464,13 @@ mod tests {
         // The whole atlas drawn over 8 by 8 pixels: the patch is the middle, a quarter of it.
         harness.set_glyph_atlas(mask.view(), color.view());
         let mut batch = PrimitiveBatch::new();
-        batch.primitives.push(GpuPrimitive {
-            bounds: [10.0, 10.0, 8.0, 8.0],
-            gradient_params: [0.0, 0.0, 4.0, 4.0],
-            color: [0.0, 0.0, 0.0, 1.0],
-            type_info: [PrimitiveType::Text as u32, 0, 0, 0],
-            ..GpuPrimitive::default()
+        batch.primitives.push({
+            let mut value = GpuPrimitive::default();
+            value.bounds = [10.0, 10.0, 8.0, 8.0];
+            value.gradient_params = [0.0, 0.0, 4.0, 4.0];
+            value.color = [0.0, 0.0, 0.0, 1.0];
+            value.type_info = [PrimitiveType::Text as u32, 0, 0, 0];
+            value
         });
         let img = draw(&harness, "atlas_patch", &batch, 1.0);
         assert!(at(&img, 14, 14)[0] < 10, "the patch is drawn");
@@ -1587,13 +1588,14 @@ mod tests {
     fn native_fades_still_use_the_screen_clip_when_no_fade_rectangle_is_set() {
         let harness = TestHarness::new().unwrap();
         let mut batch = PrimitiveBatch::new();
-        batch.primitives.push(GpuPrimitive {
-            bounds: [10.0, 10.0, 140.0, 100.0],
-            color: [0.2, 0.5, 0.9, 1.0],
-            clip_bounds: [20.0, 20.0, 100.0, 60.0],
-            clip_fade: [20.0, 32.0, 24.0, 28.0],
-            type_info: [PrimitiveType::Rect as u32, 0, 1, 0],
-            ..GpuPrimitive::default()
+        batch.primitives.push({
+            let mut value = GpuPrimitive::default();
+            value.bounds = [10.0, 10.0, 140.0, 100.0];
+            value.color = [0.2, 0.5, 0.9, 1.0];
+            value.clip_bounds = [20.0, 20.0, 100.0, 60.0];
+            value.clip_fade = [20.0, 32.0, 24.0, 28.0];
+            value.type_info = [PrimitiveType::Rect as u32, 0, 1, 0];
+            value
         });
         let native = draw(&harness, "fade_native", &batch, 1.0);
         batch.primitives[0].clip_fade_bounds = batch.primitives[0].clip_bounds;

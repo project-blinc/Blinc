@@ -25,21 +25,17 @@ fn main() -> Result<()> {
         .with_max_level(tracing::Level::INFO)
         .init();
 
-    let config = WindowConfig {
-        title: "Transparent Window — GH #34".to_string(),
-        width: 480,
-        height: 320,
-        resizable: true,
+    let config = WindowConfig::new("Transparent Window — GH #34")
+        .size(480, 320)
+        .resizable(true)
         // Keep decorations on — the title bar gives users a drag
         // handle. `decorations: false` is supported but pairing it
         // with `transparent: true` removes every drag affordance on
         // macOS unless the app wires `Window::drag_window()` to a
         // mouse-down handler. Outside the scope of this regression
         // example.
-        decorations: true,
-        transparent: true,
-        ..Default::default()
-    };
+        .decorations(true)
+        .transparent(true);
 
     WindowedApp::run(config, build_ui)
 }

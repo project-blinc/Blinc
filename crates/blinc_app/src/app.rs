@@ -11,7 +11,11 @@ use crate::context::RenderContext;
 use crate::error::{BlincError, Result};
 
 /// Blinc application configuration
+///
+/// Start from [`Default`] and set the fields that you change. The struct is
+/// `#[non_exhaustive]`, so a new field is not a breaking change.
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct BlincConfig {
     /// Maximum primitives per batch
     pub max_primitives: usize,
@@ -92,15 +96,17 @@ impl BlincApp {
     pub fn with_config(config: BlincConfig) -> Result<Self> {
         // Create renderer with sample_count=1 for SDF pipelines.
         // MSAA is handled separately via render_overlay_msaa for foreground paths.
-        let renderer_config = RendererConfig {
-            max_primitives: config.max_primitives,
-            max_glass_primitives: config.max_glass_primitives,
-            max_glyphs: config.max_glyphs,
-            sample_count: 1, // SDF pipelines always use single-sampled textures
-            texture_format: None,
-            unified_text_rendering: true,
-            node_table: config.node_table,
-            ..RendererConfig::default()
+        let renderer_config = {
+            let mut value = RendererConfig::default();
+            value.max_primitives = config.max_primitives;
+            value.max_glass_primitives = config.max_glass_primitives;
+            value.max_glyphs = config.max_glyphs;
+            // SDF pipelines always use single-sampled textures.
+            value.sample_count = 1;
+            value.texture_format = None;
+            value.unified_text_rendering = true;
+            value.node_table = config.node_table;
+            value
         };
 
         let renderer = pollster::block_on(GpuRenderer::new(renderer_config))
@@ -822,14 +828,15 @@ impl BlincApp {
     {
         let config = config.unwrap_or_default();
 
-        let renderer_config = RendererConfig {
-            max_primitives: config.max_primitives,
-            max_glass_primitives: config.max_glass_primitives,
-            max_glyphs: config.max_glyphs,
-            sample_count: 1,
-            texture_format: None,
-            unified_text_rendering: true,
-            ..RendererConfig::default()
+        let renderer_config = {
+            let mut value = RendererConfig::default();
+            value.max_primitives = config.max_primitives;
+            value.max_glass_primitives = config.max_glass_primitives;
+            value.max_glyphs = config.max_glyphs;
+            value.sample_count = 1;
+            value.texture_format = None;
+            value.unified_text_rendering = true;
+            value
         };
 
         let (renderer, surface) =
@@ -923,14 +930,15 @@ impl BlincApp {
     ) -> Result<(Self, wgpu::Surface<'static>)> {
         let config = config.unwrap_or_default();
 
-        let renderer_config = RendererConfig {
-            max_primitives: config.max_primitives,
-            max_glass_primitives: config.max_glass_primitives,
-            max_glyphs: config.max_glyphs,
-            sample_count: 1,
-            texture_format: None,
-            unified_text_rendering: true,
-            ..RendererConfig::default()
+        let renderer_config = {
+            let mut value = RendererConfig::default();
+            value.max_primitives = config.max_primitives;
+            value.max_glass_primitives = config.max_glass_primitives;
+            value.max_glyphs = config.max_glyphs;
+            value.sample_count = 1;
+            value.texture_format = None;
+            value.unified_text_rendering = true;
+            value
         };
 
         let result = match canvas {

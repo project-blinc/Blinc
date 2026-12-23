@@ -13,14 +13,15 @@ fn app() -> BlincApp {
     .expect("offscreen GPU required")
 }
 fn draw(p: &mut dyn DrawContext, kind: usize) {
-    let style = GlassStyle {
-        blur: 0.0,
-        tint: Color::rgba(1.0, 0.0, 0.0, 0.7),
-        noise: 0.0,
-        border_thickness: 0.0,
-        simple: kind == 0,
-        depth: if kind == 4 { 1 } else { 0 },
-        ..Default::default()
+    let style = {
+        let mut value = GlassStyle::default();
+        value.blur = 0.0;
+        value.tint = Color::rgba(1.0, 0.0, 0.0, 0.7);
+        value.noise = 0.0;
+        value.border_thickness = 0.0;
+        value.simple = kind == 0;
+        value.depth = if kind == 4 { 1 } else { 0 };
+        value
     };
     if kind == 2 {
         p.fill_rect(
@@ -264,13 +265,14 @@ fn glass_path_clip_bindings_follow_backdrop_changes_without_resizing() {
     p.fill_rect(
         Rect::new(10.0, 10.0, 150.0, 120.0),
         CornerRadius::ZERO,
-        Brush::Glass(GlassStyle {
-            simple: true,
-            blur: 0.0,
-            noise: 0.0,
-            border_thickness: 0.0,
-            tint: Color::TRANSPARENT,
-            ..Default::default()
+        Brush::Glass({
+            let mut value = GlassStyle::default();
+            value.simple = true;
+            value.blur = 0.0;
+            value.noise = 0.0;
+            value.border_thickness = 0.0;
+            value.tint = Color::TRANSPARENT;
+            value
         }),
     );
     let b = p.take_batch();

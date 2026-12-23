@@ -34,12 +34,7 @@ use blinc_platform::{Platform, WindowConfig};
 fn main() {
     let platform = DesktopPlatform::new();
 
-    let window = platform.create_window(WindowConfig {
-        title: "My App".to_string(),
-        width: 800,
-        height: 600,
-        ..Default::default()
-    });
+    let window = platform.create_window(WindowConfig::new("My App").size(800, 600));
 
     platform.run(|event| {
         match event {

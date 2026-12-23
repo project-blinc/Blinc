@@ -280,13 +280,9 @@ fn main() -> Result<()> {
         .with_max_level(tracing::Level::INFO)
         .init();
 
-    let config = WindowConfig {
-        title: "3D Mesh Demo — DamagedHelmet".to_string(),
-        width: 960,
-        height: 720,
-        animation_fps_cap: Some(60),
-        ..Default::default()
-    };
+    let config = WindowConfig::new("3D Mesh Demo — DamagedHelmet")
+        .size(960, 720)
+        .animation_fps_cap(Some(60));
 
     blinc_app::windowed::WindowedApp::run(config, build_ui)
 }

@@ -136,13 +136,9 @@ fn main() -> Result<()> {
         )
         .init();
 
-    let config = WindowConfig {
-        title: "Fluid Surface".to_string(),
-        width: 1000,
-        height: 750,
-        resizable: true,
-        ..Default::default()
-    };
+    let config = WindowConfig::new("Fluid Surface")
+        .size(1000, 750)
+        .resizable(true);
 
     WindowedApp::run(config, build_ui)
 }

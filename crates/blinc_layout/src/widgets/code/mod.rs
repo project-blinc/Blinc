@@ -94,6 +94,7 @@ use search::*;
 
 /// Code block configuration
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct CodeConfig {
     /// Font size in pixels
     pub font_size: f32,

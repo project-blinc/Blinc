@@ -50,6 +50,7 @@ pub struct BorderSideStyle {
 }
 
 #[derive(Clone, Default, Debug)]
+#[non_exhaustive]
 pub struct ElementStyle {
     /// Component stylesheet tier. Normal declarations yield to application
     /// rules; important colour declarations take precedence over them.

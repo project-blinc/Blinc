@@ -549,6 +549,7 @@ pub fn current_build_epoch() -> u64 {
 }
 
 /// A pending subtree rebuild operation
+#[non_exhaustive]
 pub struct PendingSubtreeRebuild {
     /// Owning tree namespace; zero denotes legacy unscoped work.
     pub tree_scope: u64,

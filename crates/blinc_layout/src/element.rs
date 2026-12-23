@@ -226,6 +226,7 @@ impl BorderBuilder {
 
 /// Visual properties for rendering an element
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct RenderProps {
     /// Background fill (solid color or gradient)
     pub background: Option<Brush>,
@@ -705,18 +706,19 @@ impl RenderProps {
     /// Resolve both glass entry points with element overrides and tree nesting.
     pub(crate) fn glass_style(&self, depth: u32) -> Option<GlassStyle> {
         let mut style = match (&self.material, &self.background) {
-            (Some(Material::Glass(glass)), _) => GlassStyle {
-                blur: glass.blur,
-                tint: glass.tint,
-                saturation: glass.saturation,
-                brightness: glass.brightness,
-                noise: glass.noise,
-                border_thickness: glass.border_thickness,
-                simple: glass.simple,
-                aberration: glass.aberration,
-                bevel: glass.bevel,
-                ..GlassStyle::default()
-            },
+            (Some(Material::Glass(glass)), _) => {
+                let mut from_material = GlassStyle::default();
+                from_material.blur = glass.blur;
+                from_material.tint = glass.tint;
+                from_material.saturation = glass.saturation;
+                from_material.brightness = glass.brightness;
+                from_material.noise = glass.noise;
+                from_material.border_thickness = glass.border_thickness;
+                from_material.simple = glass.simple;
+                from_material.aberration = glass.aberration;
+                from_material.bevel = glass.bevel;
+                from_material
+            }
             (_, Some(Brush::Glass(glass))) => *glass,
             _ => return None,
         };

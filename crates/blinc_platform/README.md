@@ -64,19 +64,13 @@ pub trait EventLoop {
 ## Window Configuration
 
 ```rust
-let config = WindowConfig {
-    title: "My App".to_string(),
-    width: 800,
-    height: 600,
-    min_width: Some(400),
-    min_height: Some(300),
-    max_width: None,
-    max_height: None,
-    resizable: true,
-    decorations: true,
-    transparent: false,
-    always_on_top: false,
-};
+let config = WindowConfig::new("My App")
+    .size(800, 600)
+    .min_size(400, 300)
+    .resizable(true)
+    .decorations(true)
+    .transparent(false)
+    .always_on_top(false);
 ```
 
 ## Event Types

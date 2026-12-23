@@ -68,6 +68,7 @@ pub use viewport3d::{GpuRect, ParticleViewport3D, Sdf3DUniform, Viewport3D};
 ///   declaration in `tests/primitive_layout.rs`.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable)]
+#[non_exhaustive]
 pub struct GpuPrimitive {
     /// Bounds (x, y, width, height)
     pub bounds: [f32; 4],

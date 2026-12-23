@@ -1470,12 +1470,7 @@ fn main() -> Result<()> {{
         .with_max_level(tracing::Level::INFO)
         .init();
 
-    let config = WindowConfig {{
-        title: "{name}".to_string(),
-        width: 400,
-        height: 600,
-        ..Default::default()
-    }};
+    let config = WindowConfig::new("{name}").size(400, 600);
 
     WindowedApp::run(config, |ctx| app_ui(ctx))
 }}

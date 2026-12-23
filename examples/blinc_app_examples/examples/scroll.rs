@@ -29,13 +29,9 @@ fn main() -> Result<()> {
         .init();
 
     // Configure the window
-    let config = WindowConfig {
-        title: "Blinc Scroll Example".to_string(),
-        width: 800,
-        height: 600,
-        resizable: true,
-        ..Default::default()
-    };
+    let config = WindowConfig::new("Blinc Scroll Example")
+        .size(800, 600)
+        .resizable(true);
 
     // Run the windowed application - state is managed via ctx.use_state
     blinc_app::windowed::WindowedApp::run(config, build_ui)

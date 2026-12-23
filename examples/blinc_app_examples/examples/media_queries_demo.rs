@@ -159,13 +159,9 @@ fn main() -> Result<()> {
         )
         .init();
 
-    let config = WindowConfig {
-        title: "Media queries".to_string(),
-        width: 800,
-        height: 500,
-        resizable: true,
-        rebuild_on_resize: false,
-        ..Default::default()
-    };
+    let config = WindowConfig::new("Media queries")
+        .size(800, 500)
+        .resizable(true)
+        .rebuild_on_resize(false);
     WindowedApp::run(config, build_ui)
 }

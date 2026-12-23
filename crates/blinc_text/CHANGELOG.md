@@ -4,6 +4,9 @@ All notable changes to `blinc_text` will be documented in this file.
 
 ## [Unreleased]
 
+### Breaking
+- `LayoutOptions` is `#[non_exhaustive]`, so a later release can add fields without a break. A struct literal does not compile outside `blinc_text`, with or without `..Default::default()`. Use `LayoutOptions::default()` and assign the fields.
+
 ### Added
 - `LayoutOptions::word_spacing` adds pixels after each word separator. A `LayoutOptions` literal without `..Default::default()` needs the field.
 - `FaceChoice::Joined` and `FallbackFaces::apply_to`; see the emoji sequence fix below. A `match` on `FaceChoice` needs the new arm.

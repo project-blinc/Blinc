@@ -376,11 +376,9 @@ fn a_particle_system_keeps_its_id_in_the_batch() {
     use blinc_core::{ParticleSystemData, Vec3};
 
     let mut ctx = GpuPaintContext::new(800.0, 600.0);
-    let data = ParticleSystemData {
-        id: 7,
-        emitter_position: Vec3::new(1.0, 2.0, 3.0),
-        ..Default::default()
-    };
+    let mut data = ParticleSystemData::default();
+    data.id = 7;
+    data.emitter_position = Vec3::new(1.0, 2.0, 3.0);
     ctx.draw_particles(Rect::new(0.0, 0.0, 100.0, 100.0), &data);
 
     let batch = ctx.take_batch();

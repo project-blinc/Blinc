@@ -31,13 +31,9 @@ fn main() -> Result<()> {
         .init();
 
     blinc_app::windowed::WindowedApp::run(
-        WindowConfig {
-            title: "GPU Pass Demo · instanced grid".to_string(),
-            width: 960,
-            height: 720,
-            resizable: true,
-            ..Default::default()
-        },
+        WindowConfig::new("GPU Pass Demo · instanced grid")
+            .size(960, 720)
+            .resizable(true),
         build_ui,
     )
 }

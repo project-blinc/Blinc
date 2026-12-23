@@ -614,12 +614,12 @@ where
                         // IME committed text — deliver each character as a Char key event
                         for c in text.chars() {
                             let input_event = blinc_platform::InputEvent::Keyboard(
-                                blinc_platform::KeyboardEvent {
-                                    key: blinc_platform::Key::Char(c),
-                                    state: blinc_platform::KeyState::Pressed,
-                                    modifiers: blinc_platform::Modifiers::default(),
-                                    text: None,
-                                },
+                                blinc_platform::KeyboardEvent::new(
+                                    blinc_platform::Key::Char(c),
+                                    blinc_platform::KeyState::Pressed,
+                                    blinc_platform::Modifiers::default(),
+                                    None,
+                                ),
                             );
                             self.handle_event_for(winit_id, Event::Input(wid, input_event));
                         }

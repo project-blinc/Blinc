@@ -4,6 +4,9 @@ All notable changes to `blinc_platform` will be documented in this file.
 
 ## [Unreleased]
 
+### Breaking
+- `WindowConfig` and `KeyboardEvent` are `#[non_exhaustive]`, so a later release can add fields without a break. A struct literal does not compile outside `blinc_platform`, with or without `..Default::default()`. Build a window with `WindowConfig::new(title)` and its builder methods, such as `size`. Build a key event with the new `KeyboardEvent::new(key, state, modifiers, text)`.
+
 ### Added
 - `WindowConfig::rebuild_on_resize` (default `true`) and the matching builder method. A window that sets it to `false` says its build does not read the window size, so a resize lays the page out without running the build.
 - `KeyboardEvent::text`, the text the platform produced for a key press under the active layout and modifiers, and `KeyboardEvent::typed_char`. Desktop and web fill it; other platforms leave it `None`.

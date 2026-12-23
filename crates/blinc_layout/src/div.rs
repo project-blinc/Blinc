@@ -4807,7 +4807,7 @@ impl Div {
     ///
     /// When the user presses the mouse on this element, the OS window drag
     /// operation starts — the window follows the cursor until release.
-    /// Use with `WindowConfig { decorations: false, .. }` for frameless windows.
+    /// Use with `WindowConfig::decorations(false)` for frameless windows.
     ///
     /// # Example
     /// ```ignore
@@ -5164,6 +5164,7 @@ pub struct SvgRenderInfo {
 
 /// Image render data extracted from element
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct ImageRenderInfo {
     /// Image source (file path, URL, or base64 data)
     pub source: String,

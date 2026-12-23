@@ -254,28 +254,24 @@ impl TextMeasurer for FontTextMeasurer {
         let fallbacks = self.fallbacks_for(&font, text);
         let layout_engine = self.layout_engine.lock().unwrap();
 
-        let probe = LayoutOptions {
-            line_height: options.line_height,
-            letter_spacing: options.letter_spacing,
-            word_spacing: options.word_spacing,
-            max_width: None,
-            line_break: blinc_text::LineBreakMode::None,
-            ..LayoutOptions::default()
-        };
+        let mut probe = LayoutOptions::default();
+        probe.line_height = options.line_height;
+        probe.letter_spacing = options.letter_spacing;
+        probe.word_spacing = options.word_spacing;
+        probe.max_width = None;
+        probe.line_break = blinc_text::LineBreakMode::None;
         // Only the sizing probes use the single-line layout; a definite width lays the text out once, at that width.
         let single_line =
             || layout_engine.layout_with_fallbacks(text, &font, font_size, &probe, &fallbacks);
 
         let (width, height, line_count) = match options.max_width {
             Some(mw) if mw > 0.0 => {
-                let layout_opts = LayoutOptions {
-                    line_height: options.line_height,
-                    letter_spacing: options.letter_spacing,
-                    word_spacing: options.word_spacing,
-                    max_width: Some(mw),
-                    line_break: blinc_text::LineBreakMode::Word,
-                    ..LayoutOptions::default()
-                };
+                let mut layout_opts = LayoutOptions::default();
+                layout_opts.line_height = options.line_height;
+                layout_opts.letter_spacing = options.letter_spacing;
+                layout_opts.word_spacing = options.word_spacing;
+                layout_opts.max_width = Some(mw);
+                layout_opts.line_break = blinc_text::LineBreakMode::Word;
                 let laid = layout_engine.layout_with_fallbacks(
                     text,
                     &font,
@@ -357,14 +353,12 @@ impl TextMeasurer for FontTextMeasurer {
             return fallback();
         };
 
-        let layout_opts = LayoutOptions {
-            line_height: options.line_height,
-            letter_spacing: options.letter_spacing,
-            word_spacing: options.word_spacing,
-            max_width: Some(max_width),
-            line_break: blinc_text::LineBreakMode::Word,
-            ..LayoutOptions::default()
-        };
+        let mut layout_opts = LayoutOptions::default();
+        layout_opts.line_height = options.line_height;
+        layout_opts.letter_spacing = options.letter_spacing;
+        layout_opts.word_spacing = options.word_spacing;
+        layout_opts.max_width = Some(max_width);
+        layout_opts.line_break = blinc_text::LineBreakMode::Word;
         let fallbacks = self.fallbacks_for(&font, text);
         let laid = self.layout_engine.lock().unwrap().layout_with_fallbacks(
             text,
@@ -545,11 +539,9 @@ mod tests {
         ] {
             for size in [12.0_f32, 14.0, 28.0] {
                 let fallbacks = measurer.fallbacks_for(&font, text);
-                let probe = LayoutOptions {
-                    max_width: None,
-                    line_break: blinc_text::LineBreakMode::None,
-                    ..LayoutOptions::default()
-                };
+                let mut probe = LayoutOptions::default();
+                probe.max_width = None;
+                probe.line_break = blinc_text::LineBreakMode::None;
                 let laid = measurer
                     .layout_engine
                     .lock()

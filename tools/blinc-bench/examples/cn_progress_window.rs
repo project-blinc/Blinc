@@ -46,20 +46,16 @@ fn main() -> Result<()> {
             std::process::exit(0);
         });
     }
-    let config = WindowConfig {
-        title: format!(
-            "cn progress: {} nodes of filler, {}",
-            number("NODES", 600.0),
-            if flag("ANIMATE", true) {
-                "indeterminate"
-            } else {
-                "static"
-            }
-        ),
-        width: 900,
-        height: 900,
-        ..Default::default()
-    };
+    let config = WindowConfig::new(format!(
+        "cn progress: {} nodes of filler, {}",
+        number("NODES", 600.0),
+        if flag("ANIMATE", true) {
+            "indeterminate"
+        } else {
+            "static"
+        }
+    ))
+    .size(900, 900);
     WindowedApp::run_with_theme(
         config,
         HybridTheme::bundle().with_css(blinc_cn::cn_styles::CN_STYLES),

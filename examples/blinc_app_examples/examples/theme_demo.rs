@@ -22,13 +22,9 @@ fn main() -> Result<()> {
         .with_max_level(tracing::Level::INFO)
         .init();
 
-    let config = WindowConfig {
-        title: "Blinc Theme Demo".to_string(),
-        width: 1000,
-        height: 700,
-        resizable: true,
-        ..Default::default()
-    };
+    let config = WindowConfig::new("Blinc Theme Demo")
+        .size(1000, 700)
+        .resizable(true);
 
     blinc_app::windowed::WindowedApp::run(config, build_ui)
 }

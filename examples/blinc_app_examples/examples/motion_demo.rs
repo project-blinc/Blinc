@@ -53,17 +53,13 @@ fn main() -> Result<()> {
         )
         .init();
 
-    let config = WindowConfig {
-        title: "Motion Container Demo".to_string(),
-        width: 900,
-        height: 700,
-        fullscreen: true,
+    let config = WindowConfig::new("Motion Container Demo")
+        .size(900, 700)
+        .fullscreen(true)
         // Halve the in-flight GPU buffer count. At fullscreen the
         // surface is the dominant memory cost — going from 2 to 1
         // pipelined frames roughly halves IOSurface usage.
-        max_frame_latency: 1,
-        ..Default::default()
-    };
+        .max_frame_latency(1);
 
     blinc_app::windowed::WindowedApp::run(config, build_ui)
 }

@@ -75,13 +75,9 @@ fn main() -> Result<()> {
     );
 
     WindowedApp::run_with_theme(
-        WindowConfig {
-            title: "Blinc DSL — cn Playground".to_string(),
-            width: 720,
-            height: 820,
-            resizable: true,
-            ..Default::default()
-        },
+        WindowConfig::new("Blinc DSL — cn Playground")
+            .size(720, 820)
+            .resizable(true),
         hybrid::HybridTheme::bundle().with_css(CN_STYLES),
         blinc_theme::ColorScheme::Dark,
         move |ctx| {

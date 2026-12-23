@@ -79,14 +79,10 @@ fn main() -> Result<()> {
         )
         .init();
 
-    let config = WindowConfig {
-        title: "Complex SVG Demo".to_string(),
-        width: 1200,
-        height: 800,
-        resizable: true,
-        fullscreen: false,
-        ..Default::default()
-    };
+    let config = WindowConfig::new("Complex SVG Demo")
+        .size(1200, 800)
+        .resizable(true)
+        .fullscreen(false);
 
     blinc_app::windowed::WindowedApp::run(config, build_ui)
 }

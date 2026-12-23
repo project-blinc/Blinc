@@ -187,12 +187,14 @@ fn particles_canvas() -> Canvas {
     let moving = flag("MOVE", true);
     canvas(move |ctx, bounds| {
         let t = tick();
-        let data = ParticleSystemData {
-            max_particles: 2000,
-            emitter_position: Vec3::new(if moving { (t * 2.0).sin() } else { 0.0 }, 0.0, 0.0),
-            time: t,
-            delta_time: 1.0 / 60.0,
-            ..Default::default()
+        let data = {
+            let mut value = ParticleSystemData::default();
+            value.max_particles = 2000;
+            value.emitter_position =
+                Vec3::new(if moving { (t * 2.0).sin() } else { 0.0 }, 0.0, 0.0);
+            value.time = t;
+            value.delta_time = 1.0 / 60.0;
+            value
         };
         ctx.draw_particles(Rect::new(0.0, 0.0, bounds.width, bounds.height), &data);
     })
@@ -300,12 +302,7 @@ fn main() -> Result<()> {
         .init();
     prepare();
     if std::env::var("MODE").as_deref() == Ok("window") {
-        let config = WindowConfig {
-            title: format!("Cache growth: {}", scene()),
-            width: 480,
-            height: 800,
-            ..Default::default()
-        };
+        let config = WindowConfig::new(format!("Cache growth: {}", scene())).size(480, 800);
         return blinc_app::windowed::WindowedApp::run(config, |ctx| {
             if ctx.rebuild_count == 0 {
                 ctx.add_css(&stylesheet(number("MASKS", 64)));

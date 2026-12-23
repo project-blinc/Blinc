@@ -1537,21 +1537,10 @@ mod tests {
     }
 
     fn meta(range: Range<usize>) -> CompositeBindingMeta {
-        CompositeBindingMeta {
-            dynamic_batch: true,
-            primitive_range: range,
-            last_translate: (0.0, 0.0),
-            last_scale: (1.0, 1.0),
-            last_rotation_rad: 0.0,
-            last_opacity: 1.0,
-            layer_push_index: None,
-            layer_config: None,
-            centre: (10.0, 10.0),
-            ambient_clip: None,
-            ambient_path: 0.0,
-            scroll_margin: None,
-            visual: None,
-            last_screen_aabb: None,
+        {
+            let mut meta = CompositeBindingMeta::new(true, range);
+            meta.centre = (10.0, 10.0);
+            meta
         }
     }
 

@@ -33,13 +33,9 @@ fn main() -> Result<()> {
         .with_max_level(tracing::Level::INFO)
         .init();
 
-    let config = WindowConfig {
-        title: "Keyframe Canvas Animations".to_string(),
-        width: 800,
-        height: 600,
-        animation_fps_cap: Some(25),
-        ..Default::default()
-    };
+    let config = WindowConfig::new("Keyframe Canvas Animations")
+        .size(800, 600)
+        .animation_fps_cap(Some(25));
 
     blinc_app::windowed::WindowedApp::run(config, build_ui)
 }

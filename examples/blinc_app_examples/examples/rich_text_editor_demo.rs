@@ -30,14 +30,10 @@ fn main() -> Result<()> {
         .with_max_level(tracing::Level::INFO)
         .init();
 
-    let config = WindowConfig {
-        title: "Blinc Rich Text Editor Demo".to_string(),
-        width: 900,
-        height: 800,
-        resizable: true,
-        fullscreen: false,
-        ..Default::default()
-    };
+    let config = WindowConfig::new("Blinc Rich Text Editor Demo")
+        .size(900, 800)
+        .resizable(true)
+        .fullscreen(false);
 
     blinc_app::windowed::WindowedApp::run(config, build_ui)
 }

@@ -382,6 +382,7 @@ pub struct DynamicRegion {
 /// `GpuPaintContext` reproduces the same coordinate frame the
 /// walker had when it last invoked the closure.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct CanvasPaintRecord {
     /// Walker visit order, including callbacks that emit no SDF primitives.
     pub visit_seq: usize,
@@ -549,6 +550,7 @@ pub struct CssAnimPaintMeta {
 /// expensive paint pass runs once, and per-vsync we just delta the
 /// transform/opacity on the affected primitives.
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct CompositeBindingMeta {
     /// False when an ancestor group retains this binding's geometry in the
     /// static batch. Its ranges require repaint instead of dynamic patching.
@@ -617,6 +619,29 @@ pub struct CompositeBindingMeta {
     /// of invalidating the whole layer. Lets motion-bound elements
     /// move without forcing a full slow-path re-paint every frame.
     pub last_screen_aabb: Option<[f32; 4]>,
+}
+
+impl CompositeBindingMeta {
+    /// A binding over `primitive_range` that has not moved: no translate, no rotation, scale and
+    /// opacity of one, a centre at the origin, and no layer, clip, margin or visual binding.
+    pub fn new(dynamic_batch: bool, primitive_range: std::ops::Range<usize>) -> Self {
+        Self {
+            dynamic_batch,
+            primitive_range,
+            last_translate: (0.0, 0.0),
+            last_scale: (1.0, 1.0),
+            last_rotation_rad: 0.0,
+            last_opacity: 1.0,
+            layer_push_index: None,
+            layer_config: None,
+            centre: (0.0, 0.0),
+            ambient_clip: None,
+            ambient_path: 0.0,
+            scroll_margin: None,
+            visual: None,
+            last_screen_aabb: None,
+        }
+    }
 }
 
 /// The font properties a text node is measured and drawn at.

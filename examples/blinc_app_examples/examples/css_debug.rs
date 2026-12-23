@@ -18,13 +18,9 @@ fn main() -> Result<()> {
         .with_max_level(tracing::Level::DEBUG)
         .init();
 
-    let config = WindowConfig {
-        title: "CSS Debug — var(), %, color inheritance".to_string(),
-        width: 900,
-        height: 700,
-        resizable: true,
-        ..Default::default()
-    };
+    let config = WindowConfig::new("CSS Debug — var(), %, color inheritance")
+        .size(900, 700)
+        .resizable(true);
 
     WindowedApp::run(config, build_ui)
 }

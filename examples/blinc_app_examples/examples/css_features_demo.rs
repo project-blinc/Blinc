@@ -91,14 +91,10 @@ fn main() -> Result<()> {
         )
         .init();
 
-    let config = WindowConfig {
-        title: "CSS Visual Features Demo".to_string(),
-        width: 1200,
-        height: 900,
-        resizable: true,
-        fullscreen: false,
-        ..Default::default()
-    };
+    let config = WindowConfig::new("CSS Visual Features Demo")
+        .size(1200, 900)
+        .resizable(true)
+        .fullscreen(false);
 
     WindowedApp::run(config, build_ui)
 }

@@ -22,13 +22,9 @@ fn main() -> Result<()> {
         .with_max_level(tracing::Level::INFO)
         .init();
 
-    let config = WindowConfig {
-        title: "Multi-Window Demo (Primary)".to_string(),
-        width: 700,
-        height: 450,
-        resizable: true,
-        ..Default::default()
-    };
+    let config = WindowConfig::new("Multi-Window Demo (Primary)")
+        .size(700, 450)
+        .resizable(true);
 
     WindowedApp::run(config, |ctx| build_primary_ui(ctx))
 }

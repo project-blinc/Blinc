@@ -145,10 +145,11 @@ mod tests {
             .render_with(SIZE.0, SIZE.1, &path, |renderer, target| {
                 let device = renderer.device_arc();
                 let mut painter = Painter::default();
-                let element = GpuPrimitive {
-                    bounds: [760.0, 390.0, 400.0, 300.0],
-                    color: [0.9, 0.1, 0.1, 1.0],
-                    ..GpuPrimitive::rect(760.0, 390.0, 400.0, 300.0)
+                let element = {
+                    let mut value = GpuPrimitive::rect(760.0, 390.0, 400.0, 300.0);
+                    value.bounds = [760.0, 390.0, 400.0, 300.0];
+                    value.color = [0.9, 0.1, 0.1, 1.0];
+                    value
                 };
                 for (what, blur) in [("fade", 0.0f32), ("blur 4", 4.0), ("blur 16", 16.0)] {
                     for (where_, bounds) in [

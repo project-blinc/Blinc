@@ -366,14 +366,15 @@ impl TestHarness {
 
     /// Create a new test harness with custom configuration
     pub fn with_config(config: TestHarnessConfig) -> Result<Self> {
-        let renderer_config = RendererConfig {
-            max_primitives: config.max_primitives,
-            max_glass_primitives: config.max_glass_primitives,
-            max_glyphs: config.max_glyphs,
-            sample_count: config.sample_count,
-            texture_format: Some(wgpu::TextureFormat::Rgba8Unorm),
-            unified_text_rendering: true,
-            ..RendererConfig::default()
+        let renderer_config = {
+            let mut value = RendererConfig::default();
+            value.max_primitives = config.max_primitives;
+            value.max_glass_primitives = config.max_glass_primitives;
+            value.max_glyphs = config.max_glyphs;
+            value.sample_count = config.sample_count;
+            value.texture_format = Some(wgpu::TextureFormat::Rgba8Unorm);
+            value.unified_text_rendering = true;
+            value
         };
 
         let renderer = pollster::block_on(GpuRenderer::new(renderer_config))

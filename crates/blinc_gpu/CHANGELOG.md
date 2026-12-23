@@ -48,6 +48,8 @@ All notable changes to `blinc_gpu` will be documented in this file.
 - A notch shape draws its top and bottom modifiers (scoop, bulge, cut, peak) on drivers that run a switched-off corner flare anyway. The ellipse distance keeps its radii above zero, so the flare cannot spoil the distance with a division by zero.
 
 ### Breaking
+- `GlassUniforms`, `LayerCompositeUniforms`, `DynamicImage`, `RendererConfig`, `PrimitiveBatch`, `ParticleViewport3D`, `GpuPrimitive` and `GpuGlassPrimitive` are `#[non_exhaustive]`, so a later release can add fields without a break. A struct literal does not compile outside `blinc_gpu`. Use `default()` or a constructor, such as `GpuPrimitive::rect`, and assign the fields. The memory layout of the `repr(C)` types does not change. `blinc_gpu` itself builds `GlassUniforms`, `LayerCompositeUniforms` and `DynamicImage`.
+- `CrossStreamGroups` has two private fields, so it cannot be built with a literal outside `blinc_gpu`, and it is no longer `UnwindSafe`.
 - The `fuchsia` feature is removed.
 - `GpuRenderer::apply_blur` takes a `BlurQuality` in place of a pass count. `apply_blur_with_alpha`, `apply_shadow_blur` and `BlurUniforms` are removed.
 - `GpuGlassPrimitive::type_info[0]` holds the blur's quality above the glass type; compare types with `is_type`.

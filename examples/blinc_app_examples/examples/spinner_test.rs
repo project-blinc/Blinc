@@ -21,12 +21,7 @@ fn main() -> Result<()> {
         )
         .init();
 
-    let config = WindowConfig {
-        title: "Spinner Test".to_string(),
-        width: 600,
-        height: 300,
-        ..Default::default()
-    };
+    let config = WindowConfig::new("Spinner Test").size(600, 300);
 
     WindowedApp::run(config, |ctx| {
         div()

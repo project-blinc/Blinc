@@ -437,13 +437,11 @@ impl TextRenderingContext {
         letter_spacing: f32,
         word_spacing: f32,
     ) -> Result<Vec<GpuGlyph>, blinc_text::TextError> {
-        let mut options = LayoutOptions {
-            anchor,
-            alignment,
-            letter_spacing,
-            word_spacing,
-            ..Default::default()
-        };
+        let mut options = LayoutOptions::default();
+        options.anchor = anchor;
+        options.alignment = alignment;
+        options.letter_spacing = letter_spacing;
+        options.word_spacing = word_spacing;
         if let Some(w) = width {
             options.max_width = Some(w);
         }
@@ -569,11 +567,9 @@ impl TextRenderingContext {
         generic: GenericFont,
         layout_height: Option<f32>,
     ) -> Result<Vec<GpuGlyph>, blinc_text::TextError> {
-        let options = LayoutOptions {
-            anchor,
-            line_break: blinc_text::LineBreakMode::None,
-            ..Default::default()
-        };
+        let mut options = LayoutOptions::default();
+        options.anchor = anchor;
+        options.line_break = blinc_text::LineBreakMode::None;
 
         let prepared = self.renderer.prepare_styled_text(
             text,

@@ -4,6 +4,8 @@ All notable changes to `blinc_animation` will be documented in this file.
 
 ## [Unreleased]
 
+- Breaking: `KeyframeProperties` is `#[non_exhaustive]`, so a later release can add fields without a break. A struct literal does not compile outside `blinc_animation`, with or without `..Default::default()`. Use `KeyframeProperties::default()` and assign the fields.
+
 ### Changed
 - Breaking: `KeyframeProperties` gains `glass_aberration` and `glass_bevel`. Exhaustive struct literals need both fields.
 - Breaking: `KeyframeProperties::corner_radius`, `padding` and `margin` hold an `Option<f32>` for each corner or side, and `None` means that it is not animated.

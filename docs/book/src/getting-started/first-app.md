@@ -18,12 +18,7 @@ use blinc::{
 
 fn main() -> Result<()> {
     let theme = cn::cn_bundle().with_css(include_str!("app.css"));
-    let config = WindowConfig {
-        title: "Counter".into(),
-        width: 420,
-        height: 320,
-        ..Default::default()
-    };
+    let config = WindowConfig::new("Counter").size(420, 320);
     WindowedApp::run_with_theme(config, theme, ColorScheme::Dark, build_ui)
 }
 

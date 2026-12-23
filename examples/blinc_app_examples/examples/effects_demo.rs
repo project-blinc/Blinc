@@ -22,14 +22,10 @@ fn main() -> Result<()> {
         )
         .init();
 
-    let config = WindowConfig {
-        title: "Layer Effects Demo".to_string(),
-        width: 1200,
-        height: 900,
-        resizable: true,
-        fullscreen: false,
-        ..Default::default()
-    };
+    let config = WindowConfig::new("Layer Effects Demo")
+        .size(1200, 900)
+        .resizable(true)
+        .fullscreen(false);
 
     blinc_app::windowed::WindowedApp::run(config, build_ui)
 }

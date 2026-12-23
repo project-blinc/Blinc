@@ -90,13 +90,9 @@ fn main() -> Result<()> {
         )
         .init();
 
-    let config = WindowConfig {
-        title: "Semantic Flow Demo".to_string(),
-        width: 1400,
-        height: 600,
-        resizable: true,
-        ..Default::default()
-    };
+    let config = WindowConfig::new("Semantic Flow Demo")
+        .size(1400, 600)
+        .resizable(true);
 
     WindowedApp::run(config, build_ui)
 }

@@ -87,13 +87,9 @@ fn main() -> Result<()> {
         )
         .init();
 
-    let config = WindowConfig {
-        title: "@flow Shader Demo".to_string(),
-        width: 1000,
-        height: 700,
-        resizable: true,
-        ..Default::default()
-    };
+    let config = WindowConfig::new("@flow Shader Demo")
+        .size(1000, 700)
+        .resizable(true);
 
     WindowedApp::run(config, build_ui)
 }

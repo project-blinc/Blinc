@@ -35,8 +35,6 @@ pub enum PropertyId {
     Color,
     Filter,
     AccentColor,
-    /// A value the element reads when it paints, such as a canvas's flow shader: it repaints.
-    Paint,
 
     // ── layout-affecting (Tier 2) ────────────────────────────────────
     Width,
@@ -84,6 +82,10 @@ pub enum PropertyId {
     /// Used by full `RenderProps` replacements where the diff isn't
     /// property-granular. Drain conservatively assumes layout-affecting.
     Compound,
+
+    // ── added after 0.6.0, last so that the variants before it keep their position ──
+    /// A value the element reads when it paints, such as a canvas's flow shader: it repaints.
+    Paint,
 }
 
 /// Downstream effects of applying a property update.

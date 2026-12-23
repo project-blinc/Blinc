@@ -62,17 +62,19 @@ impl RenderTree {
                     .props
                     .glass_material()
                     .cloned()
-                    .unwrap_or_else(|| crate::GlassMaterial {
-                        blur: glass.blur,
-                        tint: glass.tint,
-                        saturation: glass.saturation,
-                        brightness: glass.brightness,
-                        noise: glass.noise,
-                        border_thickness: glass.border_thickness,
-                        simple: glass.simple,
-                        aberration: glass.aberration,
-                        bevel: glass.bevel,
-                        shadow: glass.shadow.map(Into::into),
+                    .unwrap_or_else(|| {
+                        let mut material = crate::GlassMaterial::new()
+                            .blur(glass.blur)
+                            .tint(glass.tint)
+                            .saturation(glass.saturation)
+                            .brightness(glass.brightness)
+                            .noise(glass.noise)
+                            .border(glass.border_thickness)
+                            .with_simple(glass.simple)
+                            .aberration(glass.aberration)
+                            .bevel(glass.bevel);
+                        material.shadow = glass.shadow.map(Into::into);
+                        material
                     }),
                 node_id: node,
             });

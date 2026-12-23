@@ -45,14 +45,10 @@ fn main() -> Result<()> {
         )
         .init();
 
-    let config = WindowConfig {
-        title: "Chrome Tabs Demo".to_string(),
-        width: 900,
-        height: 600,
-        resizable: true,
-        fullscreen: false,
-        ..Default::default()
-    };
+    let config = WindowConfig::new("Chrome Tabs Demo")
+        .size(900, 600)
+        .resizable(true)
+        .fullscreen(false);
 
     blinc_app::windowed::WindowedApp::run(config, build_ui)
 }

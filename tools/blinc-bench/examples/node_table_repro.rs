@@ -62,21 +62,17 @@ fn main() -> Result<()> {
         )
         .init();
 
-    let config = WindowConfig {
-        title: format!(
-            "Node table repro: {}",
-            if table_is_on() {
-                "GPU rows"
-            } else if promotion_is_on() {
-                "baked textures"
-            } else {
-                "CPU rows"
-            }
-        ),
-        width: 1000,
-        height: 760,
-        ..Default::default()
-    };
+    let config = WindowConfig::new(format!(
+        "Node table repro: {}",
+        if table_is_on() {
+            "GPU rows"
+        } else if promotion_is_on() {
+            "baked textures"
+        } else {
+            "CPU rows"
+        }
+    ))
+    .size(1000, 760);
     blinc_app::windowed::WindowedApp::run(config, build_ui)
 }
 

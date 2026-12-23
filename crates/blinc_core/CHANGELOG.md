@@ -4,6 +4,8 @@ All notable changes to `blinc_core` will be documented in this file.
 
 ## [Unreleased]
 
+- Breaking: `GlassStyle` and `ParticleSystemData` are `#[non_exhaustive]`, so a later release can add fields without a break. A struct literal does not compile outside `blinc_core`, with or without `..Default::default()`. Use `default()` and assign the fields.
+
 - Focus requests enter a queue for the runtime to apply after layout. Resolved focus updates do not create another request.
 
 ### Changed

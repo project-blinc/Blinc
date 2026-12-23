@@ -40,12 +40,7 @@ fn main() -> Result<()> {
         )
         .init();
     WindowedApp::run_with_theme(
-        WindowConfig {
-            title: "Liquid glass".into(),
-            width: 928,
-            height: 960,
-            ..Default::default()
-        },
+        WindowConfig::new("Liquid glass").size(928, 960),
         theme_bundle(),
         blinc_theme::ColorScheme::Dark,
         build_ui,

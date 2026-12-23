@@ -161,12 +161,12 @@ pub fn convert_keyboard_event(
     modifiers: ModifiersState,
     text: Option<&str>,
 ) -> InputEvent {
-    InputEvent::Keyboard(KeyboardEvent {
-        key: convert_key(key),
-        state: convert_key_state(state),
-        modifiers: convert_modifiers(modifiers),
-        text: text.map(str::to_owned),
-    })
+    InputEvent::Keyboard(KeyboardEvent::new(
+        convert_key(key),
+        convert_key_state(state),
+        convert_modifiers(modifiers),
+        text.map(str::to_owned),
+    ))
 }
 
 /// Convert winit touch event to blinc InputEvent

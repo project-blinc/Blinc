@@ -1290,6 +1290,7 @@ impl Shadow {
 /// Creates a backdrop blur effect similar to macOS vibrancy or iOS blur.
 /// Used with `DrawContext::fill_glass()` to render glass panels.
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
 pub struct GlassStyle {
     /// Blur intensity (0-50, default 20)
     pub blur: f32,
@@ -2171,6 +2172,7 @@ pub enum ParticleBlendMode {
 /// a particle system on the GPU. It's created from blinc_3d's ParticleSystem
 /// component for submission to the GPU renderer.
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct ParticleSystemData {
     /// Identity of this system across frames. The GPU keeps one simulation per id, so an
     /// emitter that moves keeps its particles. Give each system drawn in a frame its own id.

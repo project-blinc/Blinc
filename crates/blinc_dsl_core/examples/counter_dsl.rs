@@ -29,13 +29,9 @@ fn main() -> Result<()> {
         .expect("compile");
 
     WindowedApp::run(
-        WindowConfig {
-            title: "Blinc DSL — Counter".to_string(),
-            width: 1200,
-            height: 800,
-            resizable: true,
-            ..Default::default()
-        },
+        WindowConfig::new("Blinc DSL — Counter")
+            .size(1200, 800)
+            .resizable(true),
         move |ctx| {
             let source_pane = code(SOURCE)
                 .w_full()

@@ -175,17 +175,13 @@ impl RenderTree {
                     (p.translate_x.unwrap_or(0.0), p.translate_y.unwrap_or(0.0))
                 })
                 .unwrap_or((0.0, 0.0));
-            let from = KeyframeProperties {
-                translate_x: Some(*dx + run_x),
-                translate_y: Some(*dy + run_y),
-                ..Default::default()
-            };
+            let mut from = KeyframeProperties::default();
+            from.translate_x = Some(*dx + run_x);
+            from.translate_y = Some(*dy + run_y);
 
-            let to = KeyframeProperties {
-                translate_x: Some(0.0),
-                translate_y: Some(0.0),
-                ..Default::default()
-            };
+            let mut to = KeyframeProperties::default();
+            to.translate_x = Some(0.0);
+            to.translate_y = Some(0.0);
 
             let anim = MultiKeyframeAnimation::new(duration_ms)
                 .keyframe(0.0, from, easing)

@@ -246,13 +246,9 @@ fn main() -> Result<()> {
         .with_max_level(tracing::Level::INFO)
         .init();
 
-    let config = WindowConfig {
-        title: "The Strangler — full-body skin + morph demo".to_string(),
-        width: 1024,
-        height: 768,
-        animation_fps_cap: Some(60),
-        ..Default::default()
-    };
+    let config = WindowConfig::new("The Strangler — full-body skin + morph demo")
+        .size(1024, 768)
+        .animation_fps_cap(Some(60));
 
     blinc_app::windowed::WindowedApp::run(config, build_ui)
 }

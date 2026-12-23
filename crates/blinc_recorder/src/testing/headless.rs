@@ -244,11 +244,10 @@ impl Headless {
         scale: f64,
         paint: MotionPaint,
     ) -> Result<Self> {
-        let app = BlincApp::with_config(blinc_app::BlincConfig {
-            node_table: paint == MotionPaint::NodeTable,
-            motion_promotion: paint == MotionPaint::Promoted,
-            ..Default::default()
-        })?;
+        let mut config = blinc_app::BlincConfig::default();
+        config.node_table = paint == MotionPaint::NodeTable;
+        config.motion_promotion = paint == MotionPaint::Promoted;
+        let app = BlincApp::with_config(config)?;
         Self::open(width, height, scale, app)
     }
 
