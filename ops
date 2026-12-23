@@ -1,1 +1,1 @@
-{"author":{"id":"dec876858d28babbadcead4137861bf586626b8518cbce9c5f4fc52ac3b424b8"},"ops":[{"type":5,"timestamp":1798063999,"nonce":"xuEtcLa0NsAl0pMRqjbnadO34J4=","added":["bug","area:ci","area:build","milestone:0.7.0","priority:high"],"removed":null}]}
+{"author":{"id":"dec876858d28babbadcead4137861bf586626b8518cbce9c5f4fc52ac3b424b8"},"ops":[{"type":3,"timestamp":1798069491,"nonce":"FqK3B2OPAnnWUEhg1C6lNDBwyEQ=","message":"Committed locally as 2dbf3f23ca6808c50ec17e7e39ec17caa98fc99b on main. Not pushed. Left open: closing is the owner's call.","files":null}]}
