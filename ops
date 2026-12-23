@@ -1,1 +1,1 @@
-{"author":{"id":"dec876858d28babbadcead4137861bf586626b8518cbce9c5f4fc52ac3b424b8"},"ops":[{"type":5,"timestamp":1798054199,"nonce":"5mdJd9JQJ3Tp3Gv8feffmPx9aNQ=","added":["debt","area:build","milestone:0.7.0"],"removed":null}]}
+{"author":{"id":"dec876858d28babbadcead4137861bf586626b8518cbce9c5f4fc52ac3b424b8"},"ops":[{"type":3,"timestamp":1798069491,"nonce":"PvkWBnZuwHQk72OonTbANd01Y1w=","message":"Committed locally as c1cacf00f973526c2dcdb8a6a572ac921242ff15 on main. Not pushed. Left open: closing is the owner's call.","files":null}]}
