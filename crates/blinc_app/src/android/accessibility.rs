@@ -1,8 +1,6 @@
 use crate::mobile_accessibility::{SnapshotStamp, decode_action, node_json};
 use blinc_core::native_bridge::{NativeResult, native_call};
-use blinc_layout::accessibility::{
-    AccessibilityAction, AccessibilityLive, AccessibilityNode, AccessibilityRole,
-};
+use blinc_layout::accessibility::{AccessibilityAction, AccessibilityNode, AccessibilityRole};
 use blinc_layout::event_router::EventRouter;
 use blinc_layout::renderer::RenderTree;
 use blinc_layout::tree::StableNodeId;
@@ -138,10 +136,9 @@ fn exposed(n: &AccessibilityNode) -> bool {
         | AccessibilityRole::Tab
         | AccessibilityRole::Slider
         | AccessibilityRole::TextField
-        | AccessibilityRole::Heading => true,
+        | AccessibilityRole::Heading
+        | AccessibilityRole::Text => true,
         AccessibilityRole::Image => !n.label.is_empty(),
-        // Other static text stays out: visible labels would duplicate the controls they name.
-        AccessibilityRole::Text => n.live.priority != AccessibilityLive::Off,
         _ => false,
     }
 }

@@ -48,6 +48,7 @@ All notable changes to `blinc_app` will be documented in this file.
 - A merged build is held by what the tree took from it. One that built no node lasts until the next merge takes its own handlers, and one the tree took nothing from is disposed at once, where every merged build was held until the next fresh tree. A live resize, which merges a build for each event, no longer adds to the memory the window holds.
 - `BLINC_BENCH_RESIZE=<px>` resizes a window around its size for `BLINC_BENCH_RESIZE_STEPS` steps, and `BLINC_BENCH_WHEEL_PHYSICAL=1` swipes the way a Magic Mouse reports a swipe, with `BLINC_BENCH_WHEEL_RATE` events a step and `BLINC_BENCH_WHEEL_WANDER=<px>` of pointer movement, for measuring a window. They are off unless set.
 - Android and iOS share accessibility snapshot fields and action decoding. Android sends caret traversal feedback after the text widget applies the selection.
+- TalkBack reads the text of a page. The Android runner only exposed text in live regions. Messages, labels and values were invisible to screen readers. The iOS and desktop runners already expose all text. Mark a visible label `aria-hidden` if a control has the same label.
 
 - The `fuchsia` feature, `FuchsiaApp` and the `fuchsia_hello` example are removed. Fuchsia has no public SDK, and the module did not build.
 
