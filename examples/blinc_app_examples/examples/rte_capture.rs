@@ -74,10 +74,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         );
     }
 
-    let mut app = BlincApp::with_config(BlincConfig {
-        sample_count: 1,
-        ..Default::default()
-    })?;
+    let mut config = BlincConfig::default();
+    config.sample_count = 1;
+    let mut app = BlincApp::with_config(config)?;
 
     // Two passes: the editor caches measurement state on the first
     // build, and the windowed runner always renders at least twice.

@@ -109,10 +109,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
     blinc_layout::text_measurer::init_text_measurer();
 
-    let mut app = BlincApp::with_config(BlincConfig {
-        sample_count: 1,
-        ..Default::default()
-    })?;
+    let mut config = BlincConfig::default();
+    config.sample_count = 1;
+    let mut app = BlincApp::with_config(config)?;
 
     let pixels = app.render_to_rgba8(&scene(), W, H)?;
     let img: image::RgbaImage = image::ImageBuffer::from_raw(W, H, pixels)

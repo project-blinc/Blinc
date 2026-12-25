@@ -145,10 +145,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
     blinc_layout::text_measurer::init_text_measurer();
 
-    let mut app = BlincApp::with_config(BlincConfig {
-        sample_count: 1,
-        ..Default::default()
-    })?;
+    let mut config = BlincConfig::default();
+    config.sample_count = 1;
+    let mut app = BlincApp::with_config(config)?;
 
     // Repeat the walk so anything epoch-driven (the glyph atlas GC) has
     // previous walks to act on. One render exercises none of it.
