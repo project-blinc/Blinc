@@ -36,6 +36,8 @@ All notable changes to `blinc_app` will be documented in this file.
 
 - A bound node that moves inside a scroll container draws its text where a full paint puts it, also after it stops. The same holds in content with a clip of its own. Before, the text kept its rest positions while the node moved, up to half a pixel off.
 
+- On Android and iOS, a scroll container keeps its position when the app builds the screen again. The mobile runners never reset the call counters of the widget keys, so each build gave the container a new key, and a new key starts at the top. Other widgets that keep state under these keys were reset too. The runners now reset the counters before each build. The desktop runner already did.
+
 - The runners install Blinc's default theme, the Universal Hybrid theme, when an app sets no theme. They installed the theme of the host OS on desktop and the web, so a page looked different on each platform. An app that wants the host's theme passes `platform_theme_bundle()` to `WindowedApp::run_with_theme`.
 - The media features `hover`, `pointer`, `resolution`, `prefers-color-scheme` and `prefers-reduced-motion` match in windows, in the web runner, on iOS and on Android. `media_environment(scale_factor)` makes what they report. The pointer is a mouse on a desktop and a finger on a phone. The other values are the scale factor, the scheme of the app theme and the system motion setting. A change in the scheme builds the page again with the rules of the new scheme.
 - Pointer-space rules inside an `@media` block are registered while the block matches.
