@@ -60,6 +60,15 @@ impl Label {
         let theme = ThemeState::get();
         let typography = theme.typography();
         let font_size = config.size.font_size(&typography);
+        let hidden = config.text_hidden;
+        let style_text = move |t: Text| {
+            let t = t.class("cn-label-text").size(font_size).medium().no_wrap();
+            if hidden {
+                t.attr("aria-hidden", "true")
+            } else {
+                t
+            }
+        };
 
         // The text's colour, the asterisk's and the dimmed look while
         // `disabled` holds are `.cn-label` rules.
@@ -76,7 +85,7 @@ impl Label {
                 .gap(2.0)
                 .child_box(crate::reactive_props::reactive_text(
                     &config.text,
-                    move |t| t.class("cn-label-text").size(font_size).medium().no_wrap(),
+                    style_text,
                 ))
                 .child(
                     text("*")
@@ -89,7 +98,7 @@ impl Label {
                 .flex_shrink_0()
                 .child_box(crate::reactive_props::reactive_text(
                     &config.text,
-                    move |t| t.class("cn-label-text").size(font_size).medium().no_wrap(),
+                    style_text,
                 ))
         }
         .class("cn-label")
@@ -117,6 +126,7 @@ pub(crate) struct LabelConfig {
     text: blinc_layout::binding::Reactive<String>,
     size: LabelSize,
     required: bool,
+    text_hidden: bool,
     disabled: blinc_layout::binding::Reactive<bool>,
 }
 
@@ -126,6 +136,7 @@ impl Clone for LabelConfig {
             text: self.text.clone(),
             size: self.size,
             required: self.required,
+            text_hidden: self.text_hidden,
             disabled: self.disabled.clone(),
         }
     }
@@ -137,6 +148,7 @@ impl LabelConfig {
             text,
             size: LabelSize::default(),
             required: false,
+            text_hidden: false,
             disabled: blinc_layout::binding::Reactive::Const(false),
         }
     }
@@ -179,6 +191,14 @@ impl LabelBuilder {
     /// Mark the label as required (shows asterisk)
     pub fn required(mut self) -> Self {
         self.config.required = true;
+        self
+    }
+
+    /// Hide the label's text from assistive technology, for a label whose
+    /// text the control it names already announces. A required asterisk
+    /// stays exposed.
+    pub fn text_hidden_from_assistive_tech(mut self) -> Self {
+        self.config.text_hidden = true;
         self
     }
 

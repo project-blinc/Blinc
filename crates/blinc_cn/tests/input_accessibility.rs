@@ -85,3 +85,72 @@ fn assistive_focus_opens_the_ime_session_and_edits_keep_the_field_identity() {
         assert_eq!(data.lock().unwrap().value, "Ada");
     });
 }
+
+/// The labels of every exposed node, in reading order.
+fn exposed_labels(tree: &RenderTree) -> Vec<(AccessibilityRole, String)> {
+    tree.accessibility_nodes()
+        .into_iter()
+        .map(|n| (n.role, n.label))
+        .collect()
+}
+
+/// The field carries the label as its name, so the visible label is not a
+/// second stop for a screen reader.
+#[test]
+fn the_label_is_announced_once_as_the_name_of_the_field() {
+    common::guarded(|| {
+        common::init();
+        let data = text_input_data();
+        let mut tree = RenderTree::from_element(
+            &div()
+                .w(300.0)
+                .h(200.0)
+                .child(blinc_cn::input(&data).label("Message")),
+        );
+        tree.compute_layout(300.0, 200.0);
+        let exposed = exposed_labels(&tree);
+        let named: Vec<_> = exposed.iter().filter(|(_, l)| l == "Message").collect();
+        assert_eq!(named.len(), 1, "exposed: {exposed:?}");
+        assert_eq!(named[0].0, AccessibilityRole::TextField);
+    });
+}
+
+/// A required field keeps its asterisk for assistive technology; only the
+/// duplicate of the field's name is hidden.
+#[test]
+fn a_required_label_still_exposes_its_asterisk() {
+    common::guarded(|| {
+        common::init();
+        let data = text_input_data();
+        let mut tree = RenderTree::from_element(
+            &div()
+                .w(300.0)
+                .h(200.0)
+                .child(blinc_cn::input(&data).label("Message").required()),
+        );
+        tree.compute_layout(300.0, 200.0);
+        let exposed = exposed_labels(&tree);
+        let named: Vec<_> = exposed.iter().filter(|(_, l)| l == "Message").collect();
+        assert_eq!(named.len(), 1, "exposed: {exposed:?}");
+        assert!(
+            exposed.iter().any(|(_, l)| l == "*"),
+            "exposed: {exposed:?}"
+        );
+    });
+}
+
+/// A label with no input beside it is still plain text for a screen reader.
+#[test]
+fn a_standalone_label_is_still_exposed() {
+    common::guarded(|| {
+        common::init();
+        let mut tree =
+            RenderTree::from_element(&div().w(300.0).h(200.0).child(blinc_cn::label("Standalone")));
+        tree.compute_layout(300.0, 200.0);
+        let exposed = exposed_labels(&tree);
+        assert!(
+            exposed.iter().any(|(_, l)| l == "Standalone"),
+            "exposed: {exposed:?}"
+        );
+    });
+}

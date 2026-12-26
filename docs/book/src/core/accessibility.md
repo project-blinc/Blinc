@@ -8,8 +8,10 @@ Tab navigation alone does not expose controls to a screen reader.
 
 Standard buttons use their visible text as their accessible name. A checkbox
 combines its box and label into one accessible element. Text fields expose their
-current value separately from their name; `cn::input(&data).label("Name")`
-supplies the accessible name as well as the visible label.
+current value separately from their name. `cn::input(&data).label("Name")`
+supplies the accessible name as well as the visible label. The semantic snapshot
+hides the text of the visible label, so a screen reader announces the name once.
+A required asterisk stays exposed.
 
 `cn::slider(value).label("Volume")` exposes one adjustable control. Its value
 follows the bound number, and assistive increment/decrement uses the configured

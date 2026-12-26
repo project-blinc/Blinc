@@ -157,10 +157,13 @@ impl Input {
             container = container.w(w);
         }
 
-        // Label (reuses Label component)
+        // Label (reuses Label component). The field is named by the same
+        // text through `accessibility_label`, so the visible text is hidden
+        // from assistive technology to avoid a second stop.
         if let Some(label_text) = config.label.clone() {
             let mut lbl = label(label_text)
                 .size(LabelSize::Medium)
+                .text_hidden_from_assistive_tech()
                 .disabled(config.disabled.clone());
             if config.required {
                 lbl = lbl.required();
