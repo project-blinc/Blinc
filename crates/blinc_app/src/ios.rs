@@ -662,6 +662,9 @@ impl IOSRenderContext {
         // What the widgets create while building, the effects above all, belongs to this build
         // and goes when the next one has replaced the tree.
         let build_pass = self.build_scope.begin();
+        // Widget state, e.g. a scroll position, is kept under keys that count
+        // calls per source line. The desktop runner resets the counts here too.
+        blinc_layout::reset_call_counters();
         let element = {
             let user_ui = ui_builder(&mut self.windowed_ctx);
             let ctx = &mut self.windowed_ctx;
