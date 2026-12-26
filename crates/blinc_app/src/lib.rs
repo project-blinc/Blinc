@@ -200,6 +200,14 @@ pub mod dnd;
 #[cfg_attr(test, allow(dead_code))]
 mod mobile_accessibility;
 
+#[cfg(any(
+    test,
+    all(feature = "android", target_os = "android"),
+    all(feature = "ios", target_os = "ios"),
+))]
+#[cfg_attr(test, allow(dead_code))]
+mod mobile_state;
+
 #[cfg(all(feature = "android", target_os = "android"))]
 pub mod android;
 #[cfg(all(feature = "android", target_os = "android"))]
