@@ -78,23 +78,6 @@ use blinc_core::native_bridge::{
 pub type IOSNativeCallFn =
     extern "C" fn(ns: *const c_char, name: *const c_char, args_json: *const c_char) -> *mut c_char;
 
-/// Free a string allocated by Swift (via strdup)
-///
-/// This is the Rust-side implementation. When Swift is linked,
-/// Swift's `blinc_free_string` takes precedence. When building
-/// without Swift (e.g., for testing), this provides a fallback
-/// that uses libc free.
-#[unsafe(no_mangle)]
-pub extern "C" fn blinc_free_string(ptr: *mut c_char) {
-    if !ptr.is_null() {
-        // Safety: The pointer was allocated by strdup in Swift or C,
-        // which uses malloc. We free it with libc free.
-        unsafe {
-            libc::free(ptr as *mut libc::c_void);
-        }
-    }
-}
-
 /// iOS platform adapter using C FFI to call Swift handlers
 pub struct IOSNativeBridgeAdapter {
     /// Function pointer to Swift's native call handler

@@ -6,6 +6,7 @@ All notable changes to `blinc_platform_ios` will be documented in this file.
 
 ### Fixed
 - `is_dark_mode()` returns whether the interface is dark. It always returned `false`. It reads the key window, and only the main thread can do that, so it is `false` on any other thread.
+- An app with the Swift native bridge links again. The bridge and this crate both defined `blinc_free_string`, and the linker stopped at the duplicate symbol. Only the bridge defines it now. Rust frees the results of native calls with `free` itself.
 
 ### Input
 - Native marked-text composition, candidate replacement and UTF-16 selection synchronize with Blinc editable widgets through the UIKit keyboard connection.
