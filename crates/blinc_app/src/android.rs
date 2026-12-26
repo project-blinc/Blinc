@@ -544,7 +544,9 @@ impl AndroidApp {
             // input emits no input events, so without this clamp the
             // 100 ms idle poll could miss the deadline by up to 100 ms).
             let long_press_pending = blinc_layout::widgets::text_input::is_long_press_armed();
-            let poll_timeout = if needs_rebuild || needs_redraw_next_frame {
+            // We only draw with focus. Without it, no vsync paces the loop, so
+            // we wait as when idle. Focus coming back wakes us to draw.
+            let poll_timeout = if (needs_rebuild || needs_redraw_next_frame) && focused {
                 Some(std::time::Duration::ZERO) // Don't wait - vsync paces us
             } else if long_press_pending {
                 Some(std::time::Duration::from_millis(33))
