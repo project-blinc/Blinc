@@ -12,6 +12,8 @@ All notable changes to `blinc_app` will be documented in this file.
 
 - On the web, the Delete key deletes the character after the caret in a text input, a text area, the code editor and the rich text editor. The web runner passed the DOM key code, which is 46 for Delete, and these widgets expect 127, the code that the desktop runner sends. Backspace and the other keys were not affected.
 
+- On Android, Back goes to the handlers of `blinc_layout::back_handler`, as on the desktop. When none of them takes it, Android gets the key and leaves the app. Before, the runner took every key, so the back gesture did nothing.
+
 - A shader viewport or a particle system that a canvas draws in scroll content is no longer hidden by the background of a parent. The static batch drew the viewport, and the dynamic batch, which holds scroll content, drew over it. The viewports now leave the static batch, and each frame draws them after the dynamic batch, with the meshes. A viewport therefore also draws over the text, SVGs and images of its frame. Before, it drew over shapes only.
 
 - A canvas that draws a shader viewport or a particle system shows it on every frame. The compositor dropped these viewports, so a canvas outside scroll content drew nothing. `CanvasOverlay` has the fields `viewports_3d` and `particle_viewports`, and the compositor draws them after the dynamic batch. A canvas in scroll content that draws a viewport is painted in full on each frame in which it is in view. When it scrolls out of view, one more paint clears its viewport and the page returns to rows. A canvas that draws meshes or GPU passes is not changed. Before, a replay in place kept the viewport of the last paint.
