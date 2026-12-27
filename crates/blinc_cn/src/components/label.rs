@@ -20,6 +20,14 @@
 use super::names::{Names, name_methods};
 use blinc_layout::prelude::*;
 use blinc_theme::{ColorToken, ThemeState, TypographyTokens};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+/// A fresh element id for a label that names a control through
+/// `aria-labelledby`.
+pub(crate) fn new_label_id() -> String {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    format!("cn-label-{}", NEXT.fetch_add(1, Ordering::Relaxed))
+}
 
 /// Label size variants
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -104,6 +112,12 @@ impl Label {
         .class("cn-label")
         .class_when("cn-label--disabled", config.disabled.clone())
         .attr_when("disabled", "", config.disabled);
+        // The control reads this label's text for its own name, so the label
+        // is not a second stop.
+        let inner = match config.names_control {
+            Some(id) => inner.id(&id).attr("aria-hidden", "true"),
+            None => inner,
+        };
 
         Self { inner }
     }
@@ -127,6 +141,7 @@ pub(crate) struct LabelConfig {
     size: LabelSize,
     required: bool,
     text_hidden: bool,
+    names_control: Option<String>,
     disabled: blinc_layout::binding::Reactive<bool>,
 }
 
@@ -137,6 +152,7 @@ impl Clone for LabelConfig {
             size: self.size,
             required: self.required,
             text_hidden: self.text_hidden,
+            names_control: self.names_control.clone(),
             disabled: self.disabled.clone(),
         }
     }
@@ -149,6 +165,7 @@ impl LabelConfig {
             size: LabelSize::default(),
             required: false,
             text_hidden: false,
+            names_control: None,
             disabled: blinc_layout::binding::Reactive::Const(false),
         }
     }
@@ -199,6 +216,14 @@ impl LabelBuilder {
     /// stays exposed.
     pub fn text_hidden_from_assistive_tech(mut self) -> Self {
         self.config.text_hidden = true;
+        self
+    }
+
+    /// Give the label `id` and hide it from assistive technology. The control
+    /// it labels lists `id` in its `aria-labelledby`, so the label, asterisk
+    /// included, is part of that control's name and not a stop of its own.
+    pub(crate) fn names_control(mut self, id: &str) -> Self {
+        self.config.names_control = Some(id.to_string());
         self
     }
 

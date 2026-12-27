@@ -231,6 +231,10 @@ impl ElementBuilder for Switch {
         self.inner.element_type_id()
     }
 
+    fn semantic_type_name(&self) -> Option<&'static str> {
+        Some("switch")
+    }
+
     fn layout_style(&self) -> Option<&taffy::Style> {
         self.inner.layout_style()
     }
@@ -359,6 +363,10 @@ impl ElementBuilder for SwitchBuilder {
 
     fn element_type_id(&self) -> ElementTypeId {
         self.get_or_build().element_type_id()
+    }
+
+    fn semantic_type_name(&self) -> Option<&'static str> {
+        Some("switch")
     }
 
     fn layout_style(&self) -> Option<&taffy::Style> {

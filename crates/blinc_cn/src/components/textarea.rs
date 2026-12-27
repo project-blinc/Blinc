@@ -33,7 +33,7 @@
 //!     .disabled(true)
 //! ```
 
-use super::label::{LabelSize, label};
+use super::label::{LabelSize, label, new_label_id};
 use super::names::{Names, name_methods};
 use blinc_layout::prelude::*;
 use blinc_layout::widgets::text_area::{
@@ -204,6 +204,12 @@ impl Textarea {
 
         // Add CSS class directly to the TextArea widget (it supports .class())
         let mut ta = ta.class("cn-textarea").class("tabindex=text");
+        // The label names the field, so the label itself is hidden from
+        // assistive technology.
+        let label_id = config.label.is_some().then(new_label_id);
+        if let Some(id) = &label_id {
+            ta = ta.attr("aria-labelledby", id);
+        }
         // An error marks the box `data-invalid` while it is non-empty.
         if let Some(ref error) = config.error {
             ta = ta.invalid(crate::reactive_props::non_empty(error));
@@ -242,6 +248,9 @@ impl Textarea {
                     let mut lbl = label(label_text)
                         .size(LabelSize::Medium)
                         .disabled(config.disabled.clone());
+                    if let Some(id) = &label_id {
+                        lbl = lbl.names_control(id);
+                    }
                     if config.required {
                         lbl = lbl.required();
                     }

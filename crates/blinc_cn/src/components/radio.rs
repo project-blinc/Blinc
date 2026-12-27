@@ -58,7 +58,7 @@ use blinc_layout::tree::{LayoutNodeId, LayoutTree};
 use blinc_theme::{SpacingToken, ThemeState};
 use std::sync::Arc;
 
-use super::label::{LabelSize, label};
+use super::label::{LabelSize, label, new_label_id};
 
 /// Radio button size variants
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -158,14 +158,20 @@ impl RadioGroup {
         // If there's a label, wrap everything
         let mut inner = if let Some(label_text) = config.label.clone() {
             let spacing = theme.spacing_value(SpacingToken::Space2);
+            // The group is named by its label, which is then hidden from
+            // assistive technology.
+            let label_id = new_label_id();
             let lbl = label(label_text)
                 .size(LabelSize::Medium)
+                .names_control(&label_id)
                 .disabled(config.disabled.clone());
 
             div()
                 .flex_col()
                 .gap(spacing)
                 .h_fit()
+                .attr("role", "group")
+                .attr("aria-labelledby", &label_id)
                 .child(lbl)
                 .child(options_container)
         } else {
@@ -243,6 +249,9 @@ fn build_radio_button(
     // The row carries `disabled` too, so the label's colour is a rule.
     let mut radio = div()
         .class("blinc-radio-row")
+        // The row is the radio: its name is the option's text, and `checked`
+        // on the ring is its state.
+        .attr("role", "radio")
         .attr_when("disabled", "", disabled.clone())
         .flex_row()
         .gap_px(theme.spacing_value(SpacingToken::Space4))

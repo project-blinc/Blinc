@@ -414,6 +414,12 @@ impl TextArea {
         self
     }
 
+    /// Set an attribute that `[name]` selectors match and assistive
+    /// technology reads, such as `aria-labelledby`.
+    pub fn attr(self, name: &str, value: &str) -> Self {
+        self.class(&format!("{name}={value}"))
+    }
+
     pub fn border(mut self, width: f32, color: blinc_core::Color) -> Self {
         self.inner = std::cell::RefCell::new(self.inner.take().border(width, color));
         self

@@ -63,7 +63,7 @@ use blinc_layout::tree::{LayoutNodeId, LayoutTree};
 use blinc_layout::widgets::text_input::SharedTextInputData;
 use blinc_theme::{ColorToken, RadiusToken, SpacingToken, ThemeState};
 
-use super::label::{LabelSize, label};
+use super::label::{LabelSize, label, new_label_id};
 use blinc_layout::InstanceKey;
 
 /// Combobox size variants
@@ -336,6 +336,19 @@ impl Combobox {
             ComboboxValue::Many(_) => trigger.min_h(height).padding_y_px(4.0),
         };
 
+        // With a label, the trigger is named by that label and by what it
+        // shows, and the label is hidden from assistive technology.
+        let label_id = config.label.is_some().then(new_label_id);
+        let trigger = match &label_id {
+            Some(id) => {
+                let field = format!("{id}-field");
+                trigger
+                    .id(&field)
+                    .attr("aria-labelledby", format!("{id} {field}"))
+            }
+            None => trigger,
+        };
+
         // Unique element ID for click-outside detection
         let wrapper_id = format!("cn-combobox-{}", instance_key);
         let wrapper_id_for_list = wrapper_id.clone();
@@ -419,7 +432,10 @@ impl Combobox {
             let spacing = theme.spacing_value(SpacingToken::Space2);
             let mut outer = div().flex_col().gap_px(spacing).w(container_width).h_fit();
 
-            let lbl = label(label_text).size(LabelSize::Medium).disabled(disabled);
+            let mut lbl = label(label_text).size(LabelSize::Medium).disabled(disabled);
+            if let Some(id) = &label_id {
+                lbl = lbl.names_control(id);
+            }
 
             outer = outer.child(lbl).child(combobox_container);
             outer

@@ -13,6 +13,13 @@ supplies the accessible name as well as the visible label. The semantic snapshot
 hides the text of the visible label, so a screen reader announces the name once.
 A required asterisk stays exposed.
 
+`cn::textarea`, `cn::select` and `cn::combobox` also take their name from the
+label. The label is hidden from assistive technology, and the control lists it
+in `aria-labelledby`. A required asterisk is part of that name. A select and a
+combobox read the label and then the shown value. `cn::switch` is a switch that
+the label names. The options of `cn::radio_group` are radios, and a radio group
+with a label is a group that the label names.
+
 `cn::slider(value).label("Volume")` exposes one adjustable control. Its value
 follows the bound number, and assistive increment/decrement uses the configured
 step, bounds and change callback without requiring keyboard focus.

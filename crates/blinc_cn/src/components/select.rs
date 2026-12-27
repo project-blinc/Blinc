@@ -43,7 +43,7 @@ use blinc_theme::{ColorToken, RadiusToken, SpacingToken, ThemeState};
 
 use crate::ButtonVariant;
 
-use super::label::{LabelSize, label};
+use super::label::{LabelSize, label, new_label_id};
 use blinc_layout::InstanceKey;
 
 /// Select size variants
@@ -259,6 +259,19 @@ impl Select {
                 }
             });
 
+        // With a label, the trigger is named by that label and by what it
+        // shows, and the label is hidden from assistive technology.
+        let label_id = config.label.is_some().then(new_label_id);
+        let trigger = match &label_id {
+            Some(id) => {
+                let field = format!("{id}-field");
+                trigger
+                    .id(&field)
+                    .attr("aria-labelledby", format!("{id} {field}"))
+            }
+            None => trigger,
+        };
+
         // Unique element ID for click-outside detection
         let wrapper_id = format!("cn-select-{}", instance_key);
         let options_for_dropdown = config.options.clone();
@@ -309,7 +322,10 @@ impl Select {
             let spacing = theme.spacing_value(SpacingToken::Space2);
             let mut outer = div().flex_col().gap_px(spacing).w(dropdown_width).h_fit();
 
-            let lbl = label(label_text).size(LabelSize::Medium).disabled(disabled);
+            let mut lbl = label(label_text).size(LabelSize::Medium).disabled(disabled);
+            if let Some(id) = &label_id {
+                lbl = lbl.names_control(id);
+            }
 
             outer = outer.child(lbl).child(select_element);
             outer
