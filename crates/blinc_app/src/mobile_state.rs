@@ -105,6 +105,18 @@ fn system_changed_to(scheme: ColorScheme) -> bool {
     seen.replace(scheme).is_some_and(|last| last != scheme)
 }
 
+/// Take the rebuild and relayout requests made through `blinc_layout::widgets`:
+/// a theme change or override, `WindowedContext::set_css`, an app. Return whether
+/// there was one.
+///
+/// A rebuild lays the tree out again, so both kinds come to one answer. Both
+/// flags are read so that both clear.
+pub(crate) fn take_rebuild_requests() -> bool {
+    let rebuild = blinc_layout::widgets::take_needs_rebuild();
+    let relayout = blinc_layout::widgets::take_needs_relayout();
+    rebuild || relayout
+}
+
 /// Add the missing stylesheets to `context`. `added` counts the ones it has.
 ///
 /// The first run takes the queued stylesheets off the queue, so a later run
@@ -152,6 +164,22 @@ mod tests {
         // Second run.
         assert!(system_changed_to(ColorScheme::Dark));
         assert!(!system_changed_to(ColorScheme::Dark));
+    }
+
+    /// A request through the widgets is taken once, and neither flag stays
+    /// behind to cause a second rebuild.
+    #[test]
+    fn a_request_through_the_widgets_is_taken_once() {
+        use blinc_layout::widgets::{request_full_rebuild, request_rebuild, take_needs_relayout};
+        assert!(!take_rebuild_requests());
+        request_rebuild();
+        assert!(take_rebuild_requests());
+        assert!(!take_rebuild_requests());
+        // A full rebuild sets both flags.
+        request_full_rebuild();
+        assert!(take_rebuild_requests());
+        assert!(!take_needs_relayout());
+        assert!(!take_rebuild_requests());
     }
 
     /// A second run gets the stylesheets of the first run. Both runs get the

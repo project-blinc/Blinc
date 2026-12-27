@@ -1700,16 +1700,22 @@ impl AndroidApp {
             }
 
             // A change of scheme blends the colors of the old scheme into those of the new one,
-            // a step on each frame. The tree reads the colors when it is built, so each step
-            // builds it again, the one that ends the blend included, and the next frame is due
-            // until then.
+            // a step on each frame. Each step, the one that ends the blend included, asks for a
+            // rebuild through the flags read below, and the next frame is due until then.
             if let Some(theme) = blinc_theme::ThemeState::try_get() {
                 let was_animating = theme.is_animating();
                 if theme.tick() || was_animating {
-                    needs_rebuild = true;
                     needs_redraw = true;
                     needs_redraw_next_frame = true;
                 }
+            }
+
+            // A rebuild asked for through `blinc_layout::widgets`: a theme change or override,
+            // `WindowedContext::set_css`, an app. Read after the theme tick, so a step of a
+            // blend rebuilds on the frame that took it.
+            if crate::mobile_state::take_rebuild_requests() {
+                tracing::debug!("Rebuild triggered by: blinc_layout::widgets rebuild request");
+                needs_rebuild = true;
             }
 
             // =========================================================

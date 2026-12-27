@@ -449,6 +449,11 @@ impl IOSRenderContext {
     ///   holds their finger still on a text input)
     pub fn needs_render(&self) -> bool {
         let scheme_changed = follow_system_color_scheme();
+        // A rebuild asked for through `blinc_layout::widgets`: a theme change or override,
+        // `WindowedContext::set_css`, an app. The frame takes it as the dirty flag.
+        if crate::mobile_state::take_rebuild_requests() {
+            self.ref_dirty_flag.store(true, Ordering::SeqCst);
+        }
         let dirty = self.ref_dirty_flag.load(Ordering::SeqCst);
         let wake_requested = self.wake_proxy.take_wake_request();
         let animations_active = self
@@ -479,13 +484,10 @@ impl IOSRenderContext {
             .as_ref()
             .is_some_and(|tree| tree.scrollbar_fade_due());
 
+        // A blend of the theme colors takes a frame for each step, and each step asks for a
+        // rebuild through the flags read above and after the tick.
         let theme_animating =
             blinc_theme::ThemeState::try_get().is_some_and(|theme| theme.is_animating());
-        // The tree reads the theme colors when it is built, so a change of scheme and each step
-        // of the blend that follows it build it again.
-        if scheme_changed || theme_animating {
-            self.ref_dirty_flag.store(true, Ordering::SeqCst);
-        }
 
         dirty
             || scheme_changed
@@ -1316,9 +1318,13 @@ pub extern "C" fn blinc_build_frame(ctx: *mut IOSRenderContext) {
         }
 
         // A change of scheme blends the colors of the old scheme into those of the new one, a
-        // step on each frame. `needs_render` keeps the frames coming until the blend ends.
+        // step on each frame. `needs_render` keeps the frames coming until the blend ends, and
+        // each step, the last included, asks for a rebuild that is taken here.
         if let Some(theme) = blinc_theme::ThemeState::try_get() {
             theme.tick();
+        }
+        if crate::mobile_state::take_rebuild_requests() {
+            ctx.ref_dirty_flag.store(true, Ordering::SeqCst);
         }
 
         // Scroll momentum advances every frame, not only on frames that rebuild the tree. A

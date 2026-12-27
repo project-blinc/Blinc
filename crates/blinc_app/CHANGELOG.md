@@ -4,6 +4,8 @@ All notable changes to `blinc_app` will be documented in this file.
 
 ## [Unreleased]
 
+- On Android and iOS, a rebuild that the theme or an app asks for through `blinc_layout::widgets::request_rebuild` or `request_full_rebuild` happens. The mobile runners did not read these requests, so a runtime theme override such as `ThemeState::set_color_override` changed nothing on screen until another rebuild. The desktop and web runners already read them.
+
 - On Android and iOS, the theme follows the system between light and dark. A cold start in dark mode used the light theme, and a change while the app ran did nothing. The Android runner reads the scheme again on `MainEvent::ConfigChanged`, and the iOS runner reads it on the display link. A scheme that the app set with `ThemeState::set_scheme` stays until the system changes. The Android activity must list `uiMode` in `android:configChanges`, as the templates do.
 
 - The Android runner works when a new activity in the same process runs it again, and the iOS runner works for a second context. The process keeps one animation scheduler, so the animated values that hooks keep from an earlier run still move. Each run takes the dirty flag, the hooks and the overlay manager from the global contexts, which keep those of the first run, so `request_rebuild` reaches the new run. A new context gets the stylesheets that earlier runs took off the queue. A new Android window gets the safe area: the first loop pass marked it as applied before the window existed, and the app drew under the status bar. A run also follows a switch between light and dark that no run was there to see. Before, the second run panicked in `set_global_scheduler`.

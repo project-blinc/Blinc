@@ -336,10 +336,15 @@ impl ThemeState {
 
             if at_target {
                 // Animation complete - clean up
-                let mut transition = self.transition.lock().unwrap();
-                transition.progress = None;
-                transition.from_colors = None;
-                transition.to_colors = None;
+                {
+                    let mut transition = self.transition.lock().unwrap();
+                    transition.progress = None;
+                    transition.from_colors = None;
+                    transition.to_colors = None;
+                }
+                // The step before this one built the tree with colors just short of the
+                // target, so build it once more with the exact ones.
+                trigger_redraw();
                 return false;
             }
 
