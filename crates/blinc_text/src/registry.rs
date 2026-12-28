@@ -14,7 +14,7 @@ use crate::font::{FontData, FontFace};
 use crate::{Result, TextError};
 use fontdb::{Database, Family, Query, Source, Stretch, Style, Weight};
 use rustc_hash::FxHashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 /// Generic font category for fallback
@@ -84,28 +84,17 @@ const KNOWN_FONT_PATHS: &[&str] = &[
     "/system/fonts/NotoSansCJK-Regular.ttc",
 ];
 
+/// The font files the registry loads when it is made. iOS has no fixed list: CoreText finds them,
+/// because the simulator keeps its fonts under the runtime's own root.
 #[cfg(target_os = "ios")]
-const KNOWN_FONT_PATHS: &[&str] = &[
-    // iOS system fonts - Core directory (most reliable)
-    "/System/Library/Fonts/Core/SFUI.ttf", // SF UI (system font)
-    "/System/Library/Fonts/Core/SFUIMono.ttf", // SF Mono
-    "/System/Library/Fonts/Core/SFUIItalic.ttf", // SF Italic
-    "/System/Library/Fonts/Core/Helvetica.ttc", // Helvetica
-    "/System/Library/Fonts/Core/HelveticaNeue.ttc", // Helvetica Neue
-    "/System/Library/Fonts/Core/Avenir.ttc", // Avenir
-    "/System/Library/Fonts/Core/AvenirNext.ttc", // Avenir Next
-    "/System/Library/Fonts/Core/Courier.ttc", // Courier
-    "/System/Library/Fonts/Core/CourierNew.ttf", // Courier New
-    // CoreUI fonts
-    "/System/Library/Fonts/CoreUI/Menlo.ttc", // Menlo (monospace)
-    "/System/Library/Fonts/CoreUI/SFUIRounded.ttf", // SF Rounded
-    // CoreAddition fonts
-    "/System/Library/Fonts/CoreAddition/Georgia.ttf",
-    "/System/Library/Fonts/CoreAddition/Arial.ttf",
-    "/System/Library/Fonts/CoreAddition/ArialBold.ttf",
-    "/System/Library/Fonts/CoreAddition/Verdana.ttf",
-    "/System/Library/Fonts/CoreAddition/TimesNewRomanPS.ttf",
-];
+fn known_font_files() -> Vec<PathBuf> {
+    crate::apple::system_font_files()
+}
+
+#[cfg(not(target_os = "ios"))]
+fn known_font_files() -> Vec<PathBuf> {
+    KNOWN_FONT_PATHS.iter().map(PathBuf::from).collect()
+}
 
 #[cfg(not(any(
     target_os = "macos",
@@ -191,9 +180,9 @@ impl FontRegistry {
 
         // Load only known essential fonts by path (fast, minimal memory)
         let mut loaded_count = 0;
-        for path in KNOWN_FONT_PATHS {
-            if Path::new(path).exists() {
-                db.load_font_file(path).ok();
+        for path in known_font_files() {
+            if path.exists() {
+                db.load_font_file(&path).ok();
                 loaded_count += 1;
             }
         }

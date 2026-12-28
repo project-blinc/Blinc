@@ -34,6 +34,19 @@ unsafe extern "C" {
     );
     fn CTFontCopyAttribute(font: *const c_void, attribute: *const c_void) -> *const c_void;
     fn CTFontGetGlyphCount(font: *const c_void) -> isize;
+    fn CTFontCopyPostScriptName(font: *const c_void) -> *const c_void;
+    fn CTFontCreateUIFontForLanguage(
+        ui_type: u32,
+        size: f64,
+        language: *const c_void,
+    ) -> *const c_void;
+    fn CTFontCreateCopyWithSymbolicTraits(
+        font: *const c_void,
+        size: f64,
+        matrix: *const c_void,
+        traits: u32,
+        mask: u32,
+    ) -> *const c_void;
 }
 
 #[link(name = "CoreFoundation", kind = "framework")]
@@ -50,7 +63,32 @@ unsafe extern "C" {
         length: isize,
     ) -> u8;
     fn CFRelease(value: *const c_void);
+    fn CFEqual(a: *const c_void, b: *const c_void) -> u8;
 }
+
+/// `kCTFontUIFontSystem`: the face the system sets its own interface in.
+const UI_FONT_SYSTEM: u32 = 2;
+/// `kCTFontItalicTrait`.
+const TRAIT_ITALIC: u32 = 1;
+
+/// PostScript names of the system faces the registry loads at start. A file that holds a
+/// family's weights (a collection) is named once.
+const SYSTEM_FACES: &[&str] = &[
+    "Helvetica",
+    "HelveticaNeue",
+    "Avenir-Book",
+    "AvenirNext-Regular",
+    "Menlo-Regular",
+    "CourierNewPSMT",
+    "CourierNewPS-BoldMT",
+    "TimesNewRomanPSMT",
+    "TimesNewRomanPS-BoldMT",
+    "Georgia",
+    "Georgia-Bold",
+    "ArialMT",
+    "Arial-BoldMT",
+    "Verdana",
+];
 
 struct Owned(*const c_void);
 impl Owned {
@@ -64,16 +102,10 @@ impl Drop for Owned {
     }
 }
 
-pub(crate) fn font_path(name: &str) -> Option<PathBuf> {
-    let name = CString::new(name).ok()?;
+/// The file CoreText resolved `font` to, as this process can open it.
+fn file_of(font: &Owned) -> Option<PathBuf> {
     // CoreText returns a retained file URL for the resolved native font.
     unsafe {
-        let name = Owned::new(CFStringCreateWithCString(
-            std::ptr::null(),
-            name.as_ptr(),
-            0x08000100,
-        ))?;
-        let font = Owned::new(CTFontCreateWithName(name.0, 16.0, std::ptr::null()))?;
         let url = Owned::new(CTFontCopyAttribute(font.0, kCTFontURLAttribute))?;
         let mut bytes = [0u8; 4096];
         if CFURLGetFileSystemRepresentation(url.0, 1, bytes.as_mut_ptr(), bytes.len() as isize) == 0
@@ -83,6 +115,79 @@ pub(crate) fn font_path(name: &str) -> Option<PathBuf> {
         let path = CStr::from_bytes_until_nul(&bytes).ok()?;
         Some(PathBuf::from(OsStr::from_bytes(path.to_bytes())))
     }
+}
+
+pub(crate) fn font_path(name: &str) -> Option<PathBuf> {
+    let name = CString::new(name).ok()?;
+    unsafe {
+        let name = Owned::new(CFStringCreateWithCString(
+            std::ptr::null(),
+            name.as_ptr(),
+            0x08000100,
+        ))?;
+        let font = Owned::new(CTFontCreateWithName(name.0, 16.0, std::ptr::null()))?;
+        file_of(&font)
+    }
+}
+
+/// The file of the face with this PostScript name. CoreText answers a name it does not know
+/// with a substitute, so a font whose PostScript name differs from `postscript` gives none.
+fn exact_font_path(postscript: &str) -> Option<PathBuf> {
+    let name = CString::new(postscript).ok()?;
+    unsafe {
+        let name = Owned::new(CFStringCreateWithCString(
+            std::ptr::null(),
+            name.as_ptr(),
+            0x08000100,
+        ))?;
+        let font = Owned::new(CTFontCreateWithName(name.0, 16.0, std::ptr::null()))?;
+        let found = Owned::new(CTFontCopyPostScriptName(font.0))?;
+        (CFEqual(found.0, name.0) != 0).then(|| file_of(&font))?
+    }
+}
+
+fn push_unique(files: &mut Vec<PathBuf>, path: Option<PathBuf>) {
+    if let Some(path) = path
+        && !files.contains(&path)
+    {
+        files.push(path);
+    }
+}
+
+/// The font files of the system faces the registry loads at start, found through CoreText. A
+/// fixed path does not work: the simulator keeps its fonts under the runtime's own root, and
+/// the files a runtime ships change between versions.
+pub(crate) fn system_font_files() -> Vec<PathBuf> {
+    let mut files = Vec::new();
+    unsafe {
+        if let Some(ui) = Owned::new(CTFontCreateUIFontForLanguage(
+            UI_FONT_SYSTEM,
+            16.0,
+            std::ptr::null(),
+        )) {
+            push_unique(&mut files, file_of(&ui));
+            if let Some(italic) = Owned::new(CTFontCreateCopyWithSymbolicTraits(
+                ui.0,
+                16.0,
+                std::ptr::null(),
+                TRAIT_ITALIC,
+                TRAIT_ITALIC,
+            )) {
+                push_unique(&mut files, file_of(&italic));
+            }
+        }
+    }
+    // CoreText has no name for SF Mono; its file sits beside the system face.
+    let mono = files
+        .first()
+        .and_then(|ui| ui.parent())
+        .map(|dir| dir.join("SFUIMono.ttf"))
+        .filter(|path| path.exists());
+    push_unique(&mut files, mono);
+    for name in SYSTEM_FACES {
+        push_unique(&mut files, exact_font_path(name));
+    }
+    files
 }
 
 #[repr(C)]
@@ -294,5 +399,55 @@ pub(crate) fn rasterize_outline(
             advance,
             format: GlyphFormat::Alpha,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::registry::{FontRegistry, GenericFont};
+
+    fn names(files: &[PathBuf]) -> Vec<&str> {
+        files
+            .iter()
+            .filter_map(|file| file.file_name()?.to_str())
+            .collect()
+    }
+
+    #[test]
+    fn the_system_faces_resolve_to_files_that_open() {
+        let files = system_font_files();
+        let found = names(&files);
+        for expected in ["SFUI.ttf", "SFUIItalic.ttf", "Helvetica.ttc", "Menlo.ttc"] {
+            assert!(found.contains(&expected), "{expected} not in {found:?}");
+        }
+        for file in &files {
+            assert!(std::fs::File::open(file).is_ok(), "{file:?} does not open");
+        }
+    }
+
+    #[test]
+    fn a_name_coretext_substitutes_resolves_to_nothing() {
+        assert!(exact_font_path("Helvetica").is_some());
+        assert!(exact_font_path("NotARealFont").is_none());
+        assert!(exact_font_path(".SF UI").is_none());
+    }
+
+    #[test]
+    fn a_fresh_registry_answers_every_generic_family_and_a_bold_weight() {
+        let mut registry = FontRegistry::new();
+        for generic in [
+            GenericFont::System,
+            GenericFont::SansSerif,
+            GenericFont::Serif,
+            GenericFont::Monospace,
+        ] {
+            assert!(registry.load_generic(generic).is_ok(), "{generic:?}");
+        }
+        let bold = registry
+            .load_generic_with_style(GenericFont::SansSerif, 700, false)
+            .expect("bold sans");
+        let regular = registry.load_generic(GenericFont::SansSerif).unwrap();
+        assert_ne!(bold.weight(), regular.weight());
     }
 }
