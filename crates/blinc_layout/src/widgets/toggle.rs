@@ -49,6 +49,8 @@ pub struct ToggleConfig {
     disabled: Reactive<bool>,
     /// Text label; bound in place.
     label: Option<Reactive<String>>,
+    /// The accessible name, which wins over the label's text.
+    aria_label: Option<String>,
     /// Optional SVG icon markup (rendered before the label).
     pub icon: Option<String>,
     /// Icon size in logical px.
@@ -71,6 +73,7 @@ impl ToggleConfig {
             on,
             disabled: Reactive::Const(false),
             label: None,
+            aria_label: None,
             icon: None,
             icon_size: 16.0,
             variant: "default".into(),
@@ -111,6 +114,9 @@ impl Toggle {
         }
         if let Some(id) = &config.css_element_id {
             body = body.id(id);
+        }
+        if let Some(name) = &config.aria_label {
+            body = body.attr("aria-label", name);
         }
         // The label and the icon take the toggle's colour and font from its
         // rules, so nothing here names either.
@@ -213,6 +219,13 @@ impl ToggleBuilder {
     /// The label: a string, Signal or Computed.
     pub fn label(mut self, label: impl IntoReactive<String>) -> Self {
         self.config.label = Some(label.into_reactive());
+        self
+    }
+
+    /// The name a screen reader announces. It is the whole name of a toggle
+    /// that has an icon and no label.
+    pub fn aria_label(mut self, name: impl Into<String>) -> Self {
+        self.config.aria_label = Some(name.into());
         self
     }
 

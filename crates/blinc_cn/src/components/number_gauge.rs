@@ -19,6 +19,10 @@ use super::names::{Names, name_methods};
 use blinc_core::BlincContextState;
 use blinc_core::reactive::{Computed, ReactiveGraph, Signal, computed};
 use blinc_layout::InstanceKey;
+use blinc_layout::accessibility::{
+    AccessibilityAction, AccessibilityBinding, AccessibilityRange, AccessibilityRole,
+    AccessibilitySemantics, AccessibilityValue,
+};
 use blinc_layout::binding::{IntoReactive, Reactive};
 use blinc_layout::div::ElementBuilder;
 use blinc_layout::event_handler::EventContext;
@@ -268,6 +272,41 @@ pub(crate) fn value_label(
         )
 }
 
+/// A gauge as assistive technology sees it: a slider with the shown value text,
+/// its position in the bounds, and an increment and a decrement that call
+/// `nudge` with +1 or -1 unless the gauge is disabled. A gauge without a name
+/// has none, and is not named by its value.
+pub(crate) fn slider_semantics(
+    name: Option<String>,
+    disabled: Computed<bool>,
+    read: impl Fn() -> (String, AccessibilityRange) + Send + Sync + 'static,
+    nudge: impl Fn(f64) + Send + Sync + 'static,
+) -> AccessibilitySemantics {
+    AccessibilitySemantics::new(AccessibilityRole::Slider).binding(AccessibilityBinding {
+        read: Arc::new(move || {
+            let (value, range) = read();
+            AccessibilityValue {
+                label: Some(name.clone().unwrap_or_default()),
+                value,
+                range: Some(range),
+                ..Default::default()
+            }
+        }),
+        action: Arc::new(move |action| {
+            let direction = match action {
+                AccessibilityAction::Increment => 1.0,
+                AccessibilityAction::Decrement => -1.0,
+                _ => return false,
+            };
+            if disabled.get() {
+                return false;
+            }
+            nudge(direction);
+            true
+        }),
+    })
+}
+
 /// The shell every gauge shares: its size, border, width rule and the state
 /// attributes its rules key on.
 /// A bound flag as a computed, whatever form it was given in, so it can both
@@ -458,6 +497,7 @@ struct Config {
     disabled: Computed<bool>,
     width: Option<f32>,
     names: Names,
+    aria_label: Option<String>,
     on_change: Option<OnChange>,
 }
 
@@ -486,6 +526,7 @@ impl NumberGaugeBuilder {
                 disabled: bound_flag(false),
                 width: None,
                 names: Names::default(),
+                aria_label: None,
                 on_change: None,
             },
             built: std::cell::OnceCell::new(),
@@ -538,6 +579,13 @@ impl NumberGaugeBuilder {
 
     name_methods!(config.names);
 
+    /// The name a screen reader announces. The gauge shows only its value, so
+    /// without a name it is announced by that value alone.
+    pub fn aria_label(mut self, name: impl Into<String>) -> Self {
+        self.config.aria_label = Some(name.into());
+        self
+    }
+
     /// Called with each value the user sets; a value set from code is not
     /// reported.
     pub fn on_change<F>(mut self, handler: F) -> Self
@@ -583,6 +631,28 @@ impl NumberGauge {
         let shell = config
             .names
             .apply(shell(size, config.width, fit, &disabled));
+        let semantics = slider_semantics(
+            config.aria_label.clone(),
+            disabled.clone(),
+            {
+                let format = Arc::clone(&format);
+                move || {
+                    let v = range.snap(value.get());
+                    (
+                        format(v),
+                        AccessibilityRange {
+                            min: range.min as f32,
+                            max: range.max as f32,
+                            value: v as f32,
+                        },
+                    )
+                }
+            },
+            {
+                let set = Arc::clone(&set);
+                move |direction| set(range.snap(value.get()) + direction * range.step)
+            },
+        );
         let gauge = interactive(
             face(shell, fraction).child(value_label(size, label)),
             instance,
@@ -610,7 +680,8 @@ impl NumberGauge {
                     }
                 }),
             },
-        );
+        )
+        .accessibility(semantics);
 
         Self { inner: gauge }
     }
@@ -631,6 +702,10 @@ impl ElementBuilder for NumberGaugeBuilder {
 
     fn element_type_id(&self) -> blinc_layout::div::ElementTypeId {
         self.get_or_build().inner.element_type_id()
+    }
+
+    fn accessibility_semantics(&self) -> Option<Arc<AccessibilitySemantics>> {
+        ElementBuilder::accessibility_semantics(&self.get_or_build().inner)
     }
 
     fn layout_style(&self) -> Option<&taffy::Style> {

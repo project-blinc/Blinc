@@ -9,6 +9,7 @@ All notable changes to `blinc_layout` will be documented in this file.
 - `PropertyId::Paint` is the last variant, so every variant of 0.6.0 keeps its position.
 
 ### Added
+- `ToggleBuilder::aria_label(name)` sets the name that a screen reader announces for a toggle. It is the whole name of a toggle that has an icon and no label.
 - `TextArea::attr(name, value)` sets an attribute, such as `aria-labelledby`, as `Div::attr` does.
 - A stop of `@keyframes` can read `var()`, `currentColor` and a length in `em`. When an animation starts, it reads them for the element that plays it. This holds for a class rule, an `#id` rule and a state rule. A custom property that the element or an ancestor sets wins over `:root`. After the start, a change to the element does not change the animation. A sheet whose keyframes read none of these does no extra work. `Motion` enter and exit animations read the keyframes as parsed.
 - A rule with a pointer or focus state can set a custom property, the `color` or the `font-size`. The states are `:hover`, `:active`, `:focus` and `:focus-within`. While the state holds, the rules that read the value read the one the state gives, on the node and below it. Their `transition` eases the change. When the state ends, they read the old value. A sheet with no such rule does no extra work. With one, a state change reads the scopes of the nodes the rule matches and of the nodes under them.

@@ -113,6 +113,8 @@ impl ToggleGroup {
             .class("blinc-toggle-group")
             .attr("data-variant", config.variant.data_value())
             .attr("data-size", config.size.data_value())
+            // A group of single-choice items, as a radio group is.
+            .attr("role", "group")
             .flex_row()
             .items_center();
         if let Some(gap) = config.gap {
@@ -145,7 +147,6 @@ fn build_item(
     };
     let on_change = config.on_change.clone();
     let icon_size = config.size.icon_size();
-    let _ = item.aria_label.clone(); // future a11y plumb
 
     // On while the group holds this item's value; the rules do the rest.
     let is_on = {
@@ -165,7 +166,12 @@ fn build_item(
         .attr_when("data-state", "off", &is_off)
         .attr_when("checked", "", &is_on)
         .attr_when("disabled", "", disabled.clone())
+        // One item is on at a time, so each is a radio: `checked` is its state.
+        .attr("role", "radio")
         .cursor_pointer();
+    if let Some(name) = &item.aria_label {
+        body = body.attr("aria-label", name);
+    }
 
     if let Some(ref icon_svg) = item_icon {
         body = body.child(svg(icon_svg).size(icon_size, icon_size).internal());

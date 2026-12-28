@@ -17,6 +17,7 @@ use super::names::{Names, name_methods};
 use blinc_core::BlincContextState;
 use blinc_core::reactive::{Computed, ReactiveGraph, Signal};
 use blinc_layout::InstanceKey;
+use blinc_layout::accessibility::{AccessibilityRange, AccessibilitySemantics};
 use blinc_layout::binding::IntoReactive;
 use blinc_layout::div::ElementBuilder;
 use blinc_layout::prelude::*;
@@ -26,7 +27,7 @@ use std::sync::Arc;
 
 use super::number_gauge::{
     BORDER, Edits, GRIP_WIDTH, GaugeRange, GaugeSize, bound_flag, face, interactive, plain, shell,
-    value_label, width_for,
+    slider_semantics, value_label, width_for,
 };
 
 type RangeFormat = Arc<dyn Fn(RangeInclusive<f64>) -> String + Send + Sync>;
@@ -90,6 +91,7 @@ struct Config {
     disabled: Computed<bool>,
     width: Option<f32>,
     names: Names,
+    aria_label: Option<String>,
     on_change: Option<RangeChange>,
 }
 
@@ -118,6 +120,7 @@ impl NumberRangeGaugeBuilder {
                 disabled: bound_flag(false),
                 width: None,
                 names: Names::default(),
+                aria_label: None,
                 on_change: None,
             },
             built: std::cell::OnceCell::new(),
@@ -170,6 +173,13 @@ impl NumberRangeGaugeBuilder {
     }
 
     name_methods!(config.names);
+
+    /// The name a screen reader announces. The gauge shows only its interval,
+    /// so without a name it is announced by that interval alone.
+    pub fn aria_label(mut self, name: impl Into<String>) -> Self {
+        self.config.aria_label = Some(name.into());
+        self
+    }
 
     /// Called with the interval after each edit the user makes; a value set
     /// from code is not reported.
@@ -285,6 +295,32 @@ impl NumberRangeGauge {
         let upper_face = face(layer("upper"), move |g| range.fraction(ends(g).1));
         let lower_face = face(layer("lower"), move |g| range.fraction(ends(g).0));
 
+        // Assistive technology adjusts the grip last pressed, as the keys do.
+        let semantics = slider_semantics(
+            config.aria_label.clone(),
+            disabled.clone(),
+            {
+                let format = Arc::clone(&format);
+                move || {
+                    let (lo, hi) = shown(range, &held(value, range));
+                    (
+                        format(lo..=hi),
+                        AccessibilityRange {
+                            min: range.min as f32,
+                            max: range.max as f32,
+                            value: from(active()) as f32,
+                        },
+                    )
+                }
+            },
+            {
+                let set = Arc::clone(&set);
+                move |direction| {
+                    let end = active();
+                    set(end, from(end) + direction * range.step);
+                }
+            },
+        );
         let gauge = interactive(
             config
                 .names
@@ -329,7 +365,8 @@ impl NumberRangeGauge {
                     }
                 }),
             },
-        );
+        )
+        .accessibility(semantics);
         Self { inner: gauge }
     }
 }
@@ -349,6 +386,10 @@ impl ElementBuilder for NumberRangeGaugeBuilder {
 
     fn element_type_id(&self) -> blinc_layout::div::ElementTypeId {
         self.get_or_build().inner.element_type_id()
+    }
+
+    fn accessibility_semantics(&self) -> Option<Arc<AccessibilitySemantics>> {
+        ElementBuilder::accessibility_semantics(&self.get_or_build().inner)
     }
 
     fn layout_style(&self) -> Option<&taffy::Style> {

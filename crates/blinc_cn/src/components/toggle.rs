@@ -182,6 +182,9 @@ impl Toggle {
         if let Some(icon) = config.icon {
             inner = inner.icon(icon);
         }
+        if let Some(name) = config.aria_label {
+            inner = inner.aria_label(name);
+        }
         if let Some(id) = config.css_element_id {
             inner = inner.id(&id);
         }
@@ -191,12 +194,6 @@ impl Toggle {
         if let Some(cb) = config.on_change {
             inner = inner.on_change(move |on| cb(on));
         }
-
-        // aria_label is captured for future a11y plumbing — for now it
-        // just rides along as a class-suffixed id so screen-readers
-        // walking the DOM (web target) can pick it up via the
-        // element_id-as-aria-label fallback. No-op on desktop.
-        let _ = config.aria_label;
 
         Self { inner }
     }
