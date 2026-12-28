@@ -456,6 +456,11 @@ impl FontRegistry {
             ]
         } else if cfg!(target_os = "windows") {
             &["Segoe UI Variable Text", "Segoe UI"]
+        } else if cfg!(target_os = "ios") {
+            // `SFUI.ttf` is the system face, a variable font. Its English
+            // family name is "System Font"; ".SF UI" is the name in its
+            // Unicode name table.
+            &["System Font", ".SF UI"]
         } else {
             // Linux has no one UI face. These are the common desktop
             // defaults; anything else falls through to the generic sans.

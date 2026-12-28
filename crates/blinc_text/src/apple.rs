@@ -434,6 +434,20 @@ mod tests {
     }
 
     #[test]
+    fn system_ui_is_the_system_face_and_takes_a_bold_weight() {
+        let mut registry = FontRegistry::new();
+        let system = registry.load_generic(GenericFont::System).unwrap();
+        let sans = registry.load_generic(GenericFont::SansSerif).unwrap();
+        assert_ne!(system.family_name(), sans.family_name());
+        let bold = registry
+            .load_generic_with_style(GenericFont::System, 700, false)
+            .unwrap();
+        assert_eq!(bold.family_name(), system.family_name());
+        assert!(bold.has_weight_axis());
+        assert_eq!(bold.variation_weight(), Some(700.0));
+    }
+
+    #[test]
     fn a_fresh_registry_answers_every_generic_family_and_a_bold_weight() {
         let mut registry = FontRegistry::new();
         for generic in [
