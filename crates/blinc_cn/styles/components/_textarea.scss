@@ -113,6 +113,12 @@
 .cn-number-gauge[data-focus-visible] > .cn-number-gauge-layer > .cn-number-gauge-thumb {
     background: blend(var(--primary), 44%, var(--input-bg));
 }
+/* Each grip of a range gauge is a tab stop. The shell clips what lies outside
+   it, so the ring is drawn inside the grip. */
+.cn-number-gauge-layer > .cn-number-gauge-thumb:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
+}
 .cn-number-gauge:disabled > .cn-number-gauge-layer > .cn-number-gauge-fill { background: var(--input-bg-disabled); }
 .cn-number-gauge:disabled > .cn-number-gauge-layer > .cn-number-gauge-thumb {
     background: var(--border-secondary);

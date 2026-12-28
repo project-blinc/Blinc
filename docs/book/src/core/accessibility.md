@@ -28,11 +28,14 @@ step, bounds and change callback without requiring keyboard focus.
 `aria_label` of a `cn::toggle_item` name a toggle that has an icon and no text. A `cn::toggle_group` is a group, and its
 items are radios. The item for the chosen value is checked.
 
-`cn::number_gauge` and `cn::number_range_gauge` are sliders for a screen reader.
-A screen reader reads the shown value and the position in the range. Increment
-and decrement change the value by one step. On a range gauge they move the grip
-that was pressed last. A gauge shows only its value, so `.aria_label("Volume")`
-names it. Without that, a screen reader reads the value and no name.
+`cn::number_gauge` is a slider for a screen reader. A screen reader reads the
+shown value and the position in the range. Increment and decrement change the
+value by one step. `cn::number_range_gauge` is a group of two sliders, one for
+each grip, and each has its own value and position. Tab reaches the lower grip
+and then the upper grip, and the keys move the grip that has the focus. A gauge
+shows only its value, so `.aria_label("Volume")` names it, and a range gauge
+names its grips "Volume minimum" and "Volume maximum". Without that, a screen
+reader reads the value and no name.
 
 For a core text input, bind a name explicitly. It accepts a string, Signal or
 Computed:

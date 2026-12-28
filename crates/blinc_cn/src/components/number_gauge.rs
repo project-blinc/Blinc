@@ -219,6 +219,16 @@ pub(crate) fn face(
     row: Div,
     fraction: impl Fn(&ReactiveGraph) -> f32 + Send + Sync + 'static,
 ) -> Div {
+    face_with(row, fraction, |grip| grip)
+}
+
+/// [`face`], with `grip` applied to the grip's element, for a face whose grip
+/// is a control of its own.
+pub(crate) fn face_with(
+    row: Div,
+    fraction: impl Fn(&ReactiveGraph) -> f32 + Send + Sync + 'static,
+    grip: impl FnOnce(Div) -> Div,
+) -> Div {
     let fraction = Arc::new(fraction);
     let rest_fraction = Arc::clone(&fraction);
     let fill = div()
@@ -227,21 +237,23 @@ pub(crate) fn face(
         .h_full()
         .pointer_events_none()
         .flex_grow_value(computed(move |g: &ReactiveGraph| fraction(g)));
-    let grip = div()
-        .class("cn-number-gauge-thumb")
-        .w(GRIP_WIDTH)
-        .h_full()
-        .flex_shrink_0()
-        .flex_col()
-        .items_center()
-        .justify_center()
-        .pointer_events_none()
-        .child(
-            svg(GRIP_SVG)
-                .size(7.0, 12.0)
-                .internal()
-                .class("cn-number-gauge-grip"),
-        );
+    let grip = grip(
+        div()
+            .class("cn-number-gauge-thumb")
+            .w(GRIP_WIDTH)
+            .h_full()
+            .flex_shrink_0()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .pointer_events_none()
+            .child(
+                svg(GRIP_SVG)
+                    .size(7.0, 12.0)
+                    .internal()
+                    .class("cn-number-gauge-grip"),
+            ),
+    );
     let rest = div()
         .class("cn-number-gauge-rest")
         .w(0.0)
@@ -258,6 +270,8 @@ pub(crate) fn value_label(
 ) -> Div {
     div()
         .class("cn-number-gauge-value")
+        // The gauge's own semantics carry the value.
+        .attr("aria-hidden", "true")
         .absolute()
         .inset(0.0)
         .flex_row()
@@ -327,11 +341,15 @@ pub(crate) fn shell(
     width: Option<f32>,
     fit: f32,
     disabled: &Computed<bool>,
+    tab_stop: bool,
 ) -> Div {
-    let shell = div()
-        .class("cn-number-gauge")
-        .class("tabindex=0")
-        .class(size.css_class())
+    let shell = div().class("cn-number-gauge").class(size.css_class());
+    let shell = if tab_stop {
+        shell.class("tabindex=0")
+    } else {
+        shell
+    };
+    let shell = shell
         .relative()
         .flex_row()
         .h(size.height())
@@ -481,8 +499,13 @@ pub(crate) fn interactive(
         })
         .on_hover_leave(move |_| *wheel_left.lock().unwrap() = 0.0)
         .on_key_down(move |ctx: &EventContext| {
-            let tabbed = blinc_layout::event_router::keyboard_focused_node() == Some(ctx.node_id);
-            if !disabled.get() && (focus.focused.get() || tabbed) && key(ctx.key_code) {
+            let keyed_to = blinc_layout::event_router::keyboard_focused_node();
+            let tabbed = keyed_to == Some(ctx.node_id);
+            // A control inside the gauge, or beside it, that has the keyboard
+            // focus gets the key.
+            let elsewhere = keyed_to.is_some() && !tabbed;
+            if !disabled.get() && !elsewhere && (focus.focused.get() || tabbed) && key(ctx.key_code)
+            {
                 focus.key();
             }
         })
@@ -630,7 +653,7 @@ impl NumberGauge {
         let fit = width_for(size, &width_samples(range, &format));
         let shell = config
             .names
-            .apply(shell(size, config.width, fit, &disabled));
+            .apply(shell(size, config.width, fit, &disabled, true));
         let semantics = slider_semantics(
             config.aria_label.clone(),
             disabled.clone(),

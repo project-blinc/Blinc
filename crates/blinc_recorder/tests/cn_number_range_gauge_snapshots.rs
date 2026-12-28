@@ -68,11 +68,12 @@ fn mount(ui: &mut Headless, lo: f64, hi: f64) -> Mounted {
     Mounted { value, changes }
 }
 
-/// The upper and lower faces, in paint order.
+/// The upper and lower faces. The lower one comes first in the tree, so Tab
+/// reaches its grip first, and is painted on top.
 fn layers(ui: &Headless) -> (LayoutNodeId, LayoutNodeId) {
     let gauge = ui.find(".cn-number-range-gauge").expect("the gauge");
     let kids = ui.tree().layout_tree.children(gauge);
-    (kids[0], kids[1])
+    (kids[1], kids[0])
 }
 
 fn fill_of(ui: &Headless, layer: LayoutNodeId) -> Option<Color> {
@@ -183,4 +184,53 @@ fn the_wheel_and_keys_move_one_endpoint() {
     assert_eq!(m.ends(), (23.0, 69.0));
     ui.key(35);
     assert_eq!(m.ends(), (69.0, 69.0));
+}
+
+#[test]
+fn tab_moves_between_the_grips_and_the_keys_move_the_grip_with_focus() {
+    let Some(mut ui) = session() else { return };
+    let m = mount(&mut ui, 20.0, 70.0);
+    // The first stop is the lower grip.
+    ui.key(9).key(39);
+    assert_eq!(m.ends(), (21.0, 70.0));
+    // The second is the upper grip, and the keys follow it.
+    ui.key(9).key(39).key(39);
+    assert_eq!(m.ends(), (21.0, 72.0));
+    ui.key_with_shift(9, true).key(37);
+    assert_eq!(m.ends(), (20.0, 72.0));
+}
+
+#[test]
+fn a_press_on_a_grip_gives_it_the_keys() {
+    let Some(mut ui) = session() else { return };
+    let m = mount(&mut ui, 20.0, 70.0);
+    press(&mut ui, 70.0);
+    ui.release();
+    ui.key(37);
+    assert_eq!(m.ends(), (20.0, 69.0));
+    // Tab then moves on from that grip to the lower one, by wrapping.
+    ui.key(9).key(39);
+    assert_eq!(m.ends(), (21.0, 69.0));
+}
+
+#[test]
+fn the_grip_with_the_keyboard_focus_shows_a_ring() {
+    let Some(mut ui) = session() else { return };
+    mount(&mut ui, 20.0, 70.0);
+    let gauge = ui.find(".cn-number-range-gauge").unwrap();
+    let kids = ui.tree().layout_tree.children(gauge);
+    // The lower face comes first, and the upper after it; each holds its grip
+    // after the fill.
+    let grips: Vec<_> = kids[..2]
+        .iter()
+        .map(|&layer| ui.tree().layout_tree.children(layer)[1])
+        .collect();
+    let ring = |ui: &Headless, grip| ui.tree().get_render_node(grip).unwrap().props.outline_width;
+    assert_eq!((ring(&ui, grips[0]), ring(&ui, grips[1])), (0.0, 0.0));
+    ui.key(9).settle();
+    assert!(ring(&ui, grips[0]) > 0.0, "the lower grip has no ring");
+    assert_eq!(ring(&ui, grips[1]), 0.0);
+    ui.key(9).settle();
+    assert_eq!(ring(&ui, grips[0]), 0.0);
+    assert!(ring(&ui, grips[1]) > 0.0, "the upper grip has no ring");
 }

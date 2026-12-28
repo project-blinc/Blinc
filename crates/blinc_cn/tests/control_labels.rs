@@ -307,7 +307,7 @@ fn a_disabled_number_gauge_ignores_assistive_adjustments() {
 }
 
 #[test]
-fn a_number_range_gauge_is_a_slider_that_adjusts_its_upper_end() {
+fn a_number_range_gauge_is_a_group_of_two_named_sliders() {
     common::guarded(|| {
         let span = signal(2.0f64..=6.0);
         let mut tree = exposed(
@@ -318,24 +318,92 @@ fn a_number_range_gauge_is_a_slider_that_adjusts_its_upper_end() {
             ),
         );
         let nodes = tree.accessibility_nodes();
-        assert_eq!(nodes.len(), 1);
-        assert_eq!(nodes[0].role, AccessibilityRole::Slider);
-        assert_eq!(nodes[0].label, "Price");
+        assert_eq!(
+            named(&nodes),
+            [
+                (AccessibilityRole::Custom("group"), "Price".to_string()),
+                (AccessibilityRole::Slider, "Price minimum".to_string()),
+                (AccessibilityRole::Slider, "Price maximum".to_string()),
+            ]
+        );
         assert_eq!(nodes[0].value, "2 – 6");
         assert_eq!(
-            nodes[0].range,
+            (nodes[1].value.as_str(), nodes[2].value.as_str()),
+            ("2", "6")
+        );
+        assert_eq!(nodes[1].parent, Some(nodes[0].id));
+        assert_eq!(nodes[2].parent, Some(nodes[0].id));
+        let range = |value| {
             Some(AccessibilityRange {
                 min: 0.0,
                 max: 10.0,
-                value: 6.0
+                value,
             })
+        };
+        assert_eq!((nodes[1].range, nodes[2].range), (range(2.0), range(6.0)));
+
+        // Each grip moves only itself, and they never cross.
+        let (lower, upper) = (nodes[1].id, nodes[2].id);
+        assert!(tree.perform_accessibility_action(lower, AccessibilityAction::Increment));
+        assert_eq!(span.try_get().unwrap(), 3.0..=6.0);
+        assert!(tree.perform_accessibility_action(upper, AccessibilityAction::Increment));
+        assert_eq!(span.try_get().unwrap(), 3.0..=7.0);
+        for _ in 0..5 {
+            assert!(tree.perform_accessibility_action(upper, AccessibilityAction::Decrement));
+        }
+        assert_eq!(span.try_get().unwrap(), 3.0..=3.0);
+        let after = tree.accessibility_nodes();
+        assert_eq!(after[0].value, "3 – 3");
+        assert_eq!(
+            (after[1].value.as_str(), after[2].value.as_str()),
+            ("3", "3")
         );
-        let id = nodes[0].id;
-        assert!(tree.perform_accessibility_action(id, AccessibilityAction::Increment));
-        assert_eq!(span.try_get().unwrap(), 2.0..=7.0);
-        assert!(tree.perform_accessibility_action(id, AccessibilityAction::Decrement));
-        assert!(tree.perform_accessibility_action(id, AccessibilityAction::Decrement));
-        assert_eq!(span.try_get().unwrap(), 2.0..=5.0);
-        assert_eq!(tree.accessibility_nodes()[0].value, "2 – 5");
+    });
+}
+
+#[test]
+fn a_number_range_gauge_without_a_name_calls_its_grips_minimum_and_maximum() {
+    common::guarded(|| {
+        let tree = exposed(
+            div().child(blinc_cn::number_range_gauge(signal(2.0f64..=6.0)).range(0.0..=10.0)),
+        );
+        let nodes = tree.accessibility_nodes();
+        assert_eq!(
+            named(&nodes),
+            [
+                (AccessibilityRole::Custom("group"), String::new()),
+                (AccessibilityRole::Slider, "Minimum".to_string()),
+                (AccessibilityRole::Slider, "Maximum".to_string()),
+            ]
+        );
+    });
+}
+
+#[test]
+fn a_disabled_number_range_gauge_ignores_assistive_adjustments() {
+    common::guarded(|| {
+        let span = signal(2.0f64..=6.0);
+        let mut tree = exposed(
+            div().child(
+                blinc_cn::number_range_gauge(span)
+                    .range(0.0..=10.0)
+                    .disabled(true),
+            ),
+        );
+        let nodes = tree.accessibility_nodes();
+        assert!(!tree.perform_accessibility_action(nodes[2].id, AccessibilityAction::Increment));
+        assert_eq!(span.try_get().unwrap(), 2.0..=6.0);
+    });
+}
+
+#[test]
+fn each_grip_of_a_range_gauge_is_a_tab_stop_and_a_single_gauge_is_one() {
+    common::guarded(|| {
+        let tree = exposed(
+            div().child(blinc_cn::number_range_gauge(signal(2.0f64..=6.0)).range(0.0..=10.0)),
+        );
+        assert_eq!(tree.tab_stops().len(), 2);
+        let tree = exposed(div().child(blinc_cn::number_gauge(signal(2.0f64))));
+        assert_eq!(tree.tab_stops().len(), 1);
     });
 }

@@ -17,17 +17,22 @@ use super::names::{Names, name_methods};
 use blinc_core::BlincContextState;
 use blinc_core::reactive::{Computed, ReactiveGraph, Signal};
 use blinc_layout::InstanceKey;
-use blinc_layout::accessibility::{AccessibilityRange, AccessibilitySemantics};
+use blinc_layout::accessibility::{
+    AccessibilityBinding, AccessibilityRange, AccessibilityRole, AccessibilitySemantics,
+    AccessibilityValue,
+};
 use blinc_layout::binding::IntoReactive;
 use blinc_layout::div::ElementBuilder;
+use blinc_layout::event_handler::EventContext;
+use blinc_layout::event_router::keyboard_focused_node;
 use blinc_layout::prelude::*;
 use blinc_layout::tree::{LayoutNodeId, LayoutTree};
 use std::ops::RangeInclusive;
 use std::sync::Arc;
 
 use super::number_gauge::{
-    BORDER, Edits, GRIP_WIDTH, GaugeRange, GaugeSize, bound_flag, face, interactive, plain, shell,
-    slider_semantics, value_label, width_for,
+    BORDER, Edits, GRIP_WIDTH, GaugeRange, GaugeSize, bound_flag, face_with, interactive, plain,
+    shell, slider_semantics, value_label, width_for,
 };
 
 type RangeFormat = Arc<dyn Fn(RangeInclusive<f64>) -> String + Send + Sync>;
@@ -292,42 +297,92 @@ impl NumberRangeGauge {
                 .flex_row()
                 .pointer_events_none()
         };
-        let upper_face = face(layer("upper"), move |g| range.fraction(ends(g).1));
-        let lower_face = face(layer("lower"), move |g| range.fraction(ends(g).0));
-
-        // Assistive technology adjusts the grip last pressed, as the keys do.
-        let semantics = slider_semantics(
-            config.aria_label.clone(),
-            disabled.clone(),
-            {
-                let format = Arc::clone(&format);
+        // Each grip is a slider of its own and a tab stop. Tab reaches the
+        // lower one first, so it comes first in the tree and is laid on top.
+        // While a grip has the focus its own keys act, and the gauge's keys,
+        // which follow the last press, stand down.
+        let grip_of = |end: Endpoint| {
+            let side = if end == Endpoint::Lower {
+                "minimum"
+            } else {
+                "maximum"
+            };
+            let name = match &config.aria_label {
+                Some(name) => format!("{name} {side}"),
+                None => side[..1].to_uppercase() + &side[1..],
+            };
+            let semantics = slider_semantics(
+                Some(name),
+                disabled.clone(),
                 move || {
-                    let (lo, hi) = shown(range, &held(value, range));
+                    let at = from(end);
                     (
-                        format(lo..=hi),
+                        plain(at),
                         AccessibilityRange {
                             min: range.min as f32,
                             max: range.max as f32,
-                            value: from(active()) as f32,
+                            value: at as f32,
                         },
                     )
-                }
-            },
-            {
-                let set = Arc::clone(&set);
-                move |direction| {
-                    let end = active();
-                    set(end, from(end) + direction * range.step);
-                }
+                },
+                {
+                    let set = Arc::clone(&set);
+                    move |direction| set(end, from(end) + direction * range.step)
+                },
+            );
+            let (set, disabled) = (Arc::clone(&set), disabled.clone());
+            move |grip: Div| {
+                grip.class("tabindex=0")
+                    .accessibility(semantics)
+                    .on_key_down(move |ctx: &EventContext| {
+                        if disabled.get() || keyboard_focused_node() != Some(ctx.node_id) {
+                            return;
+                        }
+                        if let Some(next) = range.key(from(end), ctx.key_code) {
+                            if upper_active.get() != (end == Endpoint::Upper) {
+                                upper_active.set(end == Endpoint::Upper);
+                            }
+                            set(end, next);
+                        }
+                    })
+            }
+        };
+        let upper_face = face_with(
+            layer("upper"),
+            move |g| range.fraction(ends(g).1),
+            grip_of(Endpoint::Upper),
+        );
+        let lower_face = face_with(
+            layer("lower").z_index(1),
+            move |g| range.fraction(ends(g).0),
+            grip_of(Endpoint::Lower),
+        );
+
+        // The gauge is the group of its two grips, named and valued as a whole.
+        let semantics = AccessibilitySemantics::new(AccessibilityRole::Custom("group")).binding(
+            AccessibilityBinding {
+                read: Arc::new({
+                    let name = config.aria_label.clone().unwrap_or_default();
+                    let format = Arc::clone(&format);
+                    move || {
+                        let (lo, hi) = shown(range, &held(value, range));
+                        AccessibilityValue {
+                            label: Some(name.clone()),
+                            value: format(lo..=hi),
+                            ..Default::default()
+                        }
+                    }
+                }),
+                action: Arc::new(|_| false),
             },
         );
         let gauge = interactive(
             config
                 .names
-                .apply(shell(size, config.width, fit, &disabled))
+                .apply(shell(size, config.width, fit, &disabled, false))
                 .class("cn-number-range-gauge")
-                .child(upper_face)
                 .child(lower_face)
+                .child(upper_face)
                 .child(value_label(size, label)),
             instance,
             &config
