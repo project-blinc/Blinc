@@ -101,6 +101,37 @@ fn controls_use_native_elements_named_by_their_content() {
 }
 
 #[test]
+fn a_toggle_button_writes_aria_pressed_and_not_aria_checked() {
+    let nodes = semantics(
+        div()
+            .flex_col()
+            .child(
+                div()
+                    .attr("role", "button")
+                    .attr("aria-pressed", "true")
+                    .attr("tabindex", "0")
+                    .size(80.0, 32.0)
+                    .child(text("Bold")),
+            )
+            .child(
+                div()
+                    .attr("role", "button")
+                    .attr("aria-pressed", "false")
+                    .attr("tabindex", "0")
+                    .size(80.0, 32.0)
+                    .child(text("Italic")),
+            ),
+    );
+    let dom = mapped(&nodes);
+    for (node, pressed) in nodes.iter().zip(["true", "false"]) {
+        let button = &dom[&node.id.to_raw()];
+        assert_eq!(button.tag, "button");
+        assert_eq!(attribute(button, "aria-pressed"), Some(pressed));
+        assert_eq!(attribute(button, "aria-checked"), None);
+    }
+}
+
+#[test]
 fn bound_text_fields_become_editable_inputs_and_secure_values_stay_masked() {
     let dom = mapped(&[field("Ada", false)]);
     let input = &dom[&7];

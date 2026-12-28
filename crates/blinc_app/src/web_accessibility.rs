@@ -20,6 +20,7 @@ pub(crate) const ATTRIBUTES: &[&str] = &[
     "tabindex",
     "aria-selected",
     "aria-checked",
+    "aria-pressed",
     "aria-expanded",
     "aria-modal",
     "aria-valuenow",
@@ -255,7 +256,13 @@ fn dom_node(n: &AccessibilityNode, origin: (f32, f32), has_children: bool, entry
     if let Some(checked) = n.checked
         && !native_checked
     {
-        set("aria-checked", if checked { "true" } else { "false" });
+        // A button holds a pressed state; the other roles hold a checked one.
+        let name = if n.role == R::Button {
+            "aria-pressed"
+        } else {
+            "aria-checked"
+        };
+        set(name, if checked { "true" } else { "false" });
     }
     if let Some(expanded) = n.expanded {
         set("aria-expanded", if expanded { "true" } else { "false" });

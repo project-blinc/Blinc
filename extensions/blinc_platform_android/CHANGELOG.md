@@ -5,6 +5,7 @@ All notable changes to `blinc_platform_android` will be documented in this file.
 ## [Unreleased]
 
 ### Accessibility
+- A button that has a pressed state is a checkable `android.widget.ToggleButton`, so TalkBack reads its state. Before, the provider read `checked` only for checkboxes, switches and radio buttons. Any node with a `checked` value is now checkable. The templates in `blinc_cli` and the example app carry the same file.
 - The accessibility provider exposes links, switches, radio buttons, tabs, headings and labeled images. Editable text fields support clipboard actions, directional selection, and navigation by grapheme and word.
 
 ### Added

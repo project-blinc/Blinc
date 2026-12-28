@@ -186,6 +186,27 @@ fn a_toggle_is_named_by_its_label_or_its_aria_label() {
 }
 
 #[test]
+fn a_toggle_reports_whether_it_is_on() {
+    common::guarded(|| {
+        let on = signal(false);
+        let mut tree = exposed(div().child(blinc_cn::toggle(on).label("Bold")));
+        let nodes = tree.accessibility_nodes();
+        assert_eq!(
+            named(&nodes),
+            [(AccessibilityRole::Button, "Bold".to_string())]
+        );
+        assert_eq!(nodes[0].checked, Some(false));
+        assert!(tree.perform_accessibility_action(nodes[0].id, AccessibilityAction::Activate));
+        assert!(on.get());
+        tree.apply_partial_property_updates(blinc_layout::take_pending_partial_prop_updates());
+        assert_eq!(tree.accessibility_nodes()[0].checked, Some(true));
+        on.set(false);
+        tree.apply_partial_property_updates(blinc_layout::take_pending_partial_prop_updates());
+        assert_eq!(tree.accessibility_nodes()[0].checked, Some(false));
+    });
+}
+
+#[test]
 fn a_toggle_group_is_a_group_of_named_radios() {
     common::guarded(|| {
         let choice = signal("left".to_string());

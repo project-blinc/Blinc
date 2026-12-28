@@ -81,19 +81,22 @@ impl RenderTree {
                             self.accessibility_text(node)
                         }
                     });
-                let checked = attr("aria-checked").map(|v| v == "true").or_else(|| {
-                    matches!(
-                        role,
-                        AccessibilityRole::Checkbox
-                            | AccessibilityRole::Switch
-                            | AccessibilityRole::Radio
-                    )
-                    .then(|| {
-                        self.accessibility_descendants(node)
-                            .iter()
-                            .any(|&n| self.element_registry.attribute(n, "checked").is_some())
-                    })
-                });
+                let checked = attr("aria-checked")
+                    .or_else(|| attr("aria-pressed").filter(|_| role == AccessibilityRole::Button))
+                    .map(|v| v == "true")
+                    .or_else(|| {
+                        matches!(
+                            role,
+                            AccessibilityRole::Checkbox
+                                | AccessibilityRole::Switch
+                                | AccessibilityRole::Radio
+                        )
+                        .then(|| {
+                            self.accessibility_descendants(node)
+                                .iter()
+                                .any(|&n| self.element_registry.attribute(n, "checked").is_some())
+                        })
+                    });
                 let value = live
                     .as_ref()
                     .map(|v| v.value.clone())

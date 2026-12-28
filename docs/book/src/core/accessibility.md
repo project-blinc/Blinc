@@ -24,8 +24,8 @@ with a label is a group that the label names.
 follows the bound number, and assistive increment/decrement uses the configured
 step, bounds and change callback without requiring keyboard focus.
 
-`cn::toggle(..).aria_label(..)` and the `aria_label` of a `cn::toggle_item` name
-a toggle that has an icon and no text. A `cn::toggle_group` is a group, and its
+`cn::toggle` reports whether it is on. `cn::toggle(..).aria_label(..)` and the
+`aria_label` of a `cn::toggle_item` name a toggle that has an icon and no text. A `cn::toggle_group` is a group, and its
 items are radios. The item for the chosen value is checked.
 
 `cn::number_gauge` and `cn::number_range_gauge` are sliders for a screen reader.

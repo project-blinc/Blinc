@@ -107,6 +107,9 @@ impl Toggle {
             .attr_when("data-state", "on", on)
             .attr_when("data-state", "off", &off)
             .attr_when("checked", "", on)
+            // The state of a toggle button, for assistive technology.
+            .attr_when("aria-pressed", "true", on)
+            .attr_when("aria-pressed", "false", &off)
             .attr_when("disabled", "", config.disabled.clone())
             .cursor_pointer();
         for class in &config.css_classes {

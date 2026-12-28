@@ -153,6 +153,20 @@ fn disabled_menu_variants_keep_their_checked_state_without_actions() {
 }
 
 #[test]
+fn a_pressed_button_is_a_native_toggle_button() {
+    let nodes = semantics(
+        div()
+            .attr("role", "button")
+            .attr("aria-pressed", "true")
+            .size(80.0, 32.0)
+            .child(text("Bold")),
+    );
+    let native = native_node(&nodes[0], 1.0);
+    assert_eq!(native.role(), Role::Button);
+    assert_eq!(native.toggled(), Some(ak::Toggled::True));
+}
+
+#[test]
 fn text_is_exposed_as_a_native_label_value() {
     let nodes = semantics(div().size(200.0, 40.0).child(text("Visible text")));
     let native = native_node(&nodes[0], 1.0);

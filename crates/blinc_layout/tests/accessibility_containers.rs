@@ -82,6 +82,48 @@ fn menu_checkbox_and_radio_roles_stay_distinct() {
 }
 
 #[test]
+fn a_button_reports_aria_pressed_as_its_checked_state() {
+    let _lock = init();
+    let tree = tree(
+        div()
+            .size(300.0, 200.0)
+            .child(
+                div()
+                    .attr("role", "button")
+                    .attr("aria-pressed", "true")
+                    .size(80.0, 32.0)
+                    .child(text("Bold")),
+            )
+            .child(
+                div()
+                    .attr("role", "button")
+                    .attr("aria-pressed", "false")
+                    .size(80.0, 32.0)
+                    .child(text("Italic")),
+            )
+            .child(
+                div()
+                    .attr("role", "button")
+                    .size(80.0, 32.0)
+                    .child(text("Save")),
+            )
+            .child(
+                div()
+                    .attr("role", "link")
+                    .attr("aria-pressed", "true")
+                    .size(80.0, 32.0)
+                    .child(text("Home")),
+            ),
+    );
+    let nodes = tree.accessibility_nodes();
+    let state = |label: &str| nodes.iter().find(|n| n.label == label).unwrap().checked;
+    assert_eq!(state("Bold"), Some(true));
+    assert_eq!(state("Italic"), Some(false));
+    assert_eq!(state("Save"), None, "a plain button has no state");
+    assert_eq!(state("Home"), None, "only a button holds a pressed state");
+}
+
+#[test]
 fn status_and_alert_nodes_keep_their_announcable_text() {
     let _lock = init();
     for (role, expected) in [("status", "Status"), ("alert", "Alert")] {

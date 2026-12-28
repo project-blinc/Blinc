@@ -4,6 +4,7 @@ All notable changes to `blinc_cn` will be documented in this file.
 
 ## [Unreleased]
 
+- `cn::toggle` has an on or off state for a screen reader. Before, it was a button with a name and no state.
 - `cn::toggle(..).aria_label(..)` and the `aria_label` of a `cn::toggle_item` name the control for a screen reader. Before, the value was stored and not used, so a toggle with an icon and no label had no name.
 - A `cn::toggle_group` is a group, and each of its items is a radio. The item for the chosen value is checked, and Activate chooses an item.
 - `cn::number_gauge` and `cn::number_range_gauge` are sliders for a screen reader. A screen reader reads the shown value and the position in the range. Increment and decrement change the value by one step. On a range gauge they move the grip that was pressed last. Before, a gauge was a button named by its value.

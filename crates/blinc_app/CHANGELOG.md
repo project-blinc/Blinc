@@ -4,6 +4,8 @@ All notable changes to `blinc_app` will be documented in this file.
 
 ## [Unreleased]
 
+- On the web, a button that has a pressed state gets `aria-pressed`. It got `aria-checked`, which is not valid on a button.
+
 - On Android and iOS, a rebuild that the theme or an app asks for through `blinc_layout::widgets::request_rebuild` or `request_full_rebuild` happens. The mobile runners did not read these requests, so a runtime theme override such as `ThemeState::set_color_override` changed nothing on screen until another rebuild. The desktop and web runners already read them.
 
 - On Android and iOS, the theme follows the system between light and dark. A cold start in dark mode used the light theme, and a change while the app ran did nothing. The Android runner reads the scheme again on `MainEvent::ConfigChanged`, and the iOS runner reads it on the display link. A scheme that the app set with `ThemeState::set_scheme` stays until the system changes. The Android activity must list `uiMode` in `android:configChanges`, as the templates do.

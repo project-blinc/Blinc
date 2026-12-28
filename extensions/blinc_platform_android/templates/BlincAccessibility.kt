@@ -77,6 +77,7 @@ internal class BlincNodeProvider(val host: View) : AccessibilityNodeProvider() {
             "radio" -> RADIO_BUTTON
             "image" -> IMAGE_VIEW
             "text", "heading" -> TEXT_VIEW
+            "button" -> if (checked != null) TOGGLE_BUTTON else BUTTON
             else -> BUTTON
         }
         val clickable get() = (activatable || (textField && focusable)) && !disabled
@@ -120,7 +121,7 @@ internal class BlincNodeProvider(val host: View) : AccessibilityNodeProvider() {
                 item.getDouble("x").toFloat(), item.getDouble("y").toFloat(),
                 item.getDouble("width").toFloat(), item.getDouble("height").toFloat(),
                 item.getBoolean("disabled"), item.getBoolean("activatable"),
-                if (role in CHECKABLE_ROLES) item.optBoolean("checked") else null, item.optBoolean("selected"),
+                if (item.isNull("checked")) null else item.getBoolean("checked"), item.optBoolean("selected"),
                 item.optString("value"),
                 item.optJSONObject("range")?.let {
                     Range(it.getDouble("min").toFloat(), it.getDouble("max").toFloat(), it.getDouble("value").toFloat())
@@ -524,11 +525,11 @@ internal class BlincNodeProvider(val host: View) : AccessibilityNodeProvider() {
         const val SWITCH = "android.widget.Switch"
         const val RADIO_BUTTON = "android.widget.RadioButton"
         const val BUTTON = "android.widget.Button"
+        const val TOGGLE_BUTTON = "android.widget.ToggleButton"
         const val SEEKBAR = "android.widget.SeekBar"
         const val EDIT_TEXT = "android.widget.EditText"
         const val TEXT_VIEW = "android.widget.TextView"
         const val IMAGE_VIEW = "android.widget.ImageView"
-        val CHECKABLE_ROLES = setOf("checkbox", "switch", "radio")
         const val TEXT_GRANULARITIES = AccessibilityNodeInfo.MOVEMENT_GRANULARITY_CHARACTER or
             AccessibilityNodeInfo.MOVEMENT_GRANULARITY_WORD or AccessibilityNodeInfo.MOVEMENT_GRANULARITY_LINE or
             AccessibilityNodeInfo.MOVEMENT_GRANULARITY_PARAGRAPH or AccessibilityNodeInfo.MOVEMENT_GRANULARITY_PAGE
