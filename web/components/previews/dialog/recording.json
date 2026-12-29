@@ -6,7 +6,7 @@
   },
   "cursor": "interaction-specific pointer movement and deliberate actions",
   "delay_ms": 60,
-  "fixture_sha256": "497587ae60e37333374ff6d129ddf0793726f3a823a17ac270f23de72a9ad3a2",
+  "fixture_sha256": "bf632c3cbb23fdaffab137e470cf2817c94c00e65d510ffef7190c6f507546dd",
   "frames": 48,
   "logical_height": 320,
   "logical_width": 560,
