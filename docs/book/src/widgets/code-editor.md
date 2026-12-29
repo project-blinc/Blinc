@@ -69,6 +69,11 @@ The editor builds only the rows near its view, plus 24 rows above and below. A l
 make it build more rows. When you scroll, the editor builds the rows that come into view. The scroll
 bar still covers the whole text.
 
+The editor also builds only the part of each line near its view, plus 256 pixels on each side. A very
+long line does not make it build more text. When you scroll sideways, the editor builds the text that
+comes into view. This applies to a fixed-width face, which is the default. A face with letters of
+different widths draws each line whole.
+
 ## Editing
 
 | Keys | What they do |

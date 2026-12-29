@@ -243,6 +243,8 @@ pub struct CodeEditorData {
     mono_char_width_font_size: f32,
     /// Face that mono_char_width was computed in
     mono_char_width_family: Option<String>,
+    /// Whether the face gives every printable ASCII character the width of `mono_char_width`.
+    mono_fixed: bool,
     /// Cached per-line syntax highlight results. Indexed by line number.
     /// Cleared when content changes on that line.
     highlight_cache: Vec<Option<crate::styled_text::StyledLine>>,
@@ -304,6 +306,11 @@ pub struct CodeEditorData {
     pub viewport_height: f32,
     /// The rows, `[first, last)` of those shown, the last build made elements for.
     built_rows: Option<(usize, usize)>,
+    /// The span of the code area, `[left, right)` in pixels, the last build made text for.
+    built_cols: Option<(f32, f32)>,
+    /// Reports the code area's sideways offset, so a pan that nears the edge of the built text
+    /// builds more.
+    pub(crate) h_ref: crate::selector::ScrollRef,
     /// Folded line ranges: each entry is (start_line, end_line) where
     /// start_line is the line with `{` and end_line is the matching `}`.
     /// Lines start_line+1..end_line are hidden when folded.
@@ -366,6 +373,7 @@ pub fn code_editor_state(content: impl Into<String>) -> SharedCodeEditorState {
         mono_char_width: 0.0,
         mono_char_width_font_size: 0.0,
         mono_char_width_family: None,
+        mono_fixed: false,
         highlight_cache: vec![None; num_lines],
         drag_anchor: None,
         last_click_time: 0.0,
@@ -396,6 +404,8 @@ pub fn code_editor_state(content: impl Into<String>) -> SharedCodeEditorState {
         scroll_physics: Arc::new(Mutex::new(ScrollPhysics::default())),
         viewport_height: 0.0,
         built_rows: None,
+        built_cols: None,
+        h_ref: crate::selector::ScrollRef::new(),
         folded_regions: Vec::new(),
         fold_basis: Vec::new(),
         suggestion: Default::default(),
@@ -414,8 +424,22 @@ impl CodeEditorData {
         self.lines.len() == 1 && self.lines[0].is_empty()
     }
 
-    /// Measure text width using monospace font options (matches rendered text).
+    /// The width of one cell, once measured for the current size and face of a face that gives
+    /// every printable ASCII character that width.
+    pub(super) fn fixed_cell(&self) -> Option<f32> {
+        let current = (self.mono_char_width_font_size - self.config.font_size).abs() <= 0.01
+            && self.mono_char_width_family == code_font_family();
+        (self.mono_fixed && self.mono_char_width > 0.0 && current).then_some(self.mono_char_width)
+    }
+
+    /// Measure text width using monospace font options (matches rendered text). Printable ASCII
+    /// in a fixed-width face is its length in cells: a measure of a long line adds up error.
     pub fn measure_mono(&self, text: &str) -> f32 {
+        if let Some(cell) = self.fixed_cell()
+            && text.bytes().all(|b| (0x20..0x7f).contains(&b))
+        {
+            return cell * text.len() as f32;
+        }
         let opts = crate::text_measure::TextLayoutOptions {
             font_name: code_font_family(),
             generic_font: crate::div::GenericFont::Monospace,
@@ -432,9 +456,13 @@ impl CodeEditorData {
             || self.mono_char_width <= 0.0
             || self.mono_char_width_family != family
         {
-            self.mono_char_width = self.measure_mono("M");
             self.mono_char_width_font_size = fs;
             self.mono_char_width_family = family;
+            self.mono_fixed = false;
+            self.mono_char_width = self.measure_mono("M");
+            self.mono_fixed = ["i", "l", ".", "W", "@"]
+                .iter()
+                .all(|c| (self.measure_mono(c) - self.mono_char_width).abs() < 0.01);
         }
         self.mono_char_width
     }
@@ -1302,8 +1330,12 @@ impl Code {
             .padding_y_px(self.config.padding);
 
         for styled_line in &styled.lines {
-            code_area =
-                code_area.child(build_styled_line(styled_line, &self.config, line_height_px));
+            code_area = code_area.child(build_styled_line(
+                styled_line,
+                &self.config,
+                line_height_px,
+                None,
+            ));
         }
 
         container.child(scroll_sideways(code_area))
@@ -2083,9 +2115,11 @@ impl CodeEditor {
         // The rows built follow the scroll: a scroll that nears the edge of them builds more.
         let scroll_ref = crate::selector::ScrollRef::new();
         let offset = scroll_ref.watch_y(0.0);
+        let h_offset = state.lock().unwrap().h_ref.watch_x(0.0);
         let watching = Arc::clone(state);
         blinc_core::reactive::effect(move |g| {
             let _ = g.get(offset);
+            let _ = g.get(h_offset);
             window::refill(&watching);
         });
 
@@ -2462,14 +2496,29 @@ fn build_styled_line(
     styled_line: &crate::styled_text::StyledLine,
     config: &CodeConfig,
     line_height_px: f32,
+    cut: Option<&window::LineCut>,
 ) -> Div {
     let mut line_div = div().h(line_height_px).flex_row().items_center();
 
     if styled_line.spans.is_empty() {
         line_div = line_div.child(text(" ").size(config.font_size));
     } else {
-        for span in &styled_line.spans {
-            let span_text = &styled_line.text[span.start..span.end];
+        let drawn: Vec<(&crate::styled_text::TextSpan, &str)> = match cut {
+            Some(cut) => cut
+                .pieces
+                .iter()
+                .map(|&(span, from, to)| (&styled_line.spans[span], &styled_line.text[from..to]))
+                .collect(),
+            None => styled_line
+                .spans
+                .iter()
+                .map(|span| (span, &styled_line.text[span.start..span.end]))
+                .collect(),
+        };
+        if let Some(cut) = cut.filter(|c| c.leading > 0.0) {
+            line_div = line_div.child(div().w(cut.leading).h(1.0).flex_shrink_0());
+        }
+        for (span, span_text) in drawn {
             let mut txt = text(span_text).size(config.font_size).no_wrap();
             if let Some(token) = &span.token_type {
                 txt = txt.class(token.css_class());
@@ -2488,6 +2537,10 @@ fn build_styled_line(
             }
             txt = code_face(txt, config);
             line_div = line_div.child(txt);
+        }
+        // What follows the text on the line keeps its place after what was left out.
+        if let Some(cut) = cut.filter(|c| c.trailing > 0.0) {
+            line_div = line_div.child(div().w(cut.trailing).h(1.0).flex_shrink_0());
         }
     }
 
@@ -2665,15 +2718,22 @@ fn build_editor_content(
         physics.fit_slack = data.config.padding;
     }
     let (content_w, h_scroll) = (data.content_width(), Arc::clone(&data.h_scroll));
+    let h_ref = data.h_ref.clone();
     // Only the rows near the view are built; the rest are the padding above them and the
     // container's minimum height below.
     let visible_lines = data.visible_lines();
     let (first_row, last_row) = data.row_window(visible_lines.len());
     data.built_rows = Some((first_row, last_row));
+    data.built_cols = Some(data.col_window());
     let window_lines = &visible_lines[first_row..last_row];
     let styled: Vec<Option<crate::styled_text::StyledLine>> = window_lines
         .iter()
         .map(|&line| data.styled_line(line))
+        .collect();
+    // Text far to the side of the view is not built; a spacer stands in for it.
+    let cuts: Vec<Option<window::LineCut>> = styled
+        .iter()
+        .map(|line| line.as_ref().and_then(|line| data.cut_line(line)))
         .collect();
     // Diagnostics measure text, which needs the editor mutably, before its config is borrowed.
     let diagnostic_overlays = {
@@ -2883,9 +2943,9 @@ fn build_editor_content(
         .padding_y_px(pad);
     let window_top = top + first_row as f32 * line_height_px;
     text_wrapper.style.padding.top = taffy::LengthPercentage::length(window_top);
-    for (&line_idx, styled_line) in window_lines.iter().zip(&styled) {
+    for ((&line_idx, styled_line), cut) in window_lines.iter().zip(&styled).zip(&cuts) {
         let line_div = if let Some(styled_line) = styled_line {
-            let mut ld = build_styled_line(styled_line, config, line_height_px);
+            let mut ld = build_styled_line(styled_line, config, line_height_px, cut.as_ref());
             if line_idx == data.cursor.line && !suggested.is_empty() {
                 ld = ld.child(suggestion::run(&suggested, config));
             }
@@ -3001,6 +3061,7 @@ fn build_editor_content(
     // sideways in its own container, at least as wide as its widest line; the gutter stays.
     container = container.child(
         crate::widgets::scroll::Scroll::with_physics(h_scroll)
+            .bind(&h_ref)
             .direction(crate::scroll::ScrollDirection::Horizontal)
             .flex_grow()
             .child(code_area.class("blinc-code-area").min_w(content_w)),

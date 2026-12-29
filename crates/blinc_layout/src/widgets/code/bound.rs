@@ -84,7 +84,7 @@ pub(super) fn structure(
             .padding_x_px(config.padding)
             .padding_y_px(config.padding)
             .for_each(lines, line_key, move |(_, line): Line| {
-                build_styled_line(&line, &line_config, line_height_px)
+                build_styled_line(&line, &line_config, line_height_px, None)
             }),
     ))
 }

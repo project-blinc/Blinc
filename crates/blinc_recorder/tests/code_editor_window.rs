@@ -5,6 +5,7 @@
 use blinc_layout::LayoutNodeId;
 use blinc_layout::div::div;
 use blinc_layout::renderer::ElementType;
+use blinc_layout::syntax::{RustHighlighter, SyntaxConfig};
 use blinc_layout::widgets::code::{
     SharedCodeEditorState, code_editor, code_editor_state, refresh_code_editor,
 };
@@ -277,4 +278,214 @@ fn a_view_taller_than_the_first_guess_is_filled() {
         .map(|r| r.0)
         .collect();
     assert!(shown.windows(2).all(|w| w[1] == w[0] + 1), "{shown:?}");
+}
+
+/// Lines of `tokens` short statements each, so a column says which statement is there.
+fn long_document(lines: usize, tokens: usize) -> String {
+    let line = (0..tokens)
+        .map(|n| format!("v{n}=f({n});"))
+        .collect::<Vec<_>>()
+        .join("");
+    vec![line; lines].join("\n")
+}
+
+/// An editor of long lines, plain or highlighted as Rust, with the caret on its first line.
+fn long_editor(text: String, rust: bool) -> Option<(Headless, SharedCodeEditorState)> {
+    if !Headless::available() {
+        eprintln!("no GPU adapter: skipped");
+        return None;
+    }
+    let state = code_editor_state(text);
+    let mut ui = Headless::new(W, H).unwrap();
+    ui.theme(HybridTheme::bundle(), ColorScheme::Dark);
+    ui.scroll_physics();
+    let shown = state.clone();
+    ui.mount(move |_| {
+        let editor = code_editor(&shown).line_numbers(true).w(440.0).h(VIEW);
+        div().w(W as f32).h(H as f32).child(if rust {
+            editor.syntax(SyntaxConfig::new(RustHighlighter::new()))
+        } else {
+            editor
+        })
+    });
+    ui.settle();
+    ui.move_to(200.0, 24.0).mouse_down().mouse_up();
+    ui.settle();
+    Some((ui, state))
+}
+
+/// The text built on the first line, left to right: its content and where it starts on screen.
+fn runs(ui: &Headless) -> Vec<(String, f32)> {
+    let (_, top, bottom) = numbers(ui)[0];
+    let tree = ui.tree();
+    let mut found = Vec::new();
+    let mut stack = vec![tree.root().unwrap()];
+    while let Some(node) = stack.pop() {
+        if !tree
+            .element_registry()
+            .has_class(node, "blinc-code-line-number")
+            && let Some(ElementType::Text(t)) = tree.get_render_node(node).map(|r| &r.element_type)
+            && !t.content.trim().is_empty()
+            && let Some(b) = tree.get_absolute_bounds(node)
+            && b.y >= top - 1.0
+            && b.y + b.height <= bottom + 1.0
+        {
+            found.push((t.content.to_string(), b.x));
+        }
+        stack.extend(tree.layout_tree.children(node));
+    }
+    found.sort_by(|a, b| a.1.total_cmp(&b.1));
+    found
+}
+
+fn pan(state: &SharedCodeEditorState) -> f32 {
+    -state.lock().unwrap().h_scroll.lock().unwrap().offset_x
+}
+
+fn cell(state: &SharedCodeEditorState) -> f32 {
+    state.lock().unwrap().char_width()
+}
+
+#[test]
+fn a_long_line_builds_only_the_text_near_the_view() {
+    for rust in [false, true] {
+        let Some((ui, state)) = long_editor(long_document(20, 4000), rust) else {
+            return;
+        };
+        let built: usize = runs(&ui).iter().map(|r| r.0.chars().count()).sum();
+        let reach = built as f32 * cell(&state);
+        // The view and a bucket past each side, with the buckets rounded outward.
+        assert!(
+            reach > 300.0 && reach < 1600.0,
+            "rust={rust}: {built} characters ({reach} px) built for a view of 440 px"
+        );
+    }
+}
+
+#[test]
+fn a_pan_puts_the_text_where_the_line_has_it() {
+    for rust in [false, true] {
+        let Some((mut ui, state)) = long_editor(long_document(20, 4000), rust) else {
+            return;
+        };
+        let line = state.lock().unwrap().lines[0].clone();
+        let cw = cell(&state);
+        // Where column 0 is on screen before any pan.
+        let origin = runs(&ui)[0].1;
+        for step in 0..14 {
+            ui.scroll(-200.0, 0.0);
+            frames(&mut ui, 4);
+            ui.settle();
+            let x = pan(&state);
+            let drawn = runs(&ui);
+            assert!(!drawn.is_empty(), "rust={rust} step {step}: nothing built");
+            // Each piece of text sits at the column the line has it, less the pan.
+            let mut reaches = false;
+            for (content, left) in &drawn {
+                let column = ((left - origin + x) / cw).round() as usize;
+                let want: String = line
+                    .chars()
+                    .skip(column)
+                    .take(content.chars().count())
+                    .collect();
+                assert_eq!(
+                    content, &want,
+                    "rust={rust} step {step} (pan {x}): text at {left} is not column {column}"
+                );
+                let right = left + content.chars().count() as f32 * cw;
+                // The view is 440 px wide, its left edge a gutter in from the origin.
+                if *left <= origin + 220.0 && right >= origin + 220.0 {
+                    reaches = true;
+                }
+            }
+            assert!(
+                reaches,
+                "rust={rust} step {step} (pan {x}): the view is empty"
+            );
+        }
+        assert!(pan(&state) > 1500.0, "the pan moved: {}", pan(&state));
+    }
+}
+
+#[test]
+fn the_caret_sits_on_its_character_far_along_a_long_line() {
+    for rust in [false, true] {
+        let Some((mut ui, state)) = long_editor(long_document(20, 4000), rust) else {
+            return;
+        };
+        let origin = runs(&ui)[0].1;
+        let column = 15_000;
+        {
+            let mut d = state.lock().unwrap();
+            d.cursor.line = 0;
+            d.cursor.column = column;
+        }
+        ui.key(UP);
+        ui.settle();
+        let x = pan(&state);
+        assert!(x > 10_000.0, "the caret was scrolled into view: {x}");
+        let (line, caret) = {
+            let d = state.lock().unwrap();
+            let before: String = d.lines[0].chars().take(column).collect();
+            (d.lines[0].clone(), d.measure_mono(&before))
+        };
+        let drawn = runs(&ui);
+        let cw = cell(&state);
+        // The character at the caret is drawn where the caret is.
+        let (content, left) = drawn
+            .iter()
+            .find(|(content, left)| {
+                let first = ((left - origin + x) / cw).round() as usize;
+                first <= column && column < first + content.chars().count()
+            })
+            .unwrap_or_else(|| panic!("rust={rust}: nothing built at the caret: {drawn:?}"));
+        let first = ((left - origin + x) / cw).round() as usize;
+        let at = left + (column - first) as f32 * cw;
+        let want = origin + caret - x;
+        assert!(
+            (at - want).abs() < 1.5,
+            "rust={rust}: the character is drawn at {at}, the caret at {want}"
+        );
+        let char_there: String = line.chars().skip(column).take(1).collect();
+        assert!(content.contains(&char_there));
+    }
+}
+
+#[test]
+fn a_small_pan_builds_nothing_and_a_far_one_builds_more() {
+    let Some((mut ui, state)) = long_editor(long_document(20, 4000), false) else {
+        return;
+    };
+    let before = runs(&ui);
+    ui.scroll(-40.0, 0.0);
+    ui.settle();
+    let small = pan(&state);
+    assert!(small > 0.0 && small < 64.0, "a small pan: {small}");
+    assert_eq!(
+        runs(&ui).iter().map(|r| &r.0).collect::<Vec<_>>(),
+        before.iter().map(|r| &r.0).collect::<Vec<_>>(),
+        "the text built did not change for a pan of {small}"
+    );
+    for _ in 0..10 {
+        ui.scroll(-200.0, 0.0);
+        ui.settle();
+    }
+    let far: Vec<String> = runs(&ui).into_iter().map(|r| r.0).collect();
+    assert_ne!(far, before.into_iter().map(|r| r.0).collect::<Vec<_>>());
+}
+
+#[test]
+fn the_scroll_width_is_the_widest_line() {
+    let Some((_, state)) = long_editor(long_document(20, 4000), false) else {
+        return;
+    };
+    let d = state.lock().unwrap();
+    let width = d.h_scroll.lock().unwrap().content_width;
+    let widest = d.lines.iter().map(|l| l.chars().count()).max().unwrap() as f32;
+    drop(d);
+    let cw = cell(&state);
+    assert!(
+        (width - widest * cw).abs() < 100.0 && width > widest * cw,
+        "{width} for {widest} columns of {cw}"
+    );
 }
