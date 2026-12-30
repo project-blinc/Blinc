@@ -40,3 +40,4 @@ features = ["headless"]
 [[test]]
 name = "integration"
 path = "tests/main.rs"
+required-features = ["headless"]
