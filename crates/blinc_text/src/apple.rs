@@ -35,6 +35,8 @@ unsafe extern "C" {
     fn CTFontCopyAttribute(font: *const c_void, attribute: *const c_void) -> *const c_void;
     fn CTFontGetGlyphCount(font: *const c_void) -> isize;
     fn CTFontCopyPostScriptName(font: *const c_void) -> *const c_void;
+    fn CTFontCopyFamilyName(font: *const c_void) -> *const c_void;
+    fn CTFontCopyFullName(font: *const c_void) -> *const c_void;
     fn CTFontCreateUIFontForLanguage(
         ui_type: u32,
         size: f64,
@@ -63,7 +65,7 @@ unsafe extern "C" {
         length: isize,
     ) -> u8;
     fn CFRelease(value: *const c_void);
-    fn CFEqual(a: *const c_void, b: *const c_void) -> u8;
+    fn CFStringCompare(a: *const c_void, b: *const c_void, options: usize) -> isize;
 }
 
 /// `kCTFontUIFontSystem`: the face the system sets its own interface in.
@@ -117,7 +119,11 @@ fn file_of(font: &Owned) -> Option<PathBuf> {
     }
 }
 
-pub(crate) fn font_path(name: &str) -> Option<PathBuf> {
+/// `kCFCompareCaseInsensitive`.
+const COMPARE_CASE_INSENSITIVE: usize = 1;
+
+/// The font CoreText resolves `name` to, and `name` as a CoreFoundation string.
+fn resolve(name: &str) -> Option<(Owned, Owned)> {
     let name = CString::new(name).ok()?;
     unsafe {
         let name = Owned::new(CFStringCreateWithCString(
@@ -126,24 +132,37 @@ pub(crate) fn font_path(name: &str) -> Option<PathBuf> {
             0x08000100,
         ))?;
         let font = Owned::new(CTFontCreateWithName(name.0, 16.0, std::ptr::null()))?;
-        file_of(&font)
+        Some((font, name))
     }
+}
+
+/// Whether the string `copy` returns for `font` is `name`, ignoring case.
+fn has_name(
+    font: &Owned,
+    name: &Owned,
+    copy: unsafe extern "C" fn(*const c_void) -> *const c_void,
+) -> bool {
+    let found = Owned::new(unsafe { copy(font.0) });
+    found.is_some_and(|found| unsafe {
+        CFStringCompare(found.0, name.0, COMPARE_CASE_INSENSITIVE) == 0
+    })
+}
+
+/// The file of the face that goes by `name`: its family, PostScript or full name. CoreText
+/// answers a name it does not know with a substitute, which this does not return.
+pub(crate) fn font_path(name: &str) -> Option<PathBuf> {
+    let (font, name) = resolve(name)?;
+    let known = has_name(&font, &name, CTFontCopyFamilyName)
+        || has_name(&font, &name, CTFontCopyPostScriptName)
+        || has_name(&font, &name, CTFontCopyFullName);
+    known.then(|| file_of(&font))?
 }
 
 /// The file of the face with this PostScript name. CoreText answers a name it does not know
 /// with a substitute, so a font whose PostScript name differs from `postscript` gives none.
 fn exact_font_path(postscript: &str) -> Option<PathBuf> {
-    let name = CString::new(postscript).ok()?;
-    unsafe {
-        let name = Owned::new(CFStringCreateWithCString(
-            std::ptr::null(),
-            name.as_ptr(),
-            0x08000100,
-        ))?;
-        let font = Owned::new(CTFontCreateWithName(name.0, 16.0, std::ptr::null()))?;
-        let found = Owned::new(CTFontCopyPostScriptName(font.0))?;
-        (CFEqual(found.0, name.0) != 0).then(|| file_of(&font))?
-    }
+    let (font, name) = resolve(postscript)?;
+    has_name(&font, &name, CTFontCopyPostScriptName).then(|| file_of(&font))?
 }
 
 fn push_unique(files: &mut Vec<PathBuf>, path: Option<PathBuf>) {
@@ -423,6 +442,28 @@ mod tests {
         }
         for file in &files {
             assert!(std::fs::File::open(file).is_ok(), "{file:?} does not open");
+        }
+    }
+
+    #[test]
+    fn a_family_coretext_substitutes_resolves_to_nothing() {
+        for unknown in [
+            "Noto Sans",
+            "Noto Sans Symbols",
+            "Noto Sans Symbols2",
+            "FreeSans",
+            "DejaVu Sans",
+            "Blinc Noto Symbols",
+        ] {
+            assert!(font_path(unknown).is_none(), "{unknown}");
+        }
+        for known in [
+            "Helvetica",
+            "helvetica",
+            "Helvetica Neue",
+            "AppleColorEmoji",
+        ] {
+            assert!(font_path(known).is_some(), "{known}");
         }
     }
 

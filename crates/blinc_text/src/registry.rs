@@ -1298,6 +1298,20 @@ mod tests {
     use super::*;
     use crate::font::FontWeight;
 
+    /// CoreText answers an unknown family with a substitute face. The registry must not load
+    /// that file under the unknown name.
+    #[cfg(target_os = "ios")]
+    #[test]
+    fn an_unknown_family_adds_no_face_on_ios() {
+        let mut registry = FontRegistry::new();
+        let _ = registry.load_font_with_style("Noto Sans", 400, false);
+        let before = registry.db.len();
+        for unknown in ["DejaVu Sans", "FreeSans", "Blinc Noto Symbols"] {
+            assert!(registry.load_font_with_style(unknown, 400, false).is_err());
+        }
+        assert_eq!(registry.db.len(), before);
+    }
+
     #[cfg(target_os = "linux")]
     #[test]
     fn linux_resolves_the_shared_sans_list() {
