@@ -238,7 +238,7 @@ pkg/
 A minimal Blinc app is ~6-8 MB pre-strip. Where the bytes go:
 
 - **Renderer + WGSL shaders + wgpu** — ~3 MB
-- **rustybuzz / unicode-bidi / unicode-linebreak** (text shaping) — ~600 KB
+- **HarfRust / unicode-bidi / unicode-linebreak** (text shaping) — ~600 KB
 - **resvg / tiny-skia** (SVG rasterization) — ~700 KB
 - **Layout (taffy + flexbox)** — ~200 KB
 - **Reactive graph + state hooks + Stateful machinery** — ~400 KB

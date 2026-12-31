@@ -42,8 +42,8 @@ impl SvgDocument {
 
     /// Load an SVG document from raw bytes
     pub fn from_data(data: &[u8]) -> Result<Self, SvgError> {
-        let options = crate::rasterize::options_for(data);
-        let tree = Tree::from_data(data, &options).map_err(|e| SvgError::Parse(e.to_string()))?;
+        let tree =
+            crate::rasterize::parse_tree(data).map_err(|e| SvgError::Parse(e.to_string()))?;
 
         let size = tree.size();
 
@@ -191,8 +191,7 @@ pub struct SvgSubElement {
 /// element that has a non-empty `id` attribute. This enables CSS selector
 /// targeting of individual SVG elements.
 pub fn extract_element_metadata(svg_str: &str) -> Result<Vec<SvgSubElement>, SvgError> {
-    let options = crate::rasterize::options_for(svg_str.as_bytes());
-    let tree = Tree::from_data(svg_str.as_bytes(), &options)
+    let tree = crate::rasterize::parse_tree(svg_str.as_bytes())
         .map_err(|e| SvgError::Parse(e.to_string()))?;
     let mut elements = Vec::new();
     extract_from_group(tree.root(), &mut elements);

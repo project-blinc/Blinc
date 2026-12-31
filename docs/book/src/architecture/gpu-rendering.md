@@ -278,7 +278,7 @@ elements sampling the backbuffer, then paints the foreground on top.
 
 Text goes through its own primitive path:
 
-1. **Font loading.** TTF / OTF parsed via rustybuzz.
+1. **Font loading.** TTF / OTF files are loaded through fontdb and parsed by HarfRust.
 2. **Shaping.** HarfBuzz-compatible shaping for complex scripts.
 3. **Atlas rasterisation.** Glyphs rendered into a texture atlas.
 4. **Emission.** Each glyph becomes a `PrimitiveType::Text` with atlas UV

@@ -5,14 +5,14 @@
 
 use std::sync::{Arc, OnceLock};
 use tiny_skia::{Pixmap, Transform};
-use usvg::{Options, Tree};
+use usvg::{FontdbResolver, Options, Resolvers, Tree};
 
 /// The font database SVG text is shaped with, loaded once per process.
 ///
-/// `Options::default()` carries an EMPTY database. resvg's `text`,
-/// `system-fonts` and `memmap-fonts` features let usvg convert text to
-/// paths, but only once it has a font to shape with, so without this every
-/// `<text>` element resolved to no glyphs and vanished.
+/// `Resolvers::default()` carries no fonts. resvg's `text`, `system-fonts`
+/// and `memmap-fonts` features let usvg convert text to paths, but only once
+/// it has a font to shape with, so without this every `<text>` element
+/// resolved to no glyphs and vanished.
 static SYSTEM_FONTS: OnceLock<(Arc<usvg::fontdb::Database>, Option<String>)> = OnceLock::new();
 
 /// A family that is actually installed, to use as the default.
@@ -59,21 +59,37 @@ fn system_fonts() -> &'static (Arc<usvg::fontdb::Database>, Option<String>) {
     })
 }
 
-/// Parse options for `data`.
+/// The resolver that selects fonts from the system database.
+static FONT_RESOLVER: OnceLock<FontdbResolver> = OnceLock::new();
+
+/// The resolver and the default family for `data`.
 ///
 /// Scanning system fonts is slow, and most SVGs Blinc draws are icons made
-/// of paths, so the database is only attached — and only built — when the
-/// source actually contains a `<text>` element.
-pub(crate) fn options_for(data: &[u8]) -> Options<'static> {
+/// of paths, so the database is only built when the source actually
+/// contains a `<text>` element.
+fn fonts_for(data: &[u8]) -> Option<(&'static FontdbResolver, Option<&'static str>)> {
+    if !contains_text_element(data) {
+        return None;
+    }
+    let (db, default_family) = system_fonts();
+    let resolver = FONT_RESOLVER.get_or_init(|| {
+        let db = db.clone();
+        FontdbResolver::new(move || db)
+    });
+    Some((resolver, default_family.as_deref()))
+}
+
+/// Parse `data` into a tree, with fonts only when it has text.
+pub(crate) fn parse_tree(data: &[u8]) -> Result<Tree, usvg::Error> {
     let mut options = Options::default();
-    if contains_text_element(data) {
-        let (db, default_family) = system_fonts();
-        options.fontdb = db.clone();
+    let mut resolvers = Resolvers::default();
+    if let Some((resolver, default_family)) = fonts_for(data) {
+        resolvers.font = resolver;
         if let Some(name) = default_family {
-            options.font_family = name.clone();
+            options.font_family = name.to_string();
         }
     }
-    options
+    Tree::from_data(data, &options, &resolvers)
 }
 
 /// Whether the source has a `<text>` element, as opposed to the substring
@@ -127,8 +143,7 @@ impl RasterizedSvg {
         };
 
         // Parse SVG
-        let options = options_for(data);
-        let tree = Tree::from_data(data, &options).map_err(|e| SvgError::Parse(e.to_string()))?;
+        let tree = parse_tree(data).map_err(|e| SvgError::Parse(e.to_string()))?;
 
         Self::from_tree(&tree, width, height)
     }
@@ -361,8 +376,8 @@ mod text_tests {
     ///
     /// resvg is built with `text`, `system-fonts` and `memmap-fonts`, but
     /// those only let usvg convert text to paths once it has a font to
-    /// shape with. `Options::default()` carries an EMPTY font database, so
-    /// every glyph resolved to nothing and the whole element vanished.
+    /// shape with. `Resolvers::default()` carries no fonts, so every glyph
+    /// resolved to nothing and the whole element vanished.
     #[test]
     fn text_draws_pixels() {
         // A machine with no fonts installed cannot prove anything here, and
@@ -386,21 +401,17 @@ mod text_tests {
     }
 
     /// The attach logic, independent of what fonts the machine has: a
-    /// document with text gets the shared database, one without does not.
+    /// document with text gets the font resolver, one without does not.
     /// This is the part of the change that CI can actually verify.
     #[test]
-    fn the_database_is_attached_only_for_text() {
-        let with_text = super::options_for(b"<svg><text>hi</text></svg>");
-        let shared = &super::system_fonts().0;
+    fn the_fonts_are_attached_only_for_text() {
         assert!(
-            Arc::ptr_eq(&with_text.fontdb, shared),
-            "a document with text did not get the shared database"
+            super::fonts_for(b"<svg><text>hi</text></svg>").is_some(),
+            "a document with text did not get the font resolver"
         );
-
-        let without = super::options_for(br#"<svg><path d="M0 0"/></svg>"#);
         assert!(
-            !Arc::ptr_eq(&without.fontdb, shared),
-            "a path-only document was given the font database, so it paid \
+            super::fonts_for(br#"<svg><path d="M0 0"/></svg>"#).is_none(),
+            "a path-only document was given the font resolver, so it paid \
              for a system font scan it did not need"
         );
     }

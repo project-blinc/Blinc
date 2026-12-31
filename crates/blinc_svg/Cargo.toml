@@ -21,7 +21,7 @@ svg_raster_images = ["resvg/raster-images"]
 
 [dependencies]
 blinc_core = { path = "../blinc_core", version = "0.6.0" }
-usvg = "0.44"
+usvg = "0.51"
 # `default-features = false` drops the `raster-images` feature group
 # (gif + image-webp + zune-jpeg). Re-enable with this crate's
 # `svg_raster_images` feature if you embed raster bitmaps in SVGs.
@@ -29,6 +29,6 @@ usvg = "0.44"
 # `memmap-fonts` only let usvg convert text to paths; it also needs a
 # populated font database, which `rasterize::options_for` attaches and
 # loads lazily for a document that actually contains `<text>`.
-resvg = { version = "0.44", default-features = false, features = ["text", "system-fonts", "memmap-fonts"] }
-tiny-skia = "0.11"
+resvg = { version = "0.51", default-features = false, features = ["text", "system-fonts", "memmap-fonts"] }
+tiny-skia = "0.12"
 thiserror = "2.0"
