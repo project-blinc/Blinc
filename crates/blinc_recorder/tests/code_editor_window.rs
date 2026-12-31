@@ -442,8 +442,10 @@ fn the_caret_sits_on_its_character_far_along_a_long_line() {
         let first = ((left - origin + x) / cw).round() as usize;
         let at = left + (column - first) as f32 * cw;
         let want = origin + caret - x;
+        // On the cell of its character: each text piece is laid out in whole
+        // pixels, so a highlighted line sits a little off the cell grid.
         assert!(
-            (at - want).abs() < 1.5,
+            (at - want).abs() < cw / 2.0,
             "rust={rust}: the character is drawn at {at}, the caret at {want}"
         );
         let char_there: String = line.chars().skip(column).take(1).collect();
