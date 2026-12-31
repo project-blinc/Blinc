@@ -172,8 +172,15 @@ mod tests {
         );
         renderer.queue.submit([encoder.finish()]);
         readback.slice(..).map_async(wgpu::MapMode::Read, |_| {});
-        renderer.device.poll(wgpu::PollType::Wait).ok();
-        readback.slice(..).get_mapped_range().to_vec()
+        renderer
+            .device
+            .poll(wgpu::PollType::wait_indefinitely())
+            .ok();
+        readback
+            .slice(..)
+            .get_mapped_range()
+            .expect("a mapped range")
+            .to_vec()
     }
 
     #[test]

@@ -349,8 +349,8 @@ impl FlowPipelineCache {
             .device
             .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some(&format!("Flow Pipeline Layout: {}", flow.name)),
-                bind_group_layouts: &[&bind_group_layout],
-                push_constant_ranges: &[],
+                bind_group_layouts: &[Some(&bind_group_layout)],
+                immediate_size: 0,
             });
 
         let mut render_pipeline = None;
@@ -403,7 +403,7 @@ impl FlowPipelineCache {
                         },
                         depth_stencil: None,
                         multisample: wgpu::MultisampleState::default(),
-                        multiview: None,
+                        multiview_mask: None,
                         cache: None,
                     });
 
@@ -476,7 +476,7 @@ impl FlowPipelineCache {
                         vertex: wgpu::VertexState {
                             module: &shader,
                             entry_point: Some("vs_main"),
-                            buffers: &[vertex_layout],
+                            buffers: &[Some(vertex_layout)],
                             compilation_options: wgpu::PipelineCompilationOptions::default(),
                         },
                         fragment: Some(wgpu::FragmentState {
@@ -496,7 +496,7 @@ impl FlowPipelineCache {
                         },
                         depth_stencil: None,
                         multisample: wgpu::MultisampleState::default(),
-                        multiview: None,
+                        multiview_mask: None,
                         cache: None,
                     });
 

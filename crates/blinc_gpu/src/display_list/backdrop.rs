@@ -145,8 +145,8 @@ impl BackdropPass {
         });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("Display List Backdrop"),
-            bind_group_layouts: &[&layout],
-            push_constant_ranges: &[],
+            bind_group_layouts: &[Some(&layout)],
+            immediate_size: 0,
         });
         let shader = |source: &'static str| {
             device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -179,7 +179,7 @@ impl BackdropPass {
                 primitive: wgpu::PrimitiveState::default(),
                 depth_stencil: None,
                 multisample: wgpu::MultisampleState::default(),
-                multiview: None,
+                multiview_mask: None,
                 cache: None,
             })
         };
@@ -269,6 +269,7 @@ impl BackdropPass {
         region: [u32; 4],
     ) {
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            multiview_mask: None,
             label: Some("Display List Backdrop"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                 view: target,

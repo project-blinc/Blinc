@@ -49,6 +49,6 @@ impl GpuRenderer {
         self.uploads.release(&self.queue);
         // wgpu destroys dropped resources when the device is next maintained, which an idle
         // app does not otherwise do.
-        let _ = self.device.poll(wgpu::PollType::Wait);
+        let _ = self.device.poll(wgpu::PollType::wait_indefinitely());
     }
 }

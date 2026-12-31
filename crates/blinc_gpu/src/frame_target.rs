@@ -86,8 +86,8 @@ impl OwnTexture {
         });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("Frame Present Pipeline Layout"),
-            bind_group_layouts: &[&layout],
-            push_constant_ranges: &[],
+            bind_group_layouts: &[Some(&layout)],
+            immediate_size: 0,
         });
         let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("Frame Present Pipeline"),
@@ -107,7 +107,7 @@ impl OwnTexture {
                 compilation_options: Default::default(),
                 targets: &[Some(format.into())],
             }),
-            multiview: None,
+            multiview_mask: None,
             cache: None,
         });
         Self {
@@ -157,6 +157,7 @@ impl OwnTexture {
         });
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                multiview_mask: None,
                 label: Some("Frame Present Pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: &view,
@@ -227,8 +228,14 @@ mod tests {
         buffer
             .slice(..)
             .map_async(wgpu::MapMode::Read, |r| r.expect("mapped"));
-        device.poll(wgpu::PollType::Wait).expect("polled");
-        buffer.slice(..).get_mapped_range().to_vec()
+        device
+            .poll(wgpu::PollType::wait_indefinitely())
+            .expect("polled");
+        buffer
+            .slice(..)
+            .get_mapped_range()
+            .expect("a mapped range")
+            .to_vec()
     }
 
     #[test]

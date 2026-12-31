@@ -62,6 +62,5 @@ An archive made with `--no-verify` is not a registry check.
 
 ## Metal builds from crates.io
 
-The workspace patches `wgpu-hal` to `third_party/wgpu-hal`. A crate that depends on `blinc_gpu`
-from crates.io does not get the patch, so it uses the published `wgpu-hal`. See
-`third_party/wgpu-hal/BLINC.md` for the two changes that it carries.
+The workspace does not patch `wgpu-hal`, so a build from crates.io and a build in the workspace use
+the same wgpu.

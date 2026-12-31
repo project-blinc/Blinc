@@ -325,7 +325,7 @@ fn shadow_depth_writes_the_depth_of_the_transformed_triangle() {
         vertex: wgpu::VertexState {
             module: &module,
             entry_point: Some("vs_main"),
-            buffers: &[wgpu::VertexBufferLayout {
+            buffers: &[Some(wgpu::VertexBufferLayout {
                 array_stride: 12,
                 step_mode: wgpu::VertexStepMode::Vertex,
                 attributes: &[wgpu::VertexAttribute {
@@ -333,20 +333,20 @@ fn shadow_depth_writes_the_depth_of_the_transformed_triangle() {
                     offset: 0,
                     shader_location: 0,
                 }],
-            }],
+            })],
             compilation_options: Default::default(),
         },
         fragment: None,
         primitive: wgpu::PrimitiveState::default(),
         depth_stencil: Some(wgpu::DepthStencilState {
             format: wgpu::TextureFormat::Depth32Float,
-            depth_write_enabled: true,
-            depth_compare: wgpu::CompareFunction::Less,
+            depth_write_enabled: Some(true),
+            depth_compare: Some(wgpu::CompareFunction::Less),
             stencil: Default::default(),
             bias: Default::default(),
         }),
         multisample: wgpu::MultisampleState::default(),
-        multiview: None,
+        multiview_mask: None,
         cache: None,
     });
     let uniform_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -391,6 +391,7 @@ fn shadow_depth_writes_the_depth_of_the_transformed_triangle() {
     {
         let view = target.create_view(&Default::default());
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            multiview_mask: None,
             label: None,
             color_attachments: &[],
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
@@ -434,11 +435,15 @@ fn shadow_depth_writes_the_depth_of_the_transformed_triangle() {
     let slice = readback.slice(..);
     slice.map_async(wgpu::MapMode::Read, |r| r.expect("map"));
     device
-        .poll(wgpu::PollType::Wait)
+        .poll(wgpu::PollType::wait_indefinitely())
         .expect("the copy finishes");
     let depth = |x: u32, y: u32| -> f32 {
         let at = ((y * SIZE + x) * 4) as usize;
-        f32::from_le_bytes(slice.get_mapped_range()[at..at + 4].try_into().unwrap())
+        f32::from_le_bytes(
+            slice.get_mapped_range().expect("a mapped range")[at..at + 4]
+                .try_into()
+                .unwrap(),
+        )
     };
     // The model moves x by 0.1 and the light maps z to z / 2 + 0.25. Depth is linear across the
     // triangle, so a pixel's depth is the barycentric blend of the three corners' depths.

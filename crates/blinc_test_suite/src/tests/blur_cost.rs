@@ -47,7 +47,7 @@ mod tests {
                 let tight = LayerTexture::new(&device, ELEMENT, format, false);
                 let mut effects = LayerEffects::new(&device, format);
                 let wait = |device: &wgpu::Device| {
-                    let _ = device.poll(wgpu::PollType::Wait);
+                    let _ = device.poll(wgpu::PollType::wait_indefinitely());
                 };
                 let whole = [0, 0, SIZE.0, SIZE.1];
                 let element = [760, 390, ELEMENT.0, ELEMENT.1];
@@ -183,7 +183,7 @@ mod tests {
                                         &|_| None,
                                     );
                                 }
-                                let _ = device.poll(wgpu::PollType::Wait);
+                                let _ = device.poll(wgpu::PollType::wait_indefinitely());
                                 start.elapsed().as_secs_f64() * 1000.0 / BATCH as f64
                             })
                             .skip(3)

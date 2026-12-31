@@ -675,6 +675,7 @@ impl WebApp {
             surface_usage |= wgpu::TextureUsages::COPY_SRC;
         }
         let surface_config = wgpu::SurfaceConfiguration {
+            color_space: wgpu::SurfaceColorSpace::Auto,
             usage: surface_usage,
             format: texture_format,
             width: physical_width as u32,
@@ -2870,10 +2871,15 @@ impl WebApp {
             None => return Ok(()),
         };
 
-        let frame = self
-            .surface
-            .get_current_texture()
-            .map_err(|e| BlincError::Render(format!("get_current_texture failed: {e}")))?;
+        let frame = match self.surface.get_current_texture() {
+            wgpu::CurrentSurfaceTexture::Success(frame)
+            | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => frame,
+            other => {
+                return Err(BlincError::Render(format!(
+                    "get_current_texture failed: {other:?}"
+                )));
+            }
+        };
         let view = frame
             .texture
             .create_view(&wgpu::TextureViewDescriptor::default());
@@ -2904,7 +2910,7 @@ impl WebApp {
             try_fast_paint,
         )?;
 
-        frame.present();
+        self.blinc_app.queue().present(frame);
 
         // ─── Phase 7: post-render cleanup ────────────────────────
         let _content_dirty = self.ctx.overlay_manager.take_dirty();

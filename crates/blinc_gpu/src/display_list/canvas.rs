@@ -198,6 +198,7 @@ impl CanvasFrame<'_> {
             "canvas pipeline target format changed"
         );
         let mut pass = self.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            multiview_mask: None,
             label: Some("Display List Canvas"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                 view: self.target,
@@ -279,12 +280,12 @@ impl Painter {
             .canvases
             .gpu
             .get_or_insert_with(|| CanvasGpu::new(device));
-        let mut layouts = vec![&gpu.layout];
-        layouts.extend_from_slice(extra_layouts);
+        let mut layouts = vec![Some(&gpu.layout)];
+        layouts.extend(extra_layouts.iter().copied().map(Some));
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: descriptor.label,
             bind_group_layouts: &layouts,
-            push_constant_ranges: &[],
+            immediate_size: 0,
         });
         let source = format!("{SHADER}\n{}", descriptor.shader);
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -297,7 +298,12 @@ impl Painter {
             vertex: wgpu::VertexState {
                 module: &module,
                 entry_point: Some(descriptor.vertex_entry),
-                buffers: descriptor.buffers,
+                buffers: &descriptor
+                    .buffers
+                    .iter()
+                    .cloned()
+                    .map(Some)
+                    .collect::<Vec<_>>(),
                 compilation_options: Default::default(),
             },
             fragment: Some(wgpu::FragmentState {
@@ -313,7 +319,7 @@ impl Painter {
             primitive: descriptor.primitive,
             depth_stencil: None,
             multisample: wgpu::MultisampleState::default(),
-            multiview: None,
+            multiview_mask: None,
             cache: None,
         });
         CanvasPipeline {

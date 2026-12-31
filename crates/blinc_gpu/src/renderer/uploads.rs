@@ -50,6 +50,8 @@ const BELT_FRAMES: u32 = 600;
 
 pub(crate) struct Uploads {
     state: Mutex<State>,
+    /// The device the belt's chunks are made on.
+    device: wgpu::Device,
     /// `BLINC_DIRECT_UPLOADS=1` sends every write straight to the queue; safe, for comparison.
     direct: bool,
     /// `BLINC_SUBMIT_EACH=1` submits at every renderer submit instead of once a frame; safe.
@@ -97,11 +99,12 @@ struct State {
 }
 
 impl Uploads {
-    pub(crate) fn new() -> Self {
+    pub(crate) fn new(device: &wgpu::Device) -> Self {
         let flag = |name| std::env::var_os(name).is_some_and(|v| v == "1");
         Self {
+            device: device.clone(),
             state: Mutex::new(State {
-                belt: StagingBelt::new(CHUNK_BYTES),
+                belt: StagingBelt::new(device.clone(), CHUNK_BYTES),
                 belt_frames: 0,
                 pending: None,
                 lent: false,
@@ -237,7 +240,7 @@ impl Uploads {
         } else {
             pending.get_or_insert_with(|| Self::encoder(device))
         };
-        belt.write_buffer(encoder, target, offset, size, device)
+        belt.write_buffer(encoder, target, offset, size)
             .copy_from_slice(data);
     }
 
@@ -293,21 +296,21 @@ impl Uploads {
             .retain(|_, (_, _, written)| std::mem::take(written));
         state.belt_frames += 1;
         if state.belt_frames >= BELT_FRAMES {
-            Self::replace_belt(&mut state);
+            self.replace_belt(&mut state);
         }
     }
 
     /// Lets go of the belt's chunks. The writes that follow make what they need.
     pub(crate) fn release(&self, queue: &wgpu::Queue) {
         self.flush(queue);
-        Self::replace_belt(&mut self.lock());
+        self.replace_belt(&mut self.lock());
     }
 
     /// Only between submissions: a chunk with copies still to be submitted stays with the
     /// belt that finishes it. A chunk the GPU still reads is freed when it comes back.
-    fn replace_belt(state: &mut State) {
+    fn replace_belt(&self, state: &mut State) {
         if !state.lent && state.pending.is_none() && state.late.is_none() {
-            state.belt = StagingBelt::new(CHUNK_BYTES);
+            state.belt = StagingBelt::new(self.device.clone(), CHUNK_BYTES);
             state.belt_frames = 0;
         }
     }
@@ -343,8 +346,13 @@ mod tests {
         encoder.copy_buffer_to_buffer(from, 0, &copy, 0, from.size());
         queue.submit([encoder.finish()]);
         copy.slice(..).map_async(wgpu::MapMode::Read, |_| {});
-        device.poll(wgpu::PollType::Wait).expect("the copy");
-        copy.slice(..).get_mapped_range().to_vec()
+        device
+            .poll(wgpu::PollType::wait_indefinitely())
+            .expect("the copy");
+        copy.slice(..)
+            .get_mapped_range()
+            .expect("a mapped range")
+            .to_vec()
     }
 
     #[test]
@@ -353,7 +361,7 @@ mod tests {
             eprintln!("no GPU adapter; skipping");
             return;
         };
-        let uploads = Uploads::new();
+        let uploads = Uploads::new(&device);
         let target = device.create_buffer(&wgpu::BufferDescriptor {
             label: None,
             size: 64,

@@ -589,5 +589,5 @@ fn backdrop_targets_only_require_render_attachment_usage() {
             assert!(missing.is_empty());
         })
         .unwrap();
-    device.poll(wgpu::PollType::Wait).unwrap();
+    device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
 }

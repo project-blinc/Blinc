@@ -84,7 +84,7 @@ impl Backbuffer {
             address_mode_w: wgpu::AddressMode::ClampToEdge,
             mag_filter: wgpu::FilterMode::Linear,
             min_filter: wgpu::FilterMode::Linear,
-            mipmap_filter: wgpu::FilterMode::Nearest,
+            mipmap_filter: wgpu::MipmapFilterMode::Nearest,
             ..Default::default()
         });
 
@@ -283,11 +283,14 @@ impl<'a> FrameContext<'a> {
         surface: Option<&wgpu::Surface>,
         device: &'a wgpu::Device,
         queue: &'a wgpu::Queue,
-    ) -> Result<Self, wgpu::SurfaceError> {
-        let surface_texture = if let Some(surface) = surface {
-            Some(surface.get_current_texture()?)
-        } else {
-            None
+    ) -> Result<Self, wgpu::CurrentSurfaceTexture> {
+        let surface_texture = match surface {
+            Some(surface) => match surface.get_current_texture() {
+                wgpu::CurrentSurfaceTexture::Success(texture)
+                | wgpu::CurrentSurfaceTexture::Suboptimal(texture) => Some(texture),
+                other => return Err(other),
+            },
+            None => None,
         };
 
         Ok(Self {
@@ -332,7 +335,7 @@ impl<'a> FrameContext<'a> {
                 .copy_to_surface(&mut encoder, &surface_texture.texture);
 
             self.queue.submit(std::iter::once(encoder.finish()));
-            surface_texture.present();
+            self.queue.present(surface_texture);
         }
 
         // Swap the backbuffers for the next frame

@@ -307,7 +307,7 @@ pub(super) fn render_and_schedule(
     if let Some(gate) = ws.wayland_gate.as_ref() {
         gate.arm_before_present();
     }
-    frame.present();
+    blinc_app.queue().present(frame);
     // Wayland keep-alive: ask for the next frame right after presenting. `pre_present_notify`
     // armed the frame callback, so winit delivers it at vsync; no-op off Wayland.
     if keep_alive {

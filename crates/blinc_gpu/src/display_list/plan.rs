@@ -338,6 +338,7 @@ fn clear(device: &wgpu::Device, queue: &wgpu::Queue, view: &wgpu::TextureView) {
         label: Some("Display List Layer Clear"),
     });
     drop(encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        multiview_mask: None,
         label: Some("Display List Layer Clear"),
         color_attachments: &[Some(wgpu::RenderPassColorAttachment {
             view,

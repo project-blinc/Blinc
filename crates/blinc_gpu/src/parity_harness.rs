@@ -7,6 +7,7 @@ use wgpu::util::DeviceExt;
 fn adapter() -> Option<wgpu::Adapter> {
     let instance = wgpu::Instance::default();
     pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+        apply_limit_buckets: false,
         power_preference: wgpu::PowerPreference::default(),
         force_fallback_adapter: false,
         compatible_surface: None,
@@ -232,6 +233,7 @@ pub(crate) fn render_targets(
             })
             .collect();
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            multiview_mask: None,
             label: None,
             color_attachments: &attachments,
             depth_stencil_attachment: None,
@@ -265,14 +267,17 @@ pub(crate) fn render_targets(
             .map_async(wgpu::MapMode::Read, |r| r.expect("map"));
     }
     device
-        .poll(wgpu::PollType::Wait)
+        .poll(wgpu::PollType::wait_indefinitely())
         .expect("the copies finish");
     readbacks
         .iter()
         .zip(targets)
         .zip(&padded)
         .map(|((readback, (_, bytes, _)), padded)| {
-            let mapped = readback.slice(..).get_mapped_range();
+            let mapped = readback
+                .slice(..)
+                .get_mapped_range()
+                .expect("a mapped range");
             mapped
                 .chunks_exact(*padded as usize)
                 .flat_map(|row| &row[..(size * bytes) as usize])

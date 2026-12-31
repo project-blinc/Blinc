@@ -2019,9 +2019,9 @@ pub extern "C" fn blinc_init_gpu(
     };
 
     // Create wgpu instance with Metal backend
-    let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
         backends: wgpu::Backends::METAL,
-        ..Default::default()
+        ..wgpu::InstanceDescriptor::new_without_display_handle()
     });
 
     // Create surface from CAMetalLayer
@@ -2093,6 +2093,7 @@ pub extern "C" fn blinc_init_gpu(
     let format = app.texture_format();
     // COPY_DST: the compositor blits its cached layer onto the drawable.
     let surface_config = wgpu::SurfaceConfiguration {
+        color_space: wgpu::SurfaceColorSpace::Auto,
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_DST,
         format,
         width,
@@ -2172,19 +2173,21 @@ pub extern "C" fn blinc_render_frame(gpu: *mut IOSGpuRenderer) -> bool {
         // Get surface texture
         let acquire_start = bench::stats_on().then(std::time::Instant::now);
         let surface_texture = match gpu.surface.get_current_texture() {
-            Ok(st) => st,
-            Err(wgpu::SurfaceError::Lost | wgpu::SurfaceError::Outdated) => {
+            wgpu::CurrentSurfaceTexture::Success(st)
+            | wgpu::CurrentSurfaceTexture::Suboptimal(st) => st,
+            wgpu::CurrentSurfaceTexture::Lost | wgpu::CurrentSurfaceTexture::Outdated => {
                 // Reconfigure surface and try again
                 gpu.surface.configure(gpu.app.device(), &gpu.surface_config);
                 match gpu.surface.get_current_texture() {
-                    Ok(st) => st,
-                    Err(e) => {
+                    wgpu::CurrentSurfaceTexture::Success(st)
+                    | wgpu::CurrentSurfaceTexture::Suboptimal(st) => st,
+                    e => {
                         tracing::error!("blinc_render_frame: surface error: {:?}", e);
                         return false;
                     }
                 }
             }
-            Err(e) => {
+            e => {
                 tracing::error!("blinc_render_frame: surface error: {:?}", e);
                 return false;
             }
@@ -2194,7 +2197,7 @@ pub extern "C" fn blinc_render_frame(gpu: *mut IOSGpuRenderer) -> bool {
         let tree = match ctx.render_tree.as_ref() {
             Some(t) => t,
             None => {
-                surface_texture.present();
+                gpu.app.queue().present(surface_texture);
                 return true; // No tree yet, just present empty frame
             }
         };
@@ -2227,14 +2230,14 @@ pub extern "C" fn blinc_render_frame(gpu: *mut IOSGpuRenderer) -> bool {
         gpu.app.clear_blend_target();
         if let Err(e) = rendered {
             tracing::error!("blinc_render_frame: render error: {}", e);
-            surface_texture.present();
+            gpu.app.queue().present(surface_texture);
             return false;
         }
 
         if let Some(start) = render_start {
             bench::note_render(start.elapsed());
         }
-        surface_texture.present();
+        gpu.app.queue().present(surface_texture);
         if render_start.is_some() {
             bench::frame_done();
         }

@@ -275,7 +275,7 @@ impl GpuRenderer {
             address_mode_w: wgpu::AddressMode::ClampToEdge,
             mag_filter: wgpu::FilterMode::Linear,
             min_filter: wgpu::FilterMode::Linear,
-            mipmap_filter: wgpu::FilterMode::Nearest,
+            mipmap_filter: wgpu::MipmapFilterMode::Nearest,
             ..Default::default()
         });
 
@@ -328,7 +328,7 @@ impl GpuRenderer {
             address_mode_w: wgpu::AddressMode::ClampToEdge,
             mag_filter: wgpu::FilterMode::Linear,
             min_filter: wgpu::FilterMode::Linear,
-            mipmap_filter: wgpu::FilterMode::Nearest,
+            mipmap_filter: wgpu::MipmapFilterMode::Nearest,
             ..Default::default()
         });
 
@@ -386,12 +386,14 @@ impl GpuRenderer {
         let flow_pipeline_cache =
             crate::flow_pipeline::FlowPipelineCache::new(device.clone(), texture_format);
 
+        let uploads = super::uploads::Uploads::new(&device);
+
         Ok(Self {
             instance,
             adapter,
             device,
             queue,
-            uploads: super::uploads::Uploads::new(),
+            uploads,
             primitive_stage: std::sync::Mutex::new(super::primitive_stage::PrimitiveStage::new(
                 std::mem::size_of::<crate::primitives::GpuPrimitive>(),
                 config.max_primitives,

@@ -113,8 +113,11 @@ fn draw(r: &mut GpuRenderer, backdrop: &wgpu::Texture, frame: Size, blur: f32) -
     );
     r.queue.submit([encoder.finish()]);
     readback.slice(..).map_async(wgpu::MapMode::Read, |_| {});
-    let _ = r.device.poll(wgpu::PollType::Wait);
-    let mapped = readback.slice(..).get_mapped_range();
+    let _ = r.device.poll(wgpu::PollType::wait_indefinitely());
+    let mapped = readback
+        .slice(..)
+        .get_mapped_range()
+        .expect("a mapped range");
     mapped
         .chunks(row as usize)
         .flat_map(|line| line[..(frame.0 * 4) as usize].to_vec())

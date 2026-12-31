@@ -22,4 +22,4 @@ quote = "1.0"
 syn = { version = "2.0", features = ["full"] }
 
 [dev-dependencies]
-naga = { version = "26", features = ["wgsl-in"] }
+naga = { version = "30", features = ["wgsl-in"] }

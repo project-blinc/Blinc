@@ -65,9 +65,9 @@ pub(super) async fn choose(
         // A backend whose driver stack is broken can panic as its instance is made, as OpenGL
         // does when EGL has no display. That backend is skipped.
         let made = std::panic::catch_unwind(|| {
-            wgpu::Instance::new(&wgpu::InstanceDescriptor {
+            wgpu::Instance::new(wgpu::InstanceDescriptor {
                 backends,
-                ..Default::default()
+                ..wgpu::InstanceDescriptor::new_without_display_handle()
             })
         });
         let Ok(instance) = made else {
@@ -83,6 +83,7 @@ pub(super) async fn choose(
             }
         };
         let options = wgpu::RequestAdapterOptions {
+            apply_limit_buckets: false,
             power_preference: wgpu::PowerPreference::HighPerformance,
             compatible_surface: surface.as_ref(),
             force_fallback_adapter: false,

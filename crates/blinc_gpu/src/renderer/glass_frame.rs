@@ -74,6 +74,7 @@ impl GpuRenderer {
         // Begin render pass (load existing content)
         {
             let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                multiview_mask: None,
                 label: Some("Blinc Glass Render Pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: target,
@@ -150,6 +151,7 @@ impl GpuRenderer {
                 wgpu::LoadOp::Clear(wgpu::Color::BLACK)
             };
             let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                multiview_mask: None,
                 label: Some("Backdrop Render Pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: backdrop,
@@ -191,6 +193,7 @@ impl GpuRenderer {
         let mut encoder = self.uploads.lend(&self.device);
         {
             let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                multiview_mask: None,
                 label: Some("Glass Render Pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: target,
@@ -288,6 +291,7 @@ impl GpuRenderer {
                 wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT)
             };
             let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                multiview_mask: None,
                 label: Some("Backdrop Render Pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: backdrop,
@@ -323,6 +327,7 @@ impl GpuRenderer {
                 wgpu::LoadOp::Clear(wgpu::Color::BLACK)
             };
             let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                multiview_mask: None,
                 label: Some("Target Background Pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: target,
@@ -384,6 +389,7 @@ impl GpuRenderer {
                 let mut encoder = self.uploads.lend(&self.device);
 
                 let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    multiview_mask: None,
                     label: Some("Glass Path Render Pass"),
                     color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                         view: target,
@@ -447,8 +453,8 @@ impl GpuRenderer {
             .device
             .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("Glass Pipeline Layout"),
-                bind_group_layouts: &[&self.bind_group_layouts.glass],
-                push_constant_ranges: &[],
+                bind_group_layouts: &[Some(&self.bind_group_layouts.glass)],
+                immediate_size: 0,
             });
 
         let blend_state = wgpu::BlendState {
@@ -492,7 +498,7 @@ impl GpuRenderer {
                 },
                 depth_stencil: None,
                 multisample: wgpu::MultisampleState::default(),
-                multiview: None,
+                multiview_mask: None,
                 cache: None,
             },
         ));
@@ -519,7 +525,7 @@ impl GpuRenderer {
                 },
                 depth_stencil: None,
                 multisample: wgpu::MultisampleState::default(),
-                multiview: None,
+                multiview_mask: None,
                 cache: None,
             },
         ));
