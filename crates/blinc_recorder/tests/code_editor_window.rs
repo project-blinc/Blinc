@@ -414,7 +414,7 @@ fn the_caret_sits_on_its_character_far_along_a_long_line() {
             return;
         };
         let origin = runs(&ui)[0].1;
-        let column = 15_000;
+        let column = 45_000;
         {
             let mut d = state.lock().unwrap();
             d.cursor.line = 0;
@@ -442,10 +442,10 @@ fn the_caret_sits_on_its_character_far_along_a_long_line() {
         let first = ((left - origin + x) / cw).round() as usize;
         let at = left + (column - first) as f32 * cw;
         let want = origin + caret - x;
-        // On the cell of its character: each text piece is laid out in whole
-        // pixels, so a highlighted line sits a little off the cell grid.
+        // On the cell of its character, within the whole-pixel snapping of each piece.
+        // The spacer left of the pieces must not drift with the column.
         assert!(
-            (at - want).abs() < cw / 2.0,
+            (at - want).abs() < 1.0,
             "rust={rust}: the character is drawn at {at}, the caret at {want}"
         );
         let char_there: String = line.chars().skip(column).take(1).collect();

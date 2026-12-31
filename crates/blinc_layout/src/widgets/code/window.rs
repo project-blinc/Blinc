@@ -92,23 +92,27 @@ impl CodeEditorData {
             trailing: 0.0,
             pieces: Vec::new(),
         };
-        let mut edge = pad;
+        // Widths are summed in f64: thousands of f32 additions onto a sum this large drift by
+        // pixels, and the spacers must land the pieces on their columns.
+        let (from, to, cell) = (f64::from(from), f64::from(to), f64::from(cell));
+        let (mut leading, mut trailing) = (0.0f64, 0.0f64);
+        let mut edge = f64::from(pad);
         let mut cut_any = false;
         for (index, span) in line.spans.iter().enumerate() {
             let text = &line.text[span.start..span.end];
             let plain = text.bytes().all(|b| (0x20..0x7f).contains(&b));
             let width = if plain {
-                text.len() as f32 * cell
+                text.len() as f64 * cell
             } else {
-                self.measure_mono(text)
+                f64::from(self.measure_mono(text))
             };
             let (start, end) = (edge, edge + width);
             edge = end;
             if end <= from {
-                cut.leading += width;
+                leading += width;
                 cut_any = true;
             } else if start >= to {
-                cut.trailing += width;
+                trailing += width;
                 cut_any = true;
             } else if plain && (start < from || end > to) {
                 let first = if start < from {
@@ -121,8 +125,8 @@ impl CodeEditorData {
                 } else {
                     text.len()
                 };
-                cut.leading += first as f32 * cell;
-                cut.trailing += (text.len() - last) as f32 * cell;
+                leading += first as f64 * cell;
+                trailing += (text.len() - last) as f64 * cell;
                 cut.pieces
                     .push((index, span.start + first, span.start + last));
                 cut_any = true;
@@ -130,6 +134,8 @@ impl CodeEditorData {
                 cut.pieces.push((index, span.start, span.end));
             }
         }
+        cut.leading = leading as f32;
+        cut.trailing = trailing as f32;
         cut_any.then_some(cut)
     }
 
