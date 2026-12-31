@@ -1,1 +1,1 @@
-{"author":{"id":"dec876858d28babbadcead4137861bf586626b8518cbce9c5f4fc52ac3b424b8"},"ops":[{"type":3,"timestamp":1798063102,"nonce":"ByjhUbojIqeacwCQX1wCHUxW3sU=","message":"Option 3 is now tracked as b99b64b (priority:high). No upstream PR or comment is opened yet.","files":null}]}
+{"author":{"id":"dec876858d28babbadcead4137861bf586626b8518cbce9c5f4fc52ac3b424b8"},"ops":[{"type":5,"timestamp":1798744369,"nonce":"xBHgQIL7Yr6ri5GHmwfvC0MH7SY=","added":["milestone:0.7.0","priority:high"],"removed":null}]}
