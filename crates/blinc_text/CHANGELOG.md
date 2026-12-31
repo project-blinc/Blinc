@@ -6,6 +6,7 @@ All notable changes to `blinc_text` will be documented in this file.
 
 ### Breaking
 - `LayoutOptions` is `#[non_exhaustive]`, so a later release can add fields without a break. A struct literal does not compile outside `blinc_text`, with or without `..Default::default()`. Use `LayoutOptions::default()` and assign the fields.
+- `TextShaper` has a private field, so the literal `TextShaper {}` does not compile. Use `TextShaper::new()` or `TextShaper::default()`.
 
 ### Added
 - `LayoutOptions::word_spacing` adds pixels after each word separator. A `LayoutOptions` literal without `..Default::default()` needs the field.
