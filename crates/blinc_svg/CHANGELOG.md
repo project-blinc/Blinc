@@ -4,6 +4,8 @@ All notable changes to `blinc_svg` will be documented in this file.
 
 ## [Unreleased]
 
+## [0.7.0] - 2027-01-01
+
 ### Breaking
 - `blinc_svg` depends on `usvg` 0.51, `resvg` 0.51 and `tiny-skia` 0.12. It used 0.44, 0.44 and 0.11. `RasterizedSvg::from_tree` takes a `Tree` from `usvg` 0.51, so a tree that code builds with `usvg` 0.44 does not compile.
 

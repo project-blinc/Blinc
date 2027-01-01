@@ -4,6 +4,8 @@ All notable changes to `blinc_animation` will be documented in this file.
 
 ## [Unreleased]
 
+## [0.7.0] - 2027-01-01
+
 - Breaking: `KeyframeProperties` is `#[non_exhaustive]`, so a later release can add fields without a break. A struct literal does not compile outside `blinc_animation`, with or without `..Default::default()`. Use `KeyframeProperties::default()` and assign the fields.
 
 ### Changed

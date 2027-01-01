@@ -4,6 +4,8 @@ All notable changes to `blinc_platform` will be documented in this file.
 
 ## [Unreleased]
 
+## [0.7.0] - 2027-01-01
+
 ### Breaking
 - `WindowConfig` and `KeyboardEvent` are `#[non_exhaustive]`, so a later release can add fields without a break. A struct literal does not compile outside `blinc_platform`, with or without `..Default::default()`. Build a window with `WindowConfig::new(title)` and its builder methods, such as `size`. Build a key event with the new `KeyboardEvent::new(key, state, modifiers, text)`.
 

@@ -4,6 +4,8 @@ All notable changes to `blinc_layout` will be documented in this file.
 
 ## [Unreleased]
 
+## [0.7.0] - 2027-01-01
+
 - Breaking: `RenderProps`, `MotionBindings`, `CodeConfig`, `TextInputConfig`, `TextAreaConfig`, `ImageRenderInfo`, `ImageData`, `CompositeBindingMeta`, `TextMeasureContext`, `PendingSubtreeRebuild`, `AnimateProperties`, `CenterPeak`, `CanvasPaintRecord` and `EventContext` are `#[non_exhaustive]`, so a later release can add fields without a break. A struct literal does not compile outside `blinc_layout`, with or without `..Default::default()`. Use `default()` and assign the fields. The new `TextMeasureContext::new(content, font_size)` and `CompositeBindingMeta::new(dynamic_batch, primitive_range)` build the two types that have no `Default`.
 - Breaking: `notch::NotchRenderData` is removed. A notch is a `Div` whose `RenderProps` carry its outline, so a stylesheet rule on its class sets its fill, border, radius and shadow.
 - `PropertyId::Paint` is the last variant, so every variant of 0.6.0 keeps its position.

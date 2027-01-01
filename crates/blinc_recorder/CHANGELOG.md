@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.7.0] - 2027-01-01
+
 ### Changed
 
 - A headless session runs `RenderTree::restyle_after_update` after each update, as the window does. Before, it ran the rules over the whole tree after a layout change or a children change, and it ran nothing after a visual change.

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.7.0] - 2027-01-01
+
 ### Added
 - Named `BlincComponent` structs generate `NameProps` with reactive fields, a `Name::props(...)` constructor and fluent `IntoReactive<T>` setters. Values, Signal and Computed sources retain their binding identities.
 - Generic components preserve bounds and isolate hook identities by concrete type.

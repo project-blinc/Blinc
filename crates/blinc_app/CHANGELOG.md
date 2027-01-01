@@ -4,6 +4,8 @@ All notable changes to `blinc_app` will be documented in this file.
 
 ## [Unreleased]
 
+## [0.7.0] - 2027-01-01
+
 - Breaking: `blinc_app` uses wgpu 30, where it used wgpu 26. The `patched-wgpu-hal` feature is removed. Code that calls wgpu through `BlincApp::device` and `BlincApp::queue` must use wgpu 30. The migration page lists the changes that most code needs.
 
 - On the web, a button that has a pressed state gets `aria-pressed`. It got `aria-checked`, which is not valid on a button.

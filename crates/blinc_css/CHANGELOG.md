@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.7.0] - 2027-01-01
+
 - Breaking: `ElementStyle` and `GlassMaterial` are `#[non_exhaustive]`, so a later release can add fields without a break. A struct literal does not compile outside `blinc_css`, with or without `..Default::default()`. Use `default()` and assign the fields, or the builder methods of `GlassMaterial`.
 
 ### Changed

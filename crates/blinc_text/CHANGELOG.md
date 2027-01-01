@@ -4,6 +4,8 @@ All notable changes to `blinc_text` will be documented in this file.
 
 ## [Unreleased]
 
+## [0.7.0] - 2027-01-01
+
 ### Breaking
 - `LayoutOptions` is `#[non_exhaustive]`, so a later release can add fields without a break. A struct literal does not compile outside `blinc_text`, with or without `..Default::default()`. Use `LayoutOptions::default()` and assign the fields.
 - `TextShaper` has a private field, so the literal `TextShaper {}` does not compile. Use `TextShaper::new()` or `TextShaper::default()`.
