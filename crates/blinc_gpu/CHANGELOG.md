@@ -41,6 +41,7 @@ All notable changes to `blinc_gpu` will be documented in this file.
 - A machine whose EGL has no display no longer panics as the renderer looks for an OpenGL adapter. The renderer keeps the adapter it has.
 
 ### Changed
+- On Metal, the workspace uses the published `wgpu-hal`. The copy that skipped empty command buffers is removed, so each render pass makes one command buffer for its transitions again. A build from crates.io always used the published `wgpu-hal`.
 - Text drawn on a canvas is rasterized at a multiple of half a pixel of size. A canvas zoom adds one bitmap to the glyph atlas for each half pixel.
 
 ### Fixed
