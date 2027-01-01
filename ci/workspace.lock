@@ -1049,7 +1049,7 @@ dependencies = [
 
 [[package]]
 name = "blinc_cli"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "anyhow",
  "blinc_animation",
