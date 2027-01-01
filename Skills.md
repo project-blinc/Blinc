@@ -2,7 +2,7 @@
 
 > Concise, example-driven reference for AI agents generating Blinc UI code.
 > Blinc is a Rust-native GPU-accelerated UI framework with flexbox layout, reactive signals, a CSS styling engine and a component library.
-> This file describes Blinc 0.6.
+> This file describes Blinc 0.7.
 
 > **Do NOT search the web for Blinc APIs.** This file holds verified API references. For anything not covered here, read the source in `crates/` and the book in `docs/book/src/`.
 
@@ -12,6 +12,7 @@
 
 ```
 crates/
+  blinc/           # Facade crate: one dependency that re-exports the crates below
   blinc_app/       # WindowedApp, WindowedContext, prelude, platform runners
   blinc_core/      # Color, Transform, Signal, Computed, Effect, Owner, FlowShader
   blinc_layout/    # Div, text, widgets, CSS application, regions (for_each, show), canvas
@@ -33,6 +34,8 @@ use blinc_app::windowed::{WindowedApp, WindowedContext};
 use blinc_core::reactive::{computed, effect, signal, Computed, Signal};
 use blinc_layout::IntoReactive;
 ```
+
+One dependency replaces the `blinc_*` crates: `blinc = { version = "0.7", features = ["cn"] }`. Each `blinc_<name>` crate is `blinc::<name>`, for example `blinc::app`, `blinc::layout` and `blinc::cn`. The line `use blinc::prelude::*;` imports the common builders, core types and reactive functions. For a browser, Android or iOS build, set `default-features = false` and pick a runner feature, such as `features = ["web", "cn"]`. The examples in this file use the separate crates.
 
 ---
 
@@ -361,6 +364,7 @@ fn settings(ctx: &mut WindowedContext) -> impl ElementBuilder {
 
 - Suggestion: `text_input(&data)` and `cn::input(&data)` take `.suggestion(..)`, a whole suggested value (string, Signal or Computed). The field greys the rest after the caret while the caret is at the end of a value that it starts with; Tab, the right arrow and End accept it (`.suggestion_keys([SuggestionKey::..])` sets the keys; Enter is opt-in). The field keeps its value in its data, so copy it into a signal in `on_change` to compute a suggestion from it.
 - Suggestion in the editors: `cn::textarea(&state)`, `text_area(&state)`, `cn::code_editor(&state)`, `code_editor(&state)` take `.suggestion(..)`, and the rich text editor takes `state.suggestion(..)` from `RichTextStateExt`. Here the suggestion is the text to add at the caret, not a whole value: it starts where the caret was when you set it. It shows while the caret is at the end of that line, typing its start shortens it, any other edit or move hides it. Same keys (`.suggestion_keys(..)`, `SuggestionKey`). The text area shows all lines; the code editor and rich text editor show the first line and an ellipsis. Compute it from the text copied in `on_change`; the callbacks give no caret.
+- The rich text editor is in `blinc_cn::components::rich_text_editor`: `rich_text_editor`, `rich_text_state` and `RichDocument`. Its CSS classes start with `.cn-rich-text-editor`.
 - State: `checkbox`, `switch`, `toggle` take `Signal<bool>`; `radio_group`, `toggle_group`, `select`, `combobox`, `input_otp` take `Signal<String>`, and `combobox_multi` a `Signal<Vec<String>>`; `number_input` a `Signal<f64>`; `slider` a `Signal<f32>` or `Signal<f64>`.
 - Overlays are shown from a handler and return an `OverlayHandle`: `dialog().title(..).description(..).confirm_text(..).on_confirm(|| ..).show()`, `alert_dialog()`, `sheet()`, `drawer()`. There is no open signal.
 - `popover(trigger_fn).content(|| ..)`, `collapsible(Signal<bool>)`, `sidebar(Signal<bool>)`, `tabs`, `accordion`, `tree_view`, `calendar`, `date_picker`, `time_picker`, `color_picker`, `table`, charts. Read the component's source in `crates/blinc_cn/src/components/` for its builder.
@@ -517,3 +521,4 @@ Run tests with `cargo nextest run`: each test gets its own process, which UI cod
 15. **Dialogs are shown from a handler** with `.show()`; there is no open signal.
 16. **Use `tracing::`** for logging, not `log::` or `eprintln!`.
 17. **Web builds use `web_time::Instant`**, not `std::time::Instant`.
+18. **Config structs are `#[non_exhaustive]`.** A struct literal of `WindowConfig`, `ElementStyle`, `RenderProps` or a similar type does not compile outside its crate, even with `..Default::default()`. Start from `default()` or a constructor and assign the fields, for example `WindowConfig::new("My app").size(800, 600)`.
