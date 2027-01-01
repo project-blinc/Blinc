@@ -197,7 +197,7 @@ jobs:
             ```
 
             ### Windows
-            Download `blinc-x86_64-pc-windows-msvc.zip`, extract, and add to PATH.
+            Download `blinc-x86_64-pc-windows-msvc.exe.zip`, extract, and add to PATH.
 
             ## Verify Installation
             ```bash
