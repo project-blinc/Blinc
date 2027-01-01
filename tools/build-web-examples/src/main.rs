@@ -146,7 +146,7 @@ const INFERABLE_DEPS: &[(&str, &str, &str)] = &[
         // / `DivInputExt` / the gamepad types since the blinc_input absorption
         // — wrappers that use `blinc_canvas_kit::InputState` resolve through
         // this single entry.
-        r#"{ git = "https://github.com/project-blinc/blinc_canvas_kit.git", rev = "61f2ea3d666656fc3c704a31445f6e71b1aa321e" }"#,
+        r#"{ git = "https://github.com/project-blinc/blinc_canvas_kit.git", rev = "b4633717cca24e86b74b26d00ffd4c98f385b827" }"#,
     ),
     (
         "blinc_gpu::",
@@ -217,7 +217,7 @@ const INFERABLE_DEPS: &[(&str, &str, &str)] = &[
         // Same API behind the `gltf::` / `skeleton::` sub-modules.
         // Features flow through from the example crate's `gltf`
         // feature: platform-assets + bc-encode.
-        r#"{ git = "https://github.com/project-blinc/blinc_game_kit.git", rev = "521fff1cc13ba51df80c20a3cc78f85e11670775", features = ["platform-assets", "bc-encode"] }"#,
+        r#"{ git = "https://github.com/project-blinc/blinc_game_kit.git", rev = "b2d928617d7ed132226709228c0af258d1449304", features = ["platform-assets", "bc-encode"] }"#,
     ),
     (
         "blinc_node_editor::",
@@ -226,7 +226,7 @@ const INFERABLE_DEPS: &[(&str, &str, &str)] = &[
         // repo (`github.com/project-blinc/blinc_node_editor`) and is
         // pinned to the same rev `examples/blinc_app_examples/Cargo.toml`
         // uses. Bump in lockstep.
-        r#"{ git = "https://github.com/project-blinc/blinc_node_editor.git", rev = "248be85d54d2c0b1b02e872a02a1e43a962373e0" }"#,
+        r#"{ git = "https://github.com/project-blinc/blinc_node_editor.git", rev = "ebfe0ce27284620b38c86c4d02a1518aae4dc081" }"#,
     ),
     (
         "blinc_portal_ui::",
@@ -234,7 +234,7 @@ const INFERABLE_DEPS: &[(&str, &str, &str)] = &[
         // Immediate-mode widget toolkit pulled by node_editor_demo for
         // its node body closures. Same downstream-repo pattern as
         // canvas_kit / node_editor — pinned to the workspace rev.
-        r#"{ git = "https://github.com/project-blinc/blinc_portal_ui.git", rev = "41c40a9e3da33148eb789e096debbd8ac9eb56a8" }"#,
+        r#"{ git = "https://github.com/project-blinc/blinc_portal_ui.git", rev = "f71f9cc49415f425fcdb919f9e929dd488ba7115" }"#,
     ),
     // `blinc_input` was absorbed into `blinc_canvas_kit::input` and the
     // standalone repo archived. Demos that previously imported
@@ -248,12 +248,12 @@ const INFERABLE_DEPS: &[(&str, &str, &str)] = &[
     ("web_time::", "web-time", r#""1.1""#),
     // wgpu + bytemuck: pulled in only by demos that drive a
     // `CustomRenderPass` directly (currently `gpu_pass_demo`). The
-    // workspace pins `wgpu = "=26.0.1"` so the wrapper agrees on
-    // ABI with `blinc_gpu`; backend features (`webgpu`, `webgl`)
-    // come transitively via `blinc_gpu`'s `web` feature, so we
-    // don't enable them here. `bytemuck` carries the `derive`
-    // feature for `Pod` / `Zeroable` proc-macros.
-    ("wgpu::", "wgpu", r#""=26.0.1""#),
+    // workspace uses `wgpu = "30"`, and the wrapper must use the same
+    // major version to agree on types with `blinc_gpu`. Backend
+    // features (`webgpu`, `webgl`) come transitively via `blinc_gpu`'s
+    // `web` feature, so we don't enable them here. `bytemuck` carries
+    // the `derive` feature for `Pod` / `Zeroable` proc-macros.
+    ("wgpu::", "wgpu", r#""30""#),
     (
         "bytemuck::",
         "bytemuck",
