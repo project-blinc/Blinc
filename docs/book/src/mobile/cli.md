@@ -7,14 +7,15 @@ The Blinc CLI simplifies creating and building mobile projects.
 ### New Project
 
 ```bash
-blinc new my-app --template rust
+blinc new my-app --rust
 ```
 
 This creates a new Blinc project with:
-- Cargo.toml configured for mobile targets
-- Platform directories for Android and iOS
-- Build scripts for each platform
-- Example UI code
+- A `Cargo.toml` that depends on the Blinc crates on crates.io and has the features for each target
+- Android and iOS projects under `platforms/`, with the Gradle wrapper for Android
+- A counter app in `src/main.rs`
+
+The project uses the same release line as the CLI. CLI 0.7 writes `0.7` requirements for the Blinc crates.
 
 ### Options
 
@@ -22,10 +23,12 @@ This creates a new Blinc project with:
 blinc new <name> [options]
 
 Options:
-  --template <type>   Project template (rust, swift, kotlin)
-  --platforms <list>  Target platforms (desktop,android,ios)
-  --no-git            Skip git initialization
+  --rust              Create a Rust project with Android and iOS platforms
+  --org <prefix>      Package prefix (default: com.example)
+  --template <type>   Template of a .blinc project (default, minimal, counter)
 ```
+
+To build a new project against a local Blinc checkout, set `BLINC_PATH` to the checkout before you run `blinc new`. The dependencies then point into that checkout.
 
 ## Building
 
@@ -140,7 +143,7 @@ enabled = true
 platform_dir = "platforms/ios"
 
 [build]
-blinc_path = "../.."  # Path to Blinc framework
+blinc_path = "../blinc"  # Only when BLINC_PATH was set
 ```
 
 ### Configuration Options
@@ -152,7 +155,7 @@ blinc_path = "../.."  # Path to Blinc framework
 | `project.template` | Template type | "rust" |
 | `targets.default` | Default build target | "desktop" |
 | `targets.supported` | List of supported platforms | ["desktop"] |
-| `build.blinc_path` | Path to Blinc framework | "../.." |
+| `build.blinc_path` | Path to a local Blinc checkout. It is set only when `BLINC_PATH` was set | None |
 
 ## Cleaning
 

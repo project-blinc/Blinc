@@ -47,8 +47,10 @@ fn generated_ios_host_typechecks_with_accessibility_adapter() {
         .args(
             [
                 "AppDelegate.swift",
+                "SceneDelegate.swift",
                 "BlincViewController.swift",
                 "BlincMetalView.swift",
+                "BlincNativeBridge.swift",
                 "BlincAccessibility.swift",
             ]
             .map(|s| app.join(s)),

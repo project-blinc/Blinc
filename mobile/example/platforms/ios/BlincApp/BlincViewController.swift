@@ -170,20 +170,12 @@ class BlincViewController: UIViewController {
         os_log(.info, log: log, "Blinc fully initialized: %dx%d @ %.1fx", width, height, scale)
     }
 
-    /// Load bundled fonts from the app bundle
+    /// Load every TTF file that the app bundle carries
     private func loadBundledFonts(gpu: OpaquePointer) {
-        // Get the bundle path for fonts
-        let fontNames = ["Arial.ttf"]
-
-        for fontName in fontNames {
-            if let fontPath = Bundle.main.path(forResource: fontName.replacingOccurrences(of: ".ttf", with: ""),
-                                                ofType: "ttf") {
-                os_log(.info, log: log, "Loading bundled font: %{public}@", fontPath)
-                let loaded = blinc_load_bundled_font(gpu, fontPath)
-                os_log(.info, log: log, "Loaded %d font faces from %{public}@", loaded, fontName)
-            } else {
-                os_log(.fault, log: log, "Bundled font not found: %{public}@", fontName)
-            }
+        for fontPath in Bundle.main.paths(forResourcesOfType: "ttf", inDirectory: nil) {
+            os_log(.info, log: log, "Loading bundled font: %{public}@", fontPath)
+            let loaded = blinc_load_bundled_font(gpu, fontPath)
+            os_log(.info, log: log, "Loaded %d font faces from %{public}@", loaded, fontPath)
         }
     }
 

@@ -1295,20 +1295,59 @@ view {{ Counter() }}
 ///
 /// This creates a native Rust project with Cargo.toml instead of .blinc DSL files.
 /// Ideal for testing mobile platforms with full control over the Rust code.
+/// The release line of the Blinc crates that a generated project uses: `0.7` for this CLI.
+fn release_line() -> String {
+    env!("CARGO_PKG_VERSION")
+        .split('.')
+        .take(2)
+        .collect::<Vec<_>>()
+        .join(".")
+}
+
+/// A `[dependencies]` line for a Blinc crate. With a checkout path it points into `dir` of the
+/// checkout, and without one it names the crates.io release line.
+fn blinc_dependency(checkout: Option<&str>, name: &str, dir: &str, options: &str) -> String {
+    let options = if options.is_empty() {
+        String::new()
+    } else {
+        format!(", {options}")
+    };
+    match checkout {
+        Some(root) => format!("{name} = {{ path = \"{root}/{dir}/{name}\"{options} }}"),
+        None if options.is_empty() => format!("{name} = \"{}\"", release_line()),
+        None => format!("{name} = {{ version = \"{}\"{options} }}", release_line()),
+    }
+}
+
 pub fn create_rust_project(path: &Path, name: &str, org: &str) -> Result<()> {
     let package_name = name.replace(['-', ' '], "_").to_lowercase();
 
-    // Get blinc workspace path (relative to the generated project)
-    let blinc_path = std::env::var("BLINC_PATH").unwrap_or_else(|_| {
-        // Try to find the blinc workspace relative to the CLI binary
-        let exe_path = std::env::current_exe().unwrap_or_default();
-        exe_path
-            .parent()
-            .and_then(|p| p.parent())
-            .and_then(|p| p.parent())
-            .map(|p| p.to_string_lossy().to_string())
-            .unwrap_or_else(|| "../../..".to_string())
-    });
+    // `BLINC_PATH` points the project at a local Blinc checkout. Without it, the project depends
+    // on the crates.io release line of this CLI.
+    let blinc_path = std::env::var("BLINC_PATH").ok();
+    let dep = |name: &str, dir: &str, options: &str| {
+        blinc_dependency(blinc_path.as_deref(), name, dir, options)
+    };
+    let dep_core = dep("blinc_core", "crates", "");
+    let dep_layout = dep("blinc_layout", "crates", "");
+    let dep_app_android = dep(
+        "blinc_app",
+        "crates",
+        r#"default-features = false, features = ["android"]"#,
+    );
+    let dep_app_ios = dep(
+        "blinc_app",
+        "crates",
+        r#"default-features = false, features = ["ios"]"#,
+    );
+    let dep_app_desktop = dep("blinc_app", "crates", "");
+    let dep_platform_android = dep("blinc_platform_android", "extensions", "");
+    let dep_platform_ios = dep("blinc_platform_ios", "extensions", "");
+    let dep_platform_desktop = dep("blinc_platform_desktop", "extensions", "");
+    let build_section = match &blinc_path {
+        Some(root) => format!("\n[build]\nblinc_path = \"{root}\"\n"),
+        None => String::new(),
+    };
 
     // Create directory structure
     fs::create_dir_all(path.join("src"))?;
@@ -1335,23 +1374,25 @@ path = "src/main.rs"
 required-features = ["desktop"]
 
 [dependencies]
-blinc_app = {{ path = "{blinc_path}/crates/blinc_app" }}
-blinc_core = {{ path = "{blinc_path}/crates/blinc_core" }}
-blinc_layout = {{ path = "{blinc_path}/crates/blinc_layout" }}
+{dep_core}
+{dep_layout}
 tracing = "0.1"
 tracing-subscriber = "0.3"
 
 [target.'cfg(target_os = "android")'.dependencies]
-blinc_platform_android = {{ path = "{blinc_path}/extensions/blinc_platform_android" }}
+{dep_app_android}
+{dep_platform_android}
 android-activity = {{ version = "0.6", features = ["native-activity"] }}
 log = "0.4"
 android_logger = "0.14"
 
 [target.'cfg(target_os = "ios")'.dependencies]
-blinc_platform_ios = {{ path = "{blinc_path}/extensions/blinc_platform_ios" }}
+{dep_app_ios}
+{dep_platform_ios}
 
 [target.'cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))'.dependencies]
-blinc_platform_desktop = {{ path = "{blinc_path}/extensions/blinc_platform_desktop" }}
+{dep_app_desktop}
+{dep_platform_desktop}
 
 [features]
 default = ["desktop"]
@@ -1387,55 +1428,41 @@ theme = "@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen"
 //!
 //! A Blinc UI application with desktop, Android, and iOS support.
 
+// The library target compiles this file too, and there `main` and the UI functions are unused.
+#![allow(dead_code)]
+
 use blinc_app::prelude::*;
-use blinc_app::windowed::{{WindowedApp, WindowedContext}};
-use blinc_core::reactive::State;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+use blinc_app::windowed::WindowedApp;
+use blinc_app::windowed::WindowedContext;
+use blinc_core::reactive::{{computed, Signal}};
+use blinc_layout::IntoReactive;
 
-/// Counter button with stateful hover/press states
-fn counter_button(label: &str, count: State<i32>, delta: i32) -> impl ElementBuilder {{
-    let label = label.to_string();
-
-    let count = count.clone();
-    stateful::<ButtonState>()
-        .on_state(move |ctx| {{
-            let bg = match ctx.state() {{
-                ButtonState::Idle => Color::rgba(0.3, 0.3, 0.4, 1.0),
-                ButtonState::Hovered => Color::rgba(0.4, 0.4, 0.5, 1.0),
-                ButtonState::Pressed => Color::rgba(0.2, 0.2, 0.3, 1.0),
-                ButtonState::Disabled => Color::rgba(0.2, 0.2, 0.2, 0.5),
-            }};
-
-            div()
-                .w(80.0)
-                .h(50.0)
-                .rounded(8.0)
-                .bg(bg)
-                .items_center()
-                .justify_center()
-                .cursor(CursorStyle::Pointer)
-                .child(text(&label).size(24.0).color(Color::WHITE))
-        }})
-        .on_click(move |_| {{
-            count.set(count.get() + delta);
-        }})
+/// A button that changes the count by `delta`.
+fn counter_button(label: &'static str, count: Signal<i32>, delta: i32) -> impl ElementBuilder {{
+    div()
+        .w(80.0)
+        .h(50.0)
+        .rounded(8.0)
+        .bg(Color::rgba(0.3, 0.3, 0.4, 1.0))
+        .items_center()
+        .justify_center()
+        .cursor(CursorStyle::Pointer)
+        .on_click(move |_| count.update(|n| n + delta))
+        .child(text(label).size(24.0).color(Color::WHITE))
 }}
 
-/// Counter display that reacts to count changes
-fn counter_display(count: State<i32>) -> impl ElementBuilder {{
-    stateful::<NoState>()
-        .deps([count.signal_id()])
-        .on_state(move |_ctx| {{
-            div().child(
-                text(format!("Count: {{}}", count.get()))
-                    .size(48.0)
-                    .color(Color::rgba(0.4, 0.8, 1.0, 1.0)),
-            )
-        }})
+/// The count, bound to the signal: only this text changes when the count does.
+fn counter_display(count: Signal<i32>) -> impl ElementBuilder {{
+    let label = computed(move |g| format!("Count: {{}}", g.get(count).unwrap_or(0)));
+    Text::bound(label.into_reactive())
+        .size(48.0)
+        .color(Color::rgba(0.4, 0.8, 1.0, 1.0))
 }}
 
 /// Main application UI
-fn app_ui(ctx: &mut WindowedContext) -> impl ElementBuilder {{
-    let count = ctx.use_state_keyed("count", || 0i32);
+fn app_ui(ctx: &mut WindowedContext) -> impl ElementBuilder + use<> {{
+    let count = ctx.use_signal(0_i32);
 
     div()
         .w(ctx.width)
@@ -1444,19 +1471,15 @@ fn app_ui(ctx: &mut WindowedContext) -> impl ElementBuilder {{
         .flex_col()
         .items_center()
         .justify_center()
-        .gap(20.0)
-        .child(
-            text("{name}")
-                .size(32.0)
-                .color(Color::WHITE),
-        )
-        .child(counter_display(count.clone()))
+        .gap(5.0)
+        .child(text("{name}").size(32.0).color(Color::WHITE))
+        .child(counter_display(count))
         .child(
             div()
                 .flex_row()
-                .gap(16.0)
-                .child(counter_button("-", count.clone(), -1))
-                .child(counter_button("+", count.clone(), 1)),
+                .gap(4.0)
+                .child(counter_button("-", count, -1))
+                .child(counter_button("+", count, 1)),
         )
 }}
 
@@ -1541,10 +1564,7 @@ platform_dir = "platforms/android"
 [targets.ios]
 enabled = true
 platform_dir = "platforms/ios"
-
-[build]
-blinc_path = "{blinc_path}"
-"#
+{build_section}"#
         ),
     )?;
 
@@ -1639,216 +1659,7 @@ Cargo.lock
 }
 
 fn create_rust_android_files(path: &Path, name: &str, package_name: &str, org: &str) -> Result<()> {
-    let android_path = path.join("platforms/android");
-
-    // settings.gradle.kts
-    fs::write(
-        android_path.join("settings.gradle.kts"),
-        format!(
-            r#"pluginManagement {{
-    repositories {{
-        google()
-        mavenCentral()
-        gradlePluginPortal()
-    }}
-}}
-
-dependencyResolutionManagement {{
-    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-    repositories {{
-        google()
-        mavenCentral()
-    }}
-}}
-
-rootProject.name = "{name}"
-include(":app")
-"#
-        ),
-    )?;
-
-    // build.gradle.kts (root)
-    fs::write(
-        android_path.join("build.gradle.kts"),
-        r#"plugins {
-    id("com.android.application") version "8.2.0" apply false
-    id("org.jetbrains.kotlin.android") version "1.9.22" apply false
-}
-
-tasks.register("buildRust") {
-    description = "Build Rust library for Android"
-    group = "rust"
-
-    doLast {
-        exec {
-            workingDir = file("../..")
-            commandLine("cargo", "ndk", "-t", "arm64-v8a", "build", "--lib")
-        }
-    }
-}
-"#,
-    )?;
-
-    // app/build.gradle.kts
-    fs::write(
-        android_path.join("app/build.gradle.kts"),
-        format!(
-            r#"plugins {{
-    id("com.android.application")
-    id("org.jetbrains.kotlin.android")
-}}
-
-android {{
-    namespace = "{org}.{package_name}"
-    compileSdk = 34
-
-    defaultConfig {{
-        applicationId = "{org}.{package_name}"
-        minSdk = 24
-        targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
-
-        ndk {{
-            abiFilters += listOf("arm64-v8a")
-        }}
-    }}
-
-    buildTypes {{
-        release {{
-            isMinifyEnabled = false
-        }}
-    }}
-
-    compileOptions {{
-        sourceCompatibility = JavaVersion.VERSION_1_8
-        targetCompatibility = JavaVersion.VERSION_1_8
-    }}
-
-    kotlinOptions {{
-        jvmTarget = "1.8"
-    }}
-
-    sourceSets {{
-        getByName("main") {{
-            jniLibs.srcDirs("src/main/jniLibs")
-        }}
-    }}
-}}
-
-dependencies {{
-    implementation("androidx.core:core-ktx:1.12.0")
-    implementation("androidx.appcompat:appcompat:1.6.1")
-}}
-
-tasks.register<Copy>("copyRustLibs") {{
-    val rustTargetDir = file("../../../../target")
-    val jniLibsDir = file("src/main/jniLibs")
-
-    from("$rustTargetDir/aarch64-linux-android/debug") {{
-        include("lib{package_name}.so")
-        into("arm64-v8a")
-    }}
-
-    into(jniLibsDir)
-}}
-
-tasks.named("preBuild") {{
-    dependsOn("copyRustLibs")
-}}
-"#
-        ),
-    )?;
-
-    // AndroidManifest.xml
-    fs::create_dir_all(android_path.join("app/src/main"))?;
-    fs::write(
-        android_path.join("app/src/main/AndroidManifest.xml"),
-        format!(
-            r#"<?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
-
-    <uses-feature android:glEsVersion="0x00030000" android:required="true" />
-    <uses-permission android:name="android.permission.VIBRATE" />
-
-    <application
-        android:allowBackup="true"
-        android:label="{name}"
-        android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen"
-        android:hardwareAccelerated="true">
-
-        <activity
-            android:name=".MainActivity"
-            android:launchMode="singleTask"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode|density|colorMode|fontScale|locale|layoutDirection|touchscreen|mcc|mnc"
-            android:exported="true">
-
-            <meta-data
-                android:name="android.app.lib_name"
-                android:value="{package_name}" />
-
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
-    </application>
-</manifest>
-"#
-        ),
-    )?;
-
-    // MainActivity.kt
-    let kotlin_path = android_path.join("app/src/main/kotlin/com/blinc");
-    fs::create_dir_all(&kotlin_path)?;
-    fs::write(
-        kotlin_path.join("MainActivity.kt"),
-        format!(
-            r#"package {org}.{package_name}
-
-import android.app.NativeActivity
-import android.os.Bundle
-import com.blinc.BlincNativeBridge
-
-class MainActivity : NativeActivity() {{
-    companion object {{
-        init {{
-            System.loadLibrary("{package_name}")
-        }}
-    }}
-
-    override fun onCreate(savedInstanceState: Bundle?) {{
-        BlincNativeBridge.registerDefaults(this)
-        super.onCreate(savedInstanceState)
-    }}
-}}
-"#
-        ),
-    )?;
-
-    fs::write(
-        kotlin_path.join("BlincNativeBridge.kt"),
-        include_str!("../templates/android/BlincNativeBridge.kt"),
-    )?;
-    fs::write(
-        kotlin_path.join("BlincIme.kt"),
-        include_str!("../templates/android/BlincIme.kt"),
-    )?;
-    fs::write(
-        kotlin_path.join("BlincAccessibility.kt"),
-        include_str!("../templates/android/BlincAccessibility.kt"),
-    )?;
-
-    // gradle.properties
-    fs::write(
-        android_path.join("gradle.properties"),
-        r#"org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
-android.useAndroidX=true
-kotlin.code.style=official
-"#,
-    )?;
-
-    Ok(())
+    crate::mobile::write_android(path, name, package_name, org)
 }
 
 fn create_rust_ios_files(path: &Path, name: &str, package_name: &str, org: &str) -> Result<()> {
@@ -1861,616 +1672,7 @@ fn create_rust_ios_files(path: &Path, name: &str, package_name: &str, org: &str)
     fs::create_dir_all(ios_path.join("libs/device"))?;
     fs::create_dir_all(ios_path.join("libs/simulator"))?;
 
-    // AppDelegate.swift
-    fs::write(
-        app_path.join("AppDelegate.swift"),
-        r#"import UIKit
-
-@main
-class AppDelegate: UIResponder, UIApplicationDelegate {
-    var window: UIWindow?
-
-    func application(
-        _ application: UIApplication,
-        didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
-    ) -> Bool {
-        window = UIWindow(frame: UIScreen.main.bounds)
-        window?.rootViewController = BlincViewController()
-        window?.makeKeyAndVisible()
-        return true
-    }
-}
-"#,
-    )?;
-
-    fs::write(
-        app_path.join("BlincAccessibility.swift"),
-        include_str!("../templates/ios/BlincAccessibility.swift"),
-    )?;
-
-    // BlincMetalView.swift
-    fs::write(
-        app_path.join("BlincMetalView.swift"),
-        r#"import UIKit
-import Metal
-import QuartzCore
-
-class BlincMetalView: UIView {
-    private(set) var metalDevice: MTLDevice?
-    private(set) var commandQueue: MTLCommandQueue?
-
-    var metalLayer: CAMetalLayer { return layer as! CAMetalLayer }
-    var preferredFramesPerSecond: Int = 60
-
-    override class var layerClass: AnyClass { return CAMetalLayer.self }
-
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        commonInit()
-    }
-
-    required init?(coder: NSCoder) {
-        super.init(coder: coder)
-        commonInit()
-    }
-
-    private func commonInit() {
-        guard let device = MTLCreateSystemDefaultDevice() else {
-            print("Error: Metal is not supported on this device")
-            return
-        }
-        metalDevice = device
-        commandQueue = device.makeCommandQueue()
-        metalLayer.device = device
-        metalLayer.pixelFormat = .bgra8Unorm
-        metalLayer.framebufferOnly = true
-        metalLayer.contentsScale = UIScreen.main.scale
-        isOpaque = true
-        backgroundColor = .black
-    }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        let scale = UIScreen.main.scale
-        let drawableSize = CGSize(width: bounds.width * scale, height: bounds.height * scale)
-        if metalLayer.drawableSize != drawableSize { metalLayer.drawableSize = drawableSize }
-    }
-
-    func nextDrawable() -> CAMetalDrawable? { return metalLayer.nextDrawable() }
-    var drawableSize: CGSize { return metalLayer.drawableSize }
-    var pixelFormat: MTLPixelFormat { return metalLayer.pixelFormat }
-}
-"#,
-    )?;
-
-    // BlincViewController.swift
-    fs::write(
-        app_path.join("BlincViewController.swift"),
-        r#"import UIKit
-import MetalKit
-
-class BlincViewController: UIViewController {
-    private var metalView: BlincMetalView!
-    private var displayLink: CADisplayLink?
-    private var renderContext: OpaquePointer?
-    private var gpuRenderer: OpaquePointer?
-    private var accessibilityBridge: BlincAccessibility?
-    private var isVisible = false
-    private var touchIds: [ObjectIdentifier: UInt64] = [:]
-    private var nextTouchId: UInt64 = 1
-
-    override func viewDidLoad() {
-        super.viewDidLoad()
-        metalView = BlincMetalView(frame: view.bounds)
-        metalView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        view.addSubview(metalView)
-        initializeBlinc()
-        setupDisplayLink()
-    }
-
-    override func viewWillAppear(_ animated: Bool) {
-        super.viewWillAppear(animated)
-        isVisible = true
-        displayLink?.isPaused = false
-        if let ctx = renderContext { blinc_set_focused(ctx, true) }
-    }
-
-    override func viewWillDisappear(_ animated: Bool) {
-        super.viewWillDisappear(animated)
-        isVisible = false
-        displayLink?.isPaused = true
-        if let ctx = renderContext { blinc_set_focused(ctx, false) }
-    }
-
-    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
-        super.traitCollectionDidChange(previousTraitCollection)
-        if previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
-            view.setNeedsLayout()
-        }
-    }
-
-    override func viewDidLayoutSubviews() {
-        super.viewDidLayoutSubviews()
-        let scale = UIScreen.main.scale
-        let width = UInt32(view.bounds.width * scale)
-        let height = UInt32(view.bounds.height * scale)
-        if let ctx = renderContext { blinc_update_size(ctx, width, height, Double(BlincContentSize.renderScale(in: view))) }
-        if let gpu = gpuRenderer { blinc_gpu_resize(gpu, width, height) }
-    }
-
-    deinit {
-        displayLink?.invalidate()
-        if let gpu = gpuRenderer { blinc_destroy_gpu(gpu) }
-        accessibilityBridge?.disconnect()
-        if let ctx = renderContext { blinc_destroy_context(ctx) }
-    }
-
-    private func initializeBlinc() {
-        let scale = UIScreen.main.scale
-        let width = UInt32(view.bounds.width * scale)
-        let height = UInt32(view.bounds.height * scale)
-        guard let ctx = blinc_create_context(width, height, Double(BlincContentSize.renderScale(in: view))) else {
-            print("Error: Failed to create Blinc render context")
-            return
-        }
-        renderContext = ctx
-        accessibilityBridge = BlincAccessibility(host: view, context: ctx)
-        let metalLayer = metalView.metalLayer
-        guard let gpu = blinc_init_gpu(ctx, Unmanaged.passUnretained(metalLayer).toOpaque(), width, height) else {
-            print("Error: Failed to initialize Blinc GPU renderer")
-            return
-        }
-        gpuRenderer = gpu
-        print("Blinc initialized: \(width)x\(height) @ \(scale)x")
-    }
-
-    private func setupDisplayLink() {
-        displayLink = CADisplayLink(target: self, selector: #selector(displayLinkFired))
-        if #available(iOS 15.0, *) {
-            displayLink?.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 120, preferred: 60)
-        } else {
-            displayLink?.preferredFramesPerSecond = 60
-        }
-        displayLink?.add(to: .main, forMode: .common)
-    }
-
-    @objc private func displayLinkFired() {
-        guard isVisible, let ctx = renderContext, let gpu = gpuRenderer else { return }
-        guard blinc_needs_render(ctx) else { return }
-        blinc_build_frame(ctx)
-        accessibilityBridge?.synchronize()
-        _ = blinc_render_frame(gpu)
-    }
-
-    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard let ctx = renderContext else { return }
-        for touch in touches {
-            let point = BlincContentSize.logicalPoint(touch.location(in: view), in: view)
-            blinc_handle_touch(ctx, getTouchId(for: touch), Float(point.x), Float(point.y), 0)
-        }
-    }
-
-    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard let ctx = renderContext else { return }
-        for touch in touches {
-            let point = BlincContentSize.logicalPoint(touch.location(in: view), in: view)
-            blinc_handle_touch(ctx, getTouchId(for: touch), Float(point.x), Float(point.y), 1)
-        }
-    }
-
-    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard let ctx = renderContext else { return }
-        for touch in touches {
-            let point = BlincContentSize.logicalPoint(touch.location(in: view), in: view)
-            blinc_handle_touch(ctx, getTouchId(for: touch), Float(point.x), Float(point.y), 2)
-            removeTouchId(for: touch)
-        }
-    }
-
-    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard let ctx = renderContext else { return }
-        for touch in touches {
-            blinc_handle_touch(ctx, getTouchId(for: touch), Float(BlincContentSize.logicalPoint(touch.location(in: view), in: view).x), Float(BlincContentSize.logicalPoint(touch.location(in: view), in: view).y), 3)
-            removeTouchId(for: touch)
-        }
-    }
-
-    private func getTouchId(for touch: UITouch) -> UInt64 {
-        let id = ObjectIdentifier(touch)
-        if let existing = touchIds[id] { return existing }
-        let newId = nextTouchId
-        nextTouchId += 1
-        touchIds[id] = newId
-        return newId
-    }
-
-    private func removeTouchId(for touch: UITouch) { touchIds.removeValue(forKey: ObjectIdentifier(touch)) }
-    override var prefersStatusBarHidden: Bool { return true }
-    override var preferredStatusBarStyle: UIStatusBarStyle { return .lightContent }
-    override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge { return .all }
-}
-"#,
-    )?;
-
-    // Blinc-Bridging-Header.h
-    fs::write(
-        app_path.join("Blinc-Bridging-Header.h"),
-        format!(
-            r#"// Blinc-Bridging-Header.h - Rust FFI declarations for {name}
-
-#ifndef Blinc_Bridging_Header_h
-#define Blinc_Bridging_Header_h
-
-#include <stdint.h>
-#include <stdbool.h>
-
-typedef struct IOSRenderContext IOSRenderContext;
-typedef struct WindowedContext WindowedContext;
-typedef struct IOSGpuRenderer IOSGpuRenderer;
-typedef void (*UIBuilderFn)(WindowedContext* ctx);
-
-// Context Lifecycle
-IOSRenderContext* blinc_create_context(uint32_t width, uint32_t height, double scale_factor);
-void blinc_destroy_context(IOSRenderContext* ctx);
-
-void blinc_ios_handle_key_down(IOSRenderContext* ctx, uint32_t key_code);
-
-// Accessibility snapshots and actions (main thread).
-char* blinc_ime_snapshot(const IOSRenderContext* ctx);
-void blinc_ime_free(char* snapshot);
-bool blinc_ime_edit(IOSRenderContext* ctx, const char* json);
-
-char* blinc_accessibility_snapshot(const IOSRenderContext* ctx);
-void blinc_accessibility_free(char* snapshot);
-bool blinc_accessibility_action(IOSRenderContext* ctx, uint64_t id, uint32_t action, const char* value);
-
-// Rendering
-bool blinc_needs_render(IOSRenderContext* ctx);
-void blinc_set_ui_builder(UIBuilderFn builder);
-void blinc_build_frame(IOSRenderContext* ctx);
-bool blinc_tick_animations(IOSRenderContext* ctx);
-
-// Window Size
-void blinc_update_size(IOSRenderContext* ctx, uint32_t width, uint32_t height, double scale_factor);
-float blinc_get_width(IOSRenderContext* ctx);
-float blinc_get_height(IOSRenderContext* ctx);
-uint32_t blinc_get_physical_width(IOSRenderContext* ctx);
-uint32_t blinc_get_physical_height(IOSRenderContext* ctx);
-double blinc_get_scale_factor(IOSRenderContext* ctx);
-
-// Input Events
-void blinc_handle_touch(IOSRenderContext* ctx, uint64_t touch_id, float x, float y, int32_t phase);
-void blinc_set_focused(IOSRenderContext* ctx, bool focused);
-
-// State Management
-void blinc_mark_dirty(IOSRenderContext* ctx);
-void blinc_clear_dirty(IOSRenderContext* ctx);
-WindowedContext* blinc_get_windowed_context(IOSRenderContext* ctx);
-
-// GPU Rendering
-IOSGpuRenderer* blinc_init_gpu(IOSRenderContext* ctx, void* metal_layer, uint32_t width, uint32_t height);
-void blinc_gpu_resize(IOSGpuRenderer* gpu, uint32_t width, uint32_t height);
-bool blinc_render_frame(IOSGpuRenderer* gpu);
-void blinc_destroy_gpu(IOSGpuRenderer* gpu);
-
-#endif
-"#
-        ),
-    )?;
-
-    // Info.plist
-    fs::write(
-        app_path.join("Info.plist"),
-        format!(
-            r#"<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-    <key>CFBundleDevelopmentRegion</key>
-    <string>$(DEVELOPMENT_LANGUAGE)</string>
-    <key>CFBundleDisplayName</key>
-    <string>{name}</string>
-    <key>CFBundleExecutable</key>
-    <string>$(EXECUTABLE_NAME)</string>
-    <key>CFBundleIdentifier</key>
-    <string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
-    <key>CFBundleInfoDictionaryVersion</key>
-    <string>6.0</string>
-    <key>CFBundleName</key>
-    <string>$(PRODUCT_NAME)</string>
-    <key>CFBundlePackageType</key>
-    <string>$(PRODUCT_BUNDLE_PACKAGE_TYPE)</string>
-    <key>CFBundleShortVersionString</key>
-    <string>$(MARKETING_VERSION)</string>
-    <key>CFBundleVersion</key>
-    <string>$(CURRENT_PROJECT_VERSION)</string>
-    <key>LSRequiresIPhoneOS</key>
-    <true/>
-    <key>UILaunchScreen</key>
-    <dict/>
-    <key>UIRequiredDeviceCapabilities</key>
-    <array>
-        <string>metal</string>
-        <string>arm64</string>
-    </array>
-    <key>UIRequiresFullScreen</key>
-    <true/>
-    <key>UIStatusBarHidden</key>
-    <true/>
-    <key>UISupportedInterfaceOrientations</key>
-    <array>
-        <string>UIInterfaceOrientationPortrait</string>
-        <string>UIInterfaceOrientationLandscapeLeft</string>
-        <string>UIInterfaceOrientationLandscapeRight</string>
-    </array>
-</dict>
-</plist>
-"#
-        ),
-    )?;
-
-    // project.pbxproj - Xcode project file
-    fs::write(
-        xcodeproj.join("project.pbxproj"),
-        format!(
-            r#"// !$*UTF8*$!
-{{
-	archiveVersion = 1;
-	classes = {{}};
-	objectVersion = 56;
-	objects = {{
-
-/* Begin PBXBuildFile section */
-		A1000010 /* Accessibility */ = {{isa = PBXBuildFile; fileRef = A2000010; }};
-		A1000001 /* AppDelegate.swift in Sources */ = {{isa = PBXBuildFile; fileRef = A2000001; }};
-		A1000002 /* BlincViewController.swift in Sources */ = {{isa = PBXBuildFile; fileRef = A2000002; }};
-		A1000003 /* BlincMetalView.swift in Sources */ = {{isa = PBXBuildFile; fileRef = A2000003; }};
-		A1000004 /* lib{package_name}.a in Frameworks */ = {{isa = PBXBuildFile; fileRef = A2000004; }};
-		A1000005 /* Metal.framework in Frameworks */ = {{isa = PBXBuildFile; fileRef = A2000005; }};
-		A1000006 /* MetalKit.framework in Frameworks */ = {{isa = PBXBuildFile; fileRef = A2000006; }};
-		A1000007 /* QuartzCore.framework in Frameworks */ = {{isa = PBXBuildFile; fileRef = A2000007; }};
-/* End PBXBuildFile section */
-
-/* Begin PBXFileReference section */
-		A2000010 /* BlincAccessibility.swift */ = {{isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlincAccessibility.swift; sourceTree = "<group>"; }};
-		A2000001 /* AppDelegate.swift */ = {{isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; }};
-		A2000002 /* BlincViewController.swift */ = {{isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlincViewController.swift; sourceTree = "<group>"; }};
-		A2000003 /* BlincMetalView.swift */ = {{isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlincMetalView.swift; sourceTree = "<group>"; }};
-		A2000004 /* lib{package_name}.a */ = {{isa = PBXFileReference; lastKnownFileType = archive.ar; name = "lib{package_name}.a"; path = "libs/simulator/lib{package_name}.a"; sourceTree = "<group>"; }};
-		A2000005 /* Metal.framework */ = {{isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Metal.framework; path = System/Library/Frameworks/Metal.framework; sourceTree = SDKROOT; }};
-		A2000006 /* MetalKit.framework */ = {{isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = MetalKit.framework; path = System/Library/Frameworks/MetalKit.framework; sourceTree = SDKROOT; }};
-		A2000007 /* QuartzCore.framework */ = {{isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = QuartzCore.framework; path = System/Library/Frameworks/QuartzCore.framework; sourceTree = SDKROOT; }};
-		A2000008 /* Info.plist */ = {{isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; }};
-		A2000009 /* Blinc-Bridging-Header.h */ = {{isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Blinc-Bridging-Header.h"; sourceTree = "<group>"; }};
-		A3000001 /* BlincApp.app */ = {{isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = BlincApp.app; sourceTree = BUILT_PRODUCTS_DIR; }};
-/* End PBXFileReference section */
-
-/* Begin PBXFrameworksBuildPhase section */
-		A4000001 /* Frameworks */ = {{
-			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
-			files = (A1000004, A1000005, A1000006, A1000007);
-			runOnlyForDeploymentPostprocessing = 0;
-		}};
-/* End PBXFrameworksBuildPhase section */
-
-/* Begin PBXGroup section */
-		A5000001 = {{
-			isa = PBXGroup;
-			children = (A5000002, A5000003, A5000004);
-			sourceTree = "<group>";
-		}};
-		A5000002 /* BlincApp */ = {{
-			isa = PBXGroup;
-			children = (A2000001, A2000002, A2000003, A2000008, A2000009, A2000010);
-			path = BlincApp;
-			sourceTree = "<group>";
-		}};
-		A5000003 /* Frameworks */ = {{
-			isa = PBXGroup;
-			children = (A2000004, A2000005, A2000006, A2000007);
-			name = Frameworks;
-			sourceTree = "<group>";
-		}};
-		A5000004 /* Products */ = {{
-			isa = PBXGroup;
-			children = (A3000001);
-			name = Products;
-			sourceTree = "<group>";
-		}};
-/* End PBXGroup section */
-
-/* Begin PBXNativeTarget section */
-		A6000001 /* BlincApp */ = {{
-			isa = PBXNativeTarget;
-			buildConfigurationList = A8000001;
-			buildPhases = (A6000002, A4000001);
-			buildRules = ();
-			dependencies = ();
-			name = BlincApp;
-			productName = BlincApp;
-			productReference = A3000001;
-			productType = "com.apple.product-type.application";
-		}};
-/* End PBXNativeTarget section */
-
-/* Begin PBXProject section */
-		A7000001 /* Project object */ = {{
-			isa = PBXProject;
-			attributes = {{
-				BuildIndependentTargetsInParallel = 1;
-				LastSwiftUpdateCheck = 1500;
-				LastUpgradeCheck = 1500;
-			}};
-			buildConfigurationList = A8000002;
-			compatibilityVersion = "Xcode 14.0";
-			developmentRegion = en;
-			hasScannedForEncodings = 0;
-			knownRegions = (en, Base);
-			mainGroup = A5000001;
-			productRefGroup = A5000004;
-			projectDirPath = "";
-			projectRoot = "";
-			targets = (A6000001);
-		}};
-/* End PBXProject section */
-
-/* Begin PBXSourcesBuildPhase section */
-		A6000002 /* Sources */ = {{
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (A1000001, A1000002, A1000003, A1000010);
-			runOnlyForDeploymentPostprocessing = 0;
-		}};
-/* End PBXSourcesBuildPhase section */
-
-/* Begin XCBuildConfiguration section */
-		A9000001 /* Debug */ = {{
-			isa = XCBuildConfiguration;
-			buildSettings = {{
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				INFOPLIST_FILE = BlincApp/Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
-				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks");
-				LIBRARY_SEARCH_PATHS = ("$(inherited)", "$(PROJECT_DIR)/libs/simulator");
-				MARKETING_VERSION = 1.0;
-				OTHER_LDFLAGS = ("-l{package_name}");
-				PRODUCT_BUNDLE_IDENTIFIER = "{org}.{package_name}";
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = iphoneos;
-				SUPPORTED_PLATFORMS = "iphonesimulator iphoneos";
-				SWIFT_OBJC_BRIDGING_HEADER = "BlincApp/Blinc-Bridging-Header.h";
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
-			}};
-			name = Debug;
-		}};
-		A9000002 /* Release */ = {{
-			isa = XCBuildConfiguration;
-			buildSettings = {{
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				INFOPLIST_FILE = BlincApp/Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
-				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks");
-				LIBRARY_SEARCH_PATHS = ("$(inherited)", "$(PROJECT_DIR)/libs/device");
-				MARKETING_VERSION = 1.0;
-				OTHER_LDFLAGS = ("-l{package_name}");
-				PRODUCT_BUNDLE_IDENTIFIER = "{org}.{package_name}";
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = iphoneos;
-				SUPPORTED_PLATFORMS = "iphonesimulator iphoneos";
-				SWIFT_OBJC_BRIDGING_HEADER = "BlincApp/Blinc-Bridging-Header.h";
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
-			}};
-			name = Release;
-		}};
-		A9000003 /* Debug */ = {{
-			isa = XCBuildConfiguration;
-			buildSettings = {{
-				ALWAYS_SEARCH_USER_PATHS = NO;
-				CLANG_ENABLE_MODULES = YES;
-				CLANG_ENABLE_OBJC_ARC = YES;
-				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
-				CLANG_WARN_BOOL_CONVERSION = YES;
-				CLANG_WARN_COMMA = YES;
-				CLANG_WARN_CONSTANT_CONVERSION = YES;
-				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
-				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
-				CLANG_WARN_EMPTY_BODY = YES;
-				CLANG_WARN_ENUM_CONVERSION = YES;
-				CLANG_WARN_INFINITE_RECURSION = YES;
-				CLANG_WARN_INT_CONVERSION = YES;
-				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
-				CLANG_WARN_UNREACHABLE_CODE = YES;
-				COPY_PHASE_STRIP = NO;
-				DEBUG_INFORMATION_FORMAT = dwarf;
-				ENABLE_STRICT_OBJC_MSGSEND = YES;
-				ENABLE_TESTABILITY = YES;
-				GCC_C_LANGUAGE_STANDARD = gnu17;
-				GCC_DYNAMIC_NO_PIC = NO;
-				GCC_NO_COMMON_BLOCKS = YES;
-				GCC_OPTIMIZATION_LEVEL = 0;
-				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
-				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
-				GCC_WARN_UNDECLARED_SELECTOR = YES;
-				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
-				GCC_WARN_UNUSED_FUNCTION = YES;
-				GCC_WARN_UNUSED_VARIABLE = YES;
-				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
-				MTL_FAST_MATH = YES;
-				ONLY_ACTIVE_ARCH = YES;
-				SDKROOT = iphoneos;
-				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
-				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
-			}};
-			name = Debug;
-		}};
-		A9000004 /* Release */ = {{
-			isa = XCBuildConfiguration;
-			buildSettings = {{
-				ALWAYS_SEARCH_USER_PATHS = NO;
-				CLANG_ENABLE_MODULES = YES;
-				CLANG_ENABLE_OBJC_ARC = YES;
-				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
-				CLANG_WARN_BOOL_CONVERSION = YES;
-				CLANG_WARN_COMMA = YES;
-				CLANG_WARN_CONSTANT_CONVERSION = YES;
-				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
-				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
-				CLANG_WARN_EMPTY_BODY = YES;
-				CLANG_WARN_ENUM_CONVERSION = YES;
-				CLANG_WARN_INFINITE_RECURSION = YES;
-				CLANG_WARN_INT_CONVERSION = YES;
-				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
-				CLANG_WARN_UNREACHABLE_CODE = YES;
-				COPY_PHASE_STRIP = NO;
-				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				ENABLE_NS_ASSERTIONS = NO;
-				ENABLE_STRICT_OBJC_MSGSEND = YES;
-				GCC_C_LANGUAGE_STANDARD = gnu17;
-				GCC_NO_COMMON_BLOCKS = YES;
-				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
-				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
-				GCC_WARN_UNDECLARED_SELECTOR = YES;
-				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
-				GCC_WARN_UNUSED_FUNCTION = YES;
-				GCC_WARN_UNUSED_VARIABLE = YES;
-				MTL_ENABLE_DEBUG_INFO = NO;
-				MTL_FAST_MATH = YES;
-				SDKROOT = iphoneos;
-				SWIFT_COMPILATION_MODE = wholemodule;
-				VALIDATE_PRODUCT = YES;
-			}};
-			name = Release;
-		}};
-/* End XCBuildConfiguration section */
-
-/* Begin XCConfigurationList section */
-		A8000001 /* Build configuration list for PBXNativeTarget "BlincApp" */ = {{
-			isa = XCConfigurationList;
-			buildConfigurations = (A9000001, A9000002);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		}};
-		A8000002 /* Build configuration list for PBXProject "BlincApp" */ = {{
-			isa = XCConfigurationList;
-			buildConfigurations = (A9000003, A9000004);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		}};
-/* End XCConfigurationList section */
-
-	}};
-	rootObject = A7000001;
-}}
-"#
-        ),
-    )?;
+    crate::mobile::write_ios_sources(&ios_path, name, package_name, org)?;
 
     // build-ios.sh
     fs::write(
@@ -2574,3 +1776,7 @@ mod ios_tests;
 #[cfg(test)]
 #[path = "project/tests/android.rs"]
 mod android_tests;
+
+#[cfg(test)]
+#[path = "project/tests/templates.rs"]
+mod template_tests;

@@ -11,6 +11,7 @@ use tracing_subscriber::{EnvFilter, fmt, prelude::*};
 
 mod config;
 mod doctor;
+mod mobile;
 mod project;
 
 use config::BlincConfig;

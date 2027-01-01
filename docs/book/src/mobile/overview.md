@@ -74,7 +74,7 @@ my-app/
 ## Quick Start
 
 ```bash
-blinc new my-app --template rust
+blinc new my-app --rust
 cd my-app
 blinc run android   # or: blinc run ios
 ```
