@@ -14,8 +14,8 @@ categories = ["gui", "development-tools::procedural-macro-helpers"]
 proc-macro = true
 
 [dependencies]
-blinc_core = { path = "../blinc_core", version = "0.6.0" }
-blinc_flow = { path = "../blinc_flow", version = "0.6.0" }
+blinc_core = { path = "../blinc_core", version = "0.7.0" }
+blinc_flow = { path = "../blinc_flow", version = "0.7.0" }
 proc-macro2 = "1.0"
 proc-macro-crate = "3.5"
 quote = "1.0"

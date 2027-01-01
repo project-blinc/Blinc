@@ -17,7 +17,7 @@ exclude = ["tests/examples_validate.rs"]
 crate-type = ["lib"]
 
 [dependencies]
-blinc_core = { path = "../blinc_core", version = "0.6.0" }
+blinc_core = { path = "../blinc_core", version = "0.7.0" }
 nom = "7"
 
 [dev-dependencies]

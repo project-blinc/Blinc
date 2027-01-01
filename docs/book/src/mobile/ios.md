@@ -62,7 +62,7 @@ name = "my_app"
 crate-type = ["cdylib", "staticlib"]
 
 [target.'cfg(target_os = "ios")'.dependencies]
-blinc = { version = "0.6", default-features = false, features = ["ios"] }
+blinc = { version = "0.7", default-features = false, features = ["ios"] }
 ```
 
 ### Xcode Build Settings

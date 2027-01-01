@@ -34,7 +34,7 @@ enable `cn` for the component library:
 
 ```toml
 [dependencies]
-blinc = { version = "0.6", features = ["cn"] }
+blinc = { version = "0.7", features = ["cn"] }
 ```
 
 ```rust,no_run
@@ -103,7 +103,7 @@ fn project_title(label: Signal<String>) -> Div {
 `windowed` is enabled by default. For a browser application:
 
 ```toml
-blinc = { version = "0.6", default-features = false, features = ["web", "cn"] }
+blinc = { version = "0.7", default-features = false, features = ["web", "cn"] }
 ```
 
 For headless use, set `default-features = false` without choosing a platform.

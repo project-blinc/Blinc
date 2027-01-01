@@ -10,7 +10,7 @@ Expose an application feature so development builds can opt in:
 
 ```toml
 [dependencies]
-blinc = "0.6"
+blinc = "0.7"
 
 [features]
 dev-css = ["blinc/css-hot-reload"]
@@ -94,7 +94,7 @@ out of default builds; they only show up when the feature is on.
 
    ```toml
    [dependencies]
-   blinc = { version = "0.6", features = ["windowed", "hot-reload"] }
+   blinc = { version = "0.7", features = ["windowed", "hot-reload"] }
    ```
 
 2. Install the Dioxus CLI (one-time):

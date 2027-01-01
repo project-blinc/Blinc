@@ -487,7 +487,7 @@ Add the `theme-watcher` feature to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-blinc = { version = "0.6", features = ["theme-watcher"] }
+blinc = { version = "0.7", features = ["theme-watcher"] }
 ```
 
 ### Basic Usage

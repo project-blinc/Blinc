@@ -26,7 +26,7 @@ To load an image from a URL, your app needs the `network` feature of `blinc_imag
 `Cargo.toml`:
 
 ```toml
-blinc_image = { version = "0.6", features = ["network"] }
+blinc_image = { version = "0.7", features = ["network"] }
 ```
 
 ### Object Fit

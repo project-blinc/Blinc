@@ -51,7 +51,7 @@ name = "my_app"
 crate-type = ["cdylib", "staticlib"]
 
 [target.'cfg(target_os = "android")'.dependencies]
-blinc = { version = "0.6", default-features = false, features = ["android"] }
+blinc = { version = "0.7", default-features = false, features = ["android"] }
 android-activity = { version = "0.6", features = ["native-activity"] }
 log = "0.4"
 android_logger = "0.14"

@@ -53,7 +53,7 @@ wasm-opt = false
 # the browser. The target gate keeps `cargo build --workspace` from
 # trying to link an empty cdylib on macOS / Linux.
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-blinc = { version = "0.6", default-features = false, features = ["web"] }
+blinc = { version = "0.7", default-features = false, features = ["web"] }
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
 web-sys = { version = "0.3", features = ["console"] }

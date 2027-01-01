@@ -8,7 +8,7 @@ applications use WebAssembly and WebGPU.
 
 ```toml
 [dependencies]
-blinc = { version = "0.6", features = ["cn"] }
+blinc = { version = "0.7", features = ["cn"] }
 ```
 
 The `blinc` package exposes the framework through `blinc::app`,
@@ -53,13 +53,13 @@ and select their runner:
 
 ```toml
 # Browser application
-blinc = { version = "0.6", default-features = false, features = ["web", "cn"] }
+blinc = { version = "0.7", default-features = false, features = ["web", "cn"] }
 
 # Android application
-blinc = { version = "0.6", default-features = false, features = ["android", "cn"] }
+blinc = { version = "0.7", default-features = false, features = ["android", "cn"] }
 
 # iOS application
-blinc = { version = "0.6", default-features = false, features = ["ios", "cn"] }
+blinc = { version = "0.7", default-features = false, features = ["ios", "cn"] }
 ```
 
 | Feature | API |

@@ -25,16 +25,16 @@ Image loading and rendering for Blinc UI.
 ```toml
 [dependencies]
 # Defaults: PNG + JPEG (covers most UI use cases — icons, photos)
-blinc_image = "0.6"
+blinc_image = "0.7"
 
 # Add WebP + GIF
-blinc_image = { version = "0.6", features = ["webp", "gif"] }
+blinc_image = { version = "0.7", features = ["webp", "gif"] }
 
 # All built-in formats (matches the pre-0.5.2 default)
-blinc_image = { version = "0.6", features = ["all-formats"] }
+blinc_image = { version = "0.7", features = ["all-formats"] }
 
 # No built-in decoders — register your own via `DecoderRegistry`
-blinc_image = { version = "0.6", default-features = false, features = ["platform"] }
+blinc_image = { version = "0.7", default-features = false, features = ["platform"] }
 ```
 
 Per-format features: `png`, `jpeg`, `gif`, `webp`, `bmp`, `tiff`, `avif`. `png` and `jpeg` decode with the `png` and `zune-jpeg` crates directly. The others turn on the matching codec of the `image` crate, so a build with only the default formats does not compile `image`.

@@ -23,9 +23,9 @@ gles = []  # OpenGL ES fallback for older devices
 
 [dependencies]
 # Core dependencies (always available)
-blinc_core = { path = "../../crates/blinc_core", version = "0.6.0" }
-blinc_animation = { path = "../../crates/blinc_animation", version = "0.6.0" }
-blinc_platform = { path = "../../crates/blinc_platform", version = "0.6.0" }
+blinc_core = { path = "../../crates/blinc_core", version = "0.7.0" }
+blinc_animation = { path = "../../crates/blinc_animation", version = "0.7.0" }
+blinc_platform = { path = "../../crates/blinc_platform", version = "0.7.0" }
 
 # Logging
 tracing.workspace = true

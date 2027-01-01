@@ -9,7 +9,7 @@ Enable the `cn` feature on `blinc`:
 
 ```toml
 [dependencies]
-blinc = { version = "0.6", features = ["cn"] }
+blinc = { version = "0.7", features = ["cn"] }
 ```
 
 ## Quick Start
