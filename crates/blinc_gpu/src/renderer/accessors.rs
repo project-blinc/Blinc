@@ -233,10 +233,8 @@ impl GpuRenderer {
     /// Poll the device to process completed GPU operations and free resources.
     /// Call this after frame rendering to prevent memory accumulation.
     pub fn poll(&self) {
-        // wgpu 26: `Maintain::Wait` was renamed to `PollType::Wait`. Result
-        // is a `Result<PollStatus, _>` rather than the old `MaintainResult`,
-        // and we don't care about the precise status here — we just want
-        // to block until the GPU is idle.
+        // The poll status is not needed; the wait only has to block until
+        // the GPU is idle.
         //
         // Mobile skips the wait: the swapchain paces frames, and idling the CPU until the
         // GPU finishes serialises encode with execution.
