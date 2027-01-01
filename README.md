@@ -23,9 +23,18 @@
 
 ## Quick Start
 
+Add one dependency:
+
+```toml
+[dependencies]
+blinc = "0.7"
+```
+
+Then open a window:
+
 ```rust
-use blinc_app::prelude::*;
-use blinc_app::windowed::WindowedApp;
+use blinc::app::windowed::WindowedApp;
+use blinc::prelude::*;
 
 fn main() -> Result<()> {
     WindowedApp::run(WindowConfig::default(), |ctx| {
@@ -38,11 +47,11 @@ fn main() -> Result<()> {
 }
 ```
 
-The same `build_ui` function runs on desktop and web and no separate codebase.
+The same UI code runs on desktop and on the web, with no separate codebase.
 
-The [`blinc` package](crates/blinc/README.md) provides one dependency
-with `blinc::app`, `blinc::layout` and the other framework modules. Components,
-SVG APIs and icons are exposed through the `cn`, `svg` and `icons` flags.
+The [`blinc` crate](crates/blinc/README.md) is one dependency for the whole framework. It has the
+modules `blinc::app`, `blinc::layout` and the others. The `cn`, `svg` and `icons` features add the
+components, the SVG APIs and the icons. You can still depend on each framework crate by itself.
 
 ## Running the examples
 
@@ -124,6 +133,7 @@ If a full-workspace build still thrashes or OOMs on a constrained box
 
 | | Crate | Description |
 |-|-------|-------------|
+| **Facade** | [blinc](crates/blinc) | One dependency that re-exports the crates below |
 | **Core** | [blinc_app](crates/blinc_app) | App framework, windowed + web runners |
 | | [blinc_core](crates/blinc_core) | Signals, state machines, types |
 | | [blinc_layout](crates/blinc_layout) | Flexbox layout, element builders, widgets |
