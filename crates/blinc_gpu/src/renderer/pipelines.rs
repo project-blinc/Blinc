@@ -65,16 +65,16 @@ impl GpuRenderer {
         // SDF pipeline
         let sdf_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("SDF Pipeline Layout"),
-            bind_group_layouts: &[&layouts.sdf],
-            push_constant_ranges: &[],
+            bind_group_layouts: &[Some(&layouts.sdf)],
+            immediate_size: 0,
         });
 
         // When VERTEX_STORAGE is unavailable, SDF vertex shaders read from an
         // instance-stepped vertex buffer instead of the storage buffer.
-        let sdf_vb_buffers: &[wgpu::VertexBufferLayout<'_>] = if has_vertex_storage {
+        let sdf_vb_buffers: &[Option<wgpu::VertexBufferLayout<'_>>] = if has_vertex_storage {
             &[]
         } else {
-            &[SdfVertexInstance::LAYOUT]
+            &[Some(SdfVertexInstance::LAYOUT)]
         };
 
         // Overlay pipelines use sample_count=1 for rendering on resolved textures
@@ -113,7 +113,7 @@ impl GpuRenderer {
                 primitive: primitive_state,
                 depth_stencil: None,
                 multisample: multisample_state,
-                multiview: None,
+                multiview_mask: None,
                 cache: pipeline_cache,
             });
             let overlay_label = format!("{label} Overlay");
@@ -135,7 +135,7 @@ impl GpuRenderer {
                 primitive: primitive_state,
                 depth_stencil: None,
                 multisample: overlay_multisample_state,
-                multiview: None,
+                multiview_mask: None,
                 cache: pipeline_cache,
             });
             (msaa, overlay)
@@ -211,13 +211,13 @@ impl GpuRenderer {
         // Text pipeline
         let text_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("Text Pipeline Layout"),
-            bind_group_layouts: &[&layouts.text],
-            push_constant_ranges: &[],
+            bind_group_layouts: &[Some(&layouts.text)],
+            immediate_size: 0,
         });
 
         // TEXT_DT_SHADER has its own vs_main that reads from a glyph data texture
         // (no VB instance attributes needed — unlike SDF DT which uses VB + DT).
-        let text_vb_buffers: &[wgpu::VertexBufferLayout<'_>] = &[];
+        let text_vb_buffers: &[Option<wgpu::VertexBufferLayout<'_>>] = &[];
 
         // Text overlay pipeline - uses sample_count=1 for rendering on resolved textures
         let text_overlay = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -238,15 +238,15 @@ impl GpuRenderer {
             primitive: primitive_state,
             depth_stencil: None,
             multisample: overlay_multisample_state,
-            multiview: None,
+            multiview_mask: None,
             cache: pipeline_cache,
         });
 
         // Composite pipeline
         let composite_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("Composite Pipeline Layout"),
-            bind_group_layouts: &[&layouts.composite],
-            push_constant_ranges: &[],
+            bind_group_layouts: &[Some(&layouts.composite)],
+            immediate_size: 0,
         });
 
         let composite = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -267,15 +267,15 @@ impl GpuRenderer {
             primitive: primitive_state,
             depth_stencil: None,
             multisample: multisample_state,
-            multiview: None,
+            multiview_mask: None,
             cache: pipeline_cache,
         });
 
         // Path pipeline - uses vertex buffers for tessellated geometry
         let path_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("Path Pipeline Layout"),
-            bind_group_layouts: &[&layouts.path],
-            push_constant_ranges: &[],
+            bind_group_layouts: &[Some(&layouts.path)],
+            immediate_size: 0,
         });
 
         // Vertex buffer layout for PathVertex
@@ -370,7 +370,7 @@ impl GpuRenderer {
             vertex: wgpu::VertexState {
                 module: path_shader,
                 entry_point: Some("vs_main"),
-                buffers: std::slice::from_ref(&path_vertex_layout),
+                buffers: &[Some(path_vertex_layout.clone())],
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
             },
             fragment: Some(wgpu::FragmentState {
@@ -382,7 +382,7 @@ impl GpuRenderer {
             primitive: primitive_state,
             depth_stencil: None,
             multisample: multisample_state,
-            multiview: None,
+            multiview_mask: None,
             cache: pipeline_cache,
         });
 
@@ -393,7 +393,7 @@ impl GpuRenderer {
             vertex: wgpu::VertexState {
                 module: path_shader,
                 entry_point: Some("vs_main"),
-                buffers: &[path_vertex_layout],
+                buffers: &[Some(path_vertex_layout)],
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
             },
             fragment: Some(wgpu::FragmentState {
@@ -405,7 +405,7 @@ impl GpuRenderer {
             primitive: primitive_state,
             depth_stencil: None,
             multisample: overlay_multisample_state,
-            multiview: None,
+            multiview_mask: None,
             cache: pipeline_cache,
         });
 
@@ -413,8 +413,8 @@ impl GpuRenderer {
         let layer_composite_layout =
             device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("Layer Composite Pipeline Layout"),
-                bind_group_layouts: &[&layouts.layer_composite],
-                push_constant_ranges: &[],
+                bind_group_layouts: &[Some(&layouts.layer_composite)],
+                immediate_size: 0,
             });
 
         // Use premultiplied alpha blending for layer composition
@@ -461,7 +461,7 @@ impl GpuRenderer {
             },
             depth_stencil: None,
             multisample: overlay_multisample_state, // 1x sampled - layers are resolved
-            multiview: None,
+            multiview_mask: None,
             cache: pipeline_cache,
         });
 
@@ -473,7 +473,7 @@ impl GpuRenderer {
         let clear_quad_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("Clear Quad Pipeline Layout"),
             bind_group_layouts: &[],
-            push_constant_ranges: &[],
+            immediate_size: 0,
         });
         let clear_quad = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("Clear Quad Pipeline"),
@@ -509,7 +509,7 @@ impl GpuRenderer {
             },
             depth_stencil: None,
             multisample: overlay_multisample_state,
-            multiview: None,
+            multiview_mask: None,
             cache: pipeline_cache,
         });
 
@@ -582,14 +582,14 @@ impl GpuRenderer {
 
         let sdf_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("SDF Pipeline Layout (MSAA)"),
-            bind_group_layouts: &[&layouts.sdf],
-            push_constant_ranges: &[],
+            bind_group_layouts: &[Some(&layouts.sdf)],
+            immediate_size: 0,
         });
 
-        let sdf_vb_buffers: &[wgpu::VertexBufferLayout<'_>] = if has_vertex_storage {
+        let sdf_vb_buffers: &[Option<wgpu::VertexBufferLayout<'_>>] = if has_vertex_storage {
             &[]
         } else {
-            &[SdfVertexInstance::LAYOUT]
+            &[Some(SdfVertexInstance::LAYOUT)]
         };
 
         // Split SDF shader modules (MSAA)
@@ -616,7 +616,7 @@ impl GpuRenderer {
                 primitive: primitive_state,
                 depth_stencil: None,
                 multisample: multisample_state,
-                multiview: None,
+                multiview_mask: None,
                 cache: None,
             })
         };
@@ -642,8 +642,8 @@ impl GpuRenderer {
 
         let path_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("Path Pipeline Layout (MSAA)"),
-            bind_group_layouts: &[&layouts.path],
-            push_constant_ranges: &[],
+            bind_group_layouts: &[Some(&layouts.path)],
+            immediate_size: 0,
         });
 
         // PathVertex layout — see PathVertex struct in path.rs for offset rationale
@@ -718,7 +718,7 @@ impl GpuRenderer {
             vertex: wgpu::VertexState {
                 module: &path_shader,
                 entry_point: Some("vs_main"),
-                buffers: &[path_vertex_layout],
+                buffers: &[Some(path_vertex_layout)],
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
             },
             fragment: Some(wgpu::FragmentState {
@@ -730,7 +730,7 @@ impl GpuRenderer {
             primitive: primitive_state,
             depth_stencil: None,
             multisample: multisample_state,
-            multiview: None,
+            multiview_mask: None,
             cache: None,
         });
 

@@ -131,13 +131,17 @@ impl Swapchain for SurfaceSwapchain<'_> {
     type Image = wgpu::SurfaceTexture;
 
     fn acquire(&mut self) -> Result<Self::Image, AcquireError> {
-        self.surface.get_current_texture().map_err(|e| match e {
-            wgpu::SurfaceError::Lost => AcquireError::Lost,
-            wgpu::SurfaceError::Outdated => AcquireError::Outdated,
-            wgpu::SurfaceError::Timeout => AcquireError::Timeout,
-            wgpu::SurfaceError::OutOfMemory => AcquireError::OutOfMemory,
-            e => AcquireError::Other(format!("{e:?}")),
-        })
+        match self.surface.get_current_texture() {
+            wgpu::CurrentSurfaceTexture::Success(image)
+            | wgpu::CurrentSurfaceTexture::Suboptimal(image) => Ok(image),
+            wgpu::CurrentSurfaceTexture::Lost => Err(AcquireError::Lost),
+            wgpu::CurrentSurfaceTexture::Outdated => Err(AcquireError::Outdated),
+            // An occluded window has no frame to draw; try again later, as after a timeout.
+            wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Occluded => {
+                Err(AcquireError::Timeout)
+            }
+            other => Err(AcquireError::Other(format!("{other:?}"))),
+        }
     }
 
     fn reconfigure(&mut self) {

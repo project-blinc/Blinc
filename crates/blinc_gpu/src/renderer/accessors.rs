@@ -243,7 +243,7 @@ impl GpuRenderer {
         let poll = if cfg!(any(target_os = "ios", target_os = "android")) {
             wgpu::PollType::Poll
         } else {
-            wgpu::PollType::Wait
+            wgpu::PollType::wait_indefinitely()
         };
         let _ = self.device.poll(poll);
     }

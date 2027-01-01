@@ -95,8 +95,8 @@ fn run(device: &wgpu::Device, queue: &wgpu::Queue, cases: &[Case]) -> Vec<[f32; 
         layout: Some(
             &device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: None,
-                bind_group_layouts: &[&layout],
-                push_constant_ranges: &[],
+                bind_group_layouts: &[Some(&layout)],
+                immediate_size: 0,
             }),
         ),
         module: &module,
@@ -158,9 +158,12 @@ fn run(device: &wgpu::Device, queue: &wgpu::Queue, cases: &[Case]) -> Vec<[f32; 
         .slice(..)
         .map_async(wgpu::MapMode::Read, |r| r.expect("map"));
     device
-        .poll(wgpu::PollType::Wait)
+        .poll(wgpu::PollType::wait_indefinitely())
         .expect("the copy finishes");
-    let mapped = readback.slice(..).get_mapped_range();
+    let mapped = readback
+        .slice(..)
+        .get_mapped_range()
+        .expect("a mapped range");
     bytemuck::cast_slice(&mapped).to_vec()
 }
 

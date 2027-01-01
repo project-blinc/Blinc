@@ -474,7 +474,8 @@ where
                                     (&sws.render_tree, &sws.render_state)
                                 {
                                     match surf.get_current_texture() {
-                                        Ok(frame) => {
+                                        wgpu::CurrentSurfaceTexture::Success(frame)
+                                        | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => {
                                             let painted = match sws.frame_target.as_mut() {
                                                 Some(target) => target.paint_texture(
                                                     blinc_app.device(),
@@ -505,14 +506,13 @@ where
                                                 );
                                             }
                                             window.pre_present_notify();
-                                            frame.present();
+                                            blinc_app.queue().present(frame);
                                         }
-                                        Err(
-                                            wgpu::SurfaceError::Lost | wgpu::SurfaceError::Outdated,
-                                        ) => {
+                                        wgpu::CurrentSurfaceTexture::Lost
+                                        | wgpu::CurrentSurfaceTexture::Outdated => {
                                             surf.configure(blinc_app.device(), config);
                                         }
-                                        Err(_) => {}
+                                        _ => {}
                                     }
                                 }
                             }

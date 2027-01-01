@@ -461,12 +461,12 @@ impl BlincApp {
         slice.map_async(wgpu::MapMode::Read, move |result| {
             let _ = tx.send(result);
         });
-        let _ = self.device().poll(wgpu::PollType::Wait);
+        let _ = self.device().poll(wgpu::PollType::wait_indefinitely());
         rx.recv()
             .map_err(|_| BlincError::Other("readback channel dropped".to_string()))?
             .map_err(|e| BlincError::Other(format!("readback map failed: {e:?}")))?;
 
-        let data = slice.get_mapped_range();
+        let data = slice.get_mapped_range().expect("a mapped range");
         let swizzle_bgra = matches!(
             self.texture_format(),
             wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Bgra8UnormSrgb

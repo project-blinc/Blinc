@@ -68,6 +68,7 @@ where
             .expect("Failed to create surface");
 
         let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+            apply_limit_buckets: false,
             power_preference: wgpu::PowerPreference::default(),
             compatible_surface: Some(&surface),
             force_fallback_adapter: false,
@@ -75,6 +76,7 @@ where
         .expect("Failed to find adapter");
 
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+            experimental_features: wgpu::ExperimentalFeatures::disabled(),
             label: Some("Interactive Test Device"),
             required_features: wgpu::Features::empty(),
             required_limits: wgpu::Limits::default(),
@@ -120,12 +122,15 @@ where
                 if let (Some(surface), Some(device), Some(queue)) =
                     (&self.surface, &self.device, &self.queue)
                 {
-                    if let Ok(frame) = surface.get_current_texture() {
+                    if let wgpu::CurrentSurfaceTexture::Success(frame)
+                    | wgpu::CurrentSurfaceTexture::Suboptimal(frame) =
+                        surface.get_current_texture()
+                    {
                         let view = frame
                             .texture
                             .create_view(&wgpu::TextureViewDescriptor::default());
                         (self.render_fn)(device, queue, &view);
-                        frame.present();
+                        queue.present(frame);
                     }
                 }
             }

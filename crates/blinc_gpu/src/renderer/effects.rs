@@ -54,6 +54,7 @@ impl GpuRenderer {
 
         {
             let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                multiview_mask: None,
                 label: Some("Color Matrix Pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: output,
@@ -142,6 +143,7 @@ impl GpuRenderer {
 
         {
             let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                multiview_mask: None,
                 label: Some("Drop Shadow Pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: output,
@@ -225,6 +227,7 @@ impl GpuRenderer {
 
         {
             let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                multiview_mask: None,
                 label: Some("Glow Pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: output,
@@ -525,6 +528,7 @@ impl GpuRenderer {
 
         {
             let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                multiview_mask: None,
                 label: Some("Mask Image Pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: output,

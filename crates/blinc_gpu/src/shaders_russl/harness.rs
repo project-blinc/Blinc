@@ -8,6 +8,7 @@ pub(super) const SIZE: u32 = 64;
 fn adapter() -> Option<wgpu::Adapter> {
     let instance = wgpu::Instance::default();
     pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+        apply_limit_buckets: false,
         power_preference: wgpu::PowerPreference::default(),
         force_fallback_adapter: false,
         compatible_surface: None,
@@ -144,7 +145,7 @@ pub(super) fn render(
         primitive: wgpu::PrimitiveState::default(),
         depth_stencil: None,
         multisample: wgpu::MultisampleState::default(),
-        multiview: None,
+        multiview_mask: None,
         cache: None,
     });
     let buffers: Vec<Option<wgpu::Buffer>> = pass
@@ -206,6 +207,7 @@ pub(super) fn render(
     {
         let view = target.create_view(&Default::default());
         let mut render = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            multiview_mask: None,
             label: None,
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                 view: &view,
@@ -252,9 +254,9 @@ pub(super) fn render(
     let slice = readback.slice(..);
     slice.map_async(wgpu::MapMode::Read, |r| r.expect("map"));
     device
-        .poll(wgpu::PollType::Wait)
+        .poll(wgpu::PollType::wait_indefinitely())
         .expect("the copy finishes");
-    slice.get_mapped_range().to_vec()
+    slice.get_mapped_range().expect("a mapped range").to_vec()
 }
 
 pub(super) fn floats(values: &[f32]) -> Vec<u8> {

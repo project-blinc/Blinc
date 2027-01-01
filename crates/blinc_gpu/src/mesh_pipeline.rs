@@ -485,8 +485,8 @@ impl GpuRenderer {
             .device
             .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("Mesh Pipeline Layout"),
-                bind_group_layouts: &[&bind_group_layout],
-                push_constant_ranges: &[],
+                bind_group_layouts: &[Some(&bind_group_layout)],
+                immediate_size: 0,
             });
 
         let vertex_stride = std::mem::size_of::<blinc_core::draw::Vertex>() as u64;
@@ -547,7 +547,7 @@ impl GpuRenderer {
                 vertex: wgpu::VertexState {
                     module: &shader,
                     entry_point: Some("vs_main"),
-                    buffers: std::slice::from_ref(&vertex_layout),
+                    buffers: &[Some(vertex_layout.clone())],
                     compilation_options: Default::default(),
                 },
                 fragment: Some(wgpu::FragmentState {
@@ -591,13 +591,13 @@ impl GpuRenderer {
                 },
                 depth_stencil: Some(wgpu::DepthStencilState {
                     format: wgpu::TextureFormat::Depth32Float,
-                    depth_write_enabled: true,
-                    depth_compare: wgpu::CompareFunction::Less,
+                    depth_write_enabled: Some(true),
+                    depth_compare: Some(wgpu::CompareFunction::Less),
                     stencil: wgpu::StencilState::default(),
                     bias: wgpu::DepthBiasState::default(),
                 }),
                 multisample: wgpu::MultisampleState::default(),
-                multiview: None,
+                multiview_mask: None,
                 cache: None,
             });
 
@@ -618,7 +618,7 @@ impl GpuRenderer {
                     vertex: wgpu::VertexState {
                         module: &shader,
                         entry_point: Some("vs_main"),
-                        buffers: std::slice::from_ref(&vertex_layout),
+                        buffers: &[Some(vertex_layout.clone())],
                         compilation_options: Default::default(),
                     },
                     fragment: Some(wgpu::FragmentState {
@@ -673,13 +673,13 @@ impl GpuRenderer {
                     },
                     depth_stencil: Some(wgpu::DepthStencilState {
                         format: wgpu::TextureFormat::Depth32Float,
-                        depth_write_enabled: false,
-                        depth_compare: wgpu::CompareFunction::Less,
+                        depth_write_enabled: Some(false),
+                        depth_compare: Some(wgpu::CompareFunction::Less),
                         stencil: wgpu::StencilState::default(),
                         bias: wgpu::DepthBiasState::default(),
                     }),
                     multisample: wgpu::MultisampleState::default(),
-                    multiview: None,
+                    multiview_mask: None,
                     cache: None,
                 })
         });
@@ -735,8 +735,8 @@ impl GpuRenderer {
             self.device
                 .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                     label: Some("OIT Composite Pipeline Layout"),
-                    bind_group_layouts: &[&oit_composite_bind_group_layout],
-                    push_constant_ranges: &[],
+                    bind_group_layouts: &[Some(&oit_composite_bind_group_layout)],
+                    immediate_size: 0,
                 });
         let oit_composite_pipeline =
             self.device
@@ -781,7 +781,7 @@ impl GpuRenderer {
                     // writing straight into HDR.
                     depth_stencil: None,
                     multisample: wgpu::MultisampleState::default(),
-                    multiview: None,
+                    multiview_mask: None,
                     cache: None,
                 });
 
@@ -794,7 +794,7 @@ impl GpuRenderer {
             // with the HDR target, no filtering needed.
             mag_filter: wgpu::FilterMode::Nearest,
             min_filter: wgpu::FilterMode::Nearest,
-            mipmap_filter: wgpu::FilterMode::Nearest,
+            mipmap_filter: wgpu::MipmapFilterMode::Nearest,
             ..Default::default()
         });
 
@@ -912,7 +912,7 @@ impl GpuRenderer {
             // metallic-roughness maps viewed at steep angles.
             mag_filter: wgpu::FilterMode::Linear,
             min_filter: wgpu::FilterMode::Linear,
-            mipmap_filter: wgpu::FilterMode::Linear,
+            mipmap_filter: wgpu::MipmapFilterMode::Linear,
             // REPEAT wrap matches the glTF spec default and what
             // buster_drone's sampler explicitly requests (wrapS/T =
             // GL_REPEAT = 10497). ClampToEdge (the wgpu default) breaks
@@ -1012,8 +1012,8 @@ impl GpuRenderer {
             self.device
                 .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                     label: Some("Shadow Pipeline Layout"),
-                    bind_group_layouts: &[&shadow_bind_group_layout],
-                    push_constant_ranges: &[],
+                    bind_group_layouts: &[Some(&shadow_bind_group_layout)],
+                    immediate_size: 0,
                 });
 
         // Shadow pass only needs position (first attribute), but uses same vertex buffer
@@ -1035,7 +1035,7 @@ impl GpuRenderer {
                 vertex: wgpu::VertexState {
                     module: &shadow_shader,
                     entry_point: Some("vs_main"),
-                    buffers: &[shadow_vertex_layout],
+                    buffers: &[Some(shadow_vertex_layout)],
                     compilation_options: Default::default(),
                 },
                 fragment: None, // depth-only pass
@@ -1046,8 +1046,8 @@ impl GpuRenderer {
                 },
                 depth_stencil: Some(wgpu::DepthStencilState {
                     format: wgpu::TextureFormat::Depth32Float,
-                    depth_write_enabled: true,
-                    depth_compare: wgpu::CompareFunction::LessEqual,
+                    depth_write_enabled: Some(true),
+                    depth_compare: Some(wgpu::CompareFunction::LessEqual),
                     stencil: wgpu::StencilState::default(),
                     bias: wgpu::DepthBiasState {
                         constant: 2,
@@ -1056,7 +1056,7 @@ impl GpuRenderer {
                     },
                 }),
                 multisample: wgpu::MultisampleState::default(),
-                multiview: None,
+                multiview_mask: None,
                 cache: None,
             });
 
@@ -1185,7 +1185,7 @@ impl GpuRenderer {
             label: Some("IBL Environment Sampler"),
             mag_filter: wgpu::FilterMode::Linear,
             min_filter: wgpu::FilterMode::Linear,
-            mipmap_filter: wgpu::FilterMode::Linear,
+            mipmap_filter: wgpu::MipmapFilterMode::Linear,
             ..Default::default()
         });
 
@@ -1622,6 +1622,7 @@ impl GpuRenderer {
             });
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                multiview_mask: None,
                 label: Some("Shadow Depth Pass"),
                 color_attachments: &[],
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
@@ -2616,6 +2617,7 @@ impl GpuRenderer {
         // being wiped away.
         if is_first {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                multiview_mask: None,
                 label: Some("Skybox Pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: hdr_view,
@@ -2649,6 +2651,7 @@ impl GpuRenderer {
                 .as_ref()
                 .expect("oit_reveal_view populated above");
             let _ = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                multiview_mask: None,
                 label: Some("OIT Clear Pass"),
                 color_attachments: &[
                     Some(wgpu::RenderPassColorAttachment {
@@ -2733,6 +2736,7 @@ impl GpuRenderer {
             let accum_view = mp.oit_accum_view.as_ref().unwrap();
             let reveal_view = mp.oit_reveal_view.as_ref().unwrap();
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                multiview_mask: None,
                 label: Some("Mesh OIT Accum Pass"),
                 color_attachments: &[
                     Some(wgpu::RenderPassColorAttachment {
@@ -2772,6 +2776,7 @@ impl GpuRenderer {
         } else {
             // OPAQUE / MASK → HDR directly (classic forward path).
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                multiview_mask: None,
                 label: Some("Mesh HDR Pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: hdr_view,
@@ -2830,6 +2835,7 @@ impl GpuRenderer {
                 ],
             });
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                multiview_mask: None,
                 label: Some("OIT Composite Pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: hdr_view,
@@ -2909,6 +2915,7 @@ impl GpuRenderer {
                     ],
                 });
                 let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    multiview_mask: None,
                     label: Some("Bloom Threshold"),
                     color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                         view: bloom_a_view,
@@ -2955,6 +2962,7 @@ impl GpuRenderer {
                     ],
                 });
                 let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    multiview_mask: None,
                     label: Some("Bloom Blur 1"),
                     color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                         view: bloom_b_view,
@@ -3001,6 +3009,7 @@ impl GpuRenderer {
                     ],
                 });
                 let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    multiview_mask: None,
                     label: Some("Bloom Blur 2"),
                     color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                         view: bloom_a_view,
@@ -3049,6 +3058,7 @@ impl GpuRenderer {
                     });
 
                 let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    multiview_mask: None,
                     label: Some("Tonemap Pass"),
                     color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                         view: target,

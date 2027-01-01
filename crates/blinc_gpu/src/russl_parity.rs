@@ -10,6 +10,7 @@ const SIZE: u32 = 128;
 fn device() -> Option<(wgpu::Device, wgpu::Queue)> {
     let instance = wgpu::Instance::default();
     let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+        apply_limit_buckets: false,
         power_preference: wgpu::PowerPreference::default(),
         force_fallback_adapter: false,
         compatible_surface: None,
@@ -170,18 +171,18 @@ fn draw_in_tier(
         constants,
         ..Default::default()
     };
-    let vertex_buffers: &[wgpu::VertexBufferLayout] = if tier == Tier::Storage {
+    let vertex_buffers: &[Option<wgpu::VertexBufferLayout>] = if tier == Tier::Storage {
         &[]
     } else {
-        &[SdfVertexInstance::LAYOUT]
+        &[Some(SdfVertexInstance::LAYOUT)]
     };
     let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: None,
         layout: Some(
             &device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: None,
-                bind_group_layouts: &[&bind_layout],
-                push_constant_ranges: &[],
+                bind_group_layouts: &[Some(&bind_layout)],
+                immediate_size: 0,
             }),
         ),
         vertex: wgpu::VertexState {
@@ -203,7 +204,7 @@ fn draw_in_tier(
         primitive: wgpu::PrimitiveState::default(),
         depth_stencil: None,
         multisample: wgpu::MultisampleState::default(),
-        multiview: None,
+        multiview_mask: None,
         cache: None,
     });
 
@@ -329,6 +330,7 @@ fn draw_in_tier(
     {
         let view = target.create_view(&Default::default());
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            multiview_mask: None,
             label: None,
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                 view: &view,
@@ -370,9 +372,9 @@ fn draw_in_tier(
     let slice = readback.slice(..);
     slice.map_async(wgpu::MapMode::Read, |r| r.expect("map"));
     device
-        .poll(wgpu::PollType::Wait)
+        .poll(wgpu::PollType::wait_indefinitely())
         .expect("the copy finishes");
-    slice.get_mapped_range().to_vec()
+    slice.get_mapped_range().expect("a mapped range").to_vec()
 }
 
 #[test]

@@ -51,8 +51,8 @@ impl AlphaPass {
         });
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("Overlay alpha"),
-            bind_group_layouts: &[bindings],
-            push_constant_ranges: &[],
+            bind_group_layouts: &[Some(bindings)],
+            immediate_size: 0,
         });
         let pipeline = |entry, blend| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -77,7 +77,7 @@ impl AlphaPass {
                 primitive: Default::default(),
                 depth_stencil: None,
                 multisample: Default::default(),
-                multiview: None,
+                multiview_mask: None,
                 cache: None,
             })
         };
@@ -192,6 +192,7 @@ impl AlphaPass {
         let mut encoder = uploads.lend(device);
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                multiview_mask: None,
                 label: Some("Overlay straight alpha"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: &output.view,

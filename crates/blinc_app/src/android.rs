@@ -129,7 +129,8 @@ fn configure_surface(
     config: &wgpu::SurfaceConfiguration,
 ) {
     for _ in 0..8 {
-        if matches!(device.poll(wgpu::PollType::Wait), Ok(status) if status.is_queue_empty()) {
+        if matches!(device.poll(wgpu::PollType::wait_indefinitely()), Ok(status) if status.is_queue_empty())
+        {
             break;
         }
         std::thread::sleep(std::time::Duration::from_millis(1));
@@ -229,7 +230,7 @@ impl AndroidApp {
         let display_handle = AndroidDisplayHandle::new();
 
         Ok(wgpu::SurfaceTargetUnsafe::RawHandle {
-            raw_display_handle: RawDisplayHandle::Android(display_handle),
+            raw_display_handle: Some(RawDisplayHandle::Android(display_handle)),
             raw_window_handle: RawWindowHandle::AndroidNdk(window_handle),
         })
     }
@@ -269,6 +270,7 @@ impl AndroidApp {
             .usages
             .contains(wgpu::TextureUsages::COPY_DST);
         wgpu::SurfaceConfiguration {
+            color_space: wgpu::SurfaceColorSpace::Auto,
             usage: if copy_dst {
                 wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_DST
             } else {
@@ -1971,16 +1973,18 @@ impl AndroidApp {
                     // texture's contents are silently discarded during
                     // presentation. We log + reconfigure when that
                     // happens, mirroring the desktop runner. We also
-                    // explicitly handle `Outdated`, which the wgpu 26
+                    // explicitly handle `Outdated`, which the
                     // surface API can return after the swapchain becomes
                     // stale (e.g. after a window resize the runner
                     // hasn't picked up yet).
                     let frame = surf.get_current_texture();
+                    let suboptimal = matches!(frame, wgpu::CurrentSurfaceTexture::Suboptimal(_));
                     static SUBOPTIMAL_LOGGED: std::sync::atomic::AtomicBool =
                         std::sync::atomic::AtomicBool::new(false);
                     match frame {
-                        Ok(output) => {
-                            if output.suboptimal
+                        wgpu::CurrentSurfaceTexture::Success(output)
+                        | wgpu::CurrentSurfaceTexture::Suboptimal(output) => {
+                            if suboptimal
                                 && !SUBOPTIMAL_LOGGED
                                     .swap(true, std::sync::atomic::Ordering::Relaxed)
                             {
@@ -2020,22 +2024,18 @@ impl AndroidApp {
                             if let Err(e) = rendered {
                                 tracing::error!("Render error: {}", e);
                             }
-                            let was_suboptimal = output.suboptimal;
-                            output.present();
-                            if was_suboptimal {
+                            app_instance.queue().present(output);
+                            if suboptimal {
                                 configure_surface(surf, app_instance.device(), config);
                             }
                         }
-                        Err(wgpu::SurfaceError::Lost) | Err(wgpu::SurfaceError::Outdated) => {
+                        wgpu::CurrentSurfaceTexture::Lost
+                        | wgpu::CurrentSurfaceTexture::Outdated => {
                             tracing::warn!("Surface lost / outdated — reconfiguring swapchain");
                             configure_surface(surf, app_instance.device(), config);
                             needs_redraw_next_frame = true;
                         }
-                        Err(wgpu::SurfaceError::OutOfMemory) => {
-                            tracing::error!("Out of GPU memory");
-                            running = false;
-                        }
-                        Err(e) => {
+                        e => {
                             tracing::error!("Surface error: {:?}", e);
                         }
                     }
@@ -2107,9 +2107,9 @@ impl AndroidApp {
         };
 
         // Create instance with Vulkan backend
-        let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
             backends: wgpu::Backends::VULKAN,
-            ..Default::default()
+            ..wgpu::InstanceDescriptor::new_without_display_handle()
         });
 
         let surface_target = Self::surface_target_from_native_window(window)?;

@@ -698,13 +698,13 @@ impl TestHarness {
         buffer_slice.map_async(wgpu::MapMode::Read, move |result| {
             tx.send(result).unwrap();
         });
-        let _ = self.device.poll(wgpu::PollType::Wait);
+        let _ = self.device.poll(wgpu::PollType::wait_indefinitely());
         rx.recv()
             .context("Failed to receive buffer map result")?
             .context("Failed to map buffer")?;
 
         // Read the mapped buffer
-        let data = buffer_slice.get_mapped_range();
+        let data = buffer_slice.get_mapped_range().expect("a mapped range");
 
         // Create image from buffer data (removing row padding)
         let mut img: RgbaImage = ImageBuffer::new(width, height);
@@ -911,12 +911,12 @@ impl TestHarness {
         buffer_slice.map_async(wgpu::MapMode::Read, move |result| {
             tx.send(result).unwrap();
         });
-        let _ = self.device.poll(wgpu::PollType::Wait);
+        let _ = self.device.poll(wgpu::PollType::wait_indefinitely());
         rx.recv()
             .context("Failed to receive buffer map result")?
             .context("Failed to map buffer")?;
 
-        let data = buffer_slice.get_mapped_range();
+        let data = buffer_slice.get_mapped_range().expect("a mapped range");
         let mut img: RgbaImage = ImageBuffer::new(width, height);
         for y in 0..height {
             let row_start = (y * bytes_per_row) as usize;
@@ -1354,12 +1354,12 @@ impl TestHarness {
         buffer_slice.map_async(wgpu::MapMode::Read, move |result| {
             tx.send(result).unwrap();
         });
-        let _ = self.device.poll(wgpu::PollType::Wait);
+        let _ = self.device.poll(wgpu::PollType::wait_indefinitely());
         rx.recv()
             .context("Failed to receive buffer map result")?
             .context("Failed to map buffer")?;
 
-        let data = buffer_slice.get_mapped_range();
+        let data = buffer_slice.get_mapped_range().expect("a mapped range");
         let mut img: RgbaImage = ImageBuffer::new(width, height);
         for y in 0..height {
             let row_start = (y * bytes_per_row) as usize;

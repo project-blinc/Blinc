@@ -21,6 +21,7 @@ impl GpuRenderer {
 
         let (device, queue) = adapter
             .request_device(&wgpu::DeviceDescriptor {
+                experimental_features: wgpu::ExperimentalFeatures::disabled(),
                 label: Some("Blinc GPU Device"),
                 required_features: requested_device_features(&adapter),
                 required_limits,
@@ -82,6 +83,7 @@ impl GpuRenderer {
 
         let (device, queue) = adapter
             .request_device(&wgpu::DeviceDescriptor {
+                experimental_features: wgpu::ExperimentalFeatures::disabled(),
                 label: Some("Blinc GPU Device"),
                 required_features: requested_device_features(&adapter),
                 required_limits,
@@ -201,12 +203,13 @@ impl GpuRenderer {
         // Browsers can expose `navigator.gpu` and still return no adapter (a GPU outside the
         // browser's WebGPU allowlist), and wgpu then never reaches WebGL2. Probe first, with no
         // surface so the canvas stays free to take a WebGL2 context.
-        let webgpu = wgpu::Instance::new(&wgpu::InstanceDescriptor {
+        let webgpu = wgpu::Instance::new(wgpu::InstanceDescriptor {
             backends: wgpu::Backends::BROWSER_WEBGPU,
-            ..Default::default()
+            ..wgpu::InstanceDescriptor::new_without_display_handle()
         });
         let has_webgpu = webgpu
             .request_adapter(&wgpu::RequestAdapterOptions {
+                apply_limit_buckets: false,
                 power_preference: wgpu::PowerPreference::HighPerformance,
                 compatible_surface: None,
                 force_fallback_adapter: false,
@@ -217,9 +220,9 @@ impl GpuRenderer {
             webgpu
         } else {
             tracing::info!("No WebGPU adapter; using the WebGL2 backend");
-            wgpu::Instance::new(&wgpu::InstanceDescriptor {
+            wgpu::Instance::new(wgpu::InstanceDescriptor {
                 backends: wgpu::Backends::GL,
-                ..Default::default()
+                ..wgpu::InstanceDescriptor::new_without_display_handle()
             })
         };
 
@@ -229,6 +232,7 @@ impl GpuRenderer {
 
         let adapter = instance
             .request_adapter(&wgpu::RequestAdapterOptions {
+                apply_limit_buckets: false,
                 power_preference: wgpu::PowerPreference::HighPerformance,
                 compatible_surface: Some(&surface),
                 force_fallback_adapter: false,
@@ -266,6 +270,7 @@ impl GpuRenderer {
 
         let (device, queue) = adapter
             .request_device(&wgpu::DeviceDescriptor {
+                experimental_features: wgpu::ExperimentalFeatures::disabled(),
                 label: Some("Blinc GPU Device (Web)"),
                 required_features: requested_device_features(&adapter),
                 required_limits,
@@ -341,6 +346,7 @@ impl GpuRenderer {
     ) -> Result<Self, RendererError> {
         let adapter = instance
             .request_adapter(&wgpu::RequestAdapterOptions {
+                apply_limit_buckets: false,
                 power_preference: wgpu::PowerPreference::HighPerformance,
                 compatible_surface: Some(surface),
                 force_fallback_adapter: false,
@@ -354,6 +360,7 @@ impl GpuRenderer {
 
         let (device, queue) = adapter
             .request_device(&wgpu::DeviceDescriptor {
+                experimental_features: wgpu::ExperimentalFeatures::disabled(),
                 label: Some("Blinc GPU Device"),
                 required_features: requested_device_features(&adapter),
                 required_limits,
@@ -461,6 +468,7 @@ impl GpuRenderer {
 
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                multiview_mask: None,
                 label: Some("Pipeline Pre-Warm Pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: &view,
@@ -523,7 +531,7 @@ impl GpuRenderer {
         // Block until the GPU has actually finished compiling and
         // running these. Without this the work stays queued and the
         // first real frame still pays the compile cost.
-        let _ = self.device.poll(wgpu::PollType::Wait);
+        let _ = self.device.poll(wgpu::PollType::wait_indefinitely());
 
         tracing::info!(
             "Vulkan pipeline pre-warm complete in {:.1} ms",

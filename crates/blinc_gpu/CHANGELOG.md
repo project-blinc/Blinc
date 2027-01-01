@@ -32,7 +32,7 @@ All notable changes to `blinc_gpu` will be documented in this file.
 
 - A shape at a fractional position keeps both of its edge pixels. The core and simple SDF shaders drew a quad over the bounds of the shape and no more, so a pixel whose centre was outside the shape was left out, and the edge of a shape that moved by a fraction of a pixel jumped by up to half a pixel. The quad now reaches a pixel past the shape and the edge is anti-aliased as at a whole position. A glyph's quad is unchanged. Shapes at fractional positions, such as a bar, the extremes of a ring or a pressed control, gain their edge pixels.
 
-- `surface_present::set_present_in_transaction` makes the Metal surface of a window present each frame in the Core Animation transaction of the presenting thread. It needs the feature `patched-wgpu-hal`, because it calls a method of the `wgpu-hal` in `third_party/wgpu-hal`, which only workspace builds use. Without the feature, and on other platforms, it does nothing.
+- `surface_present::set_present_in_transaction` makes the Metal surface of a window present each frame in the Core Animation transaction of the presenting thread. It sets `presentsWithTransaction` on the layer of the surface, which wgpu reads each time it acquires a frame, so a build from crates.io has it too. On other platforms it does nothing.
 ### OpenGL on Linux
 - Where Vulkan has no GPU adapter, the renderer takes an OpenGL 3.3 or ES 3.0 adapter that meets the limits of WebGL2. It asks a device below wgpu's default limits for the limits it has, so such a device opens.
 - `FrameTarget` paints a window's frames for a surface that takes only render attachments, as OpenGL's do.
@@ -41,6 +41,7 @@ All notable changes to `blinc_gpu` will be documented in this file.
 - A machine whose EGL has no display no longer panics as the renderer looks for an OpenGL adapter. The renderer keeps the adapter it has.
 
 ### Changed
+- On Metal, the workspace uses the published `wgpu-hal`. The copy that skipped empty command buffers is removed, so each render pass makes one command buffer for its transitions again. A build from crates.io always used the published `wgpu-hal`.
 - Text drawn on a canvas is rasterized at a multiple of half a pixel of size. A canvas zoom adds one bitmap to the glyph atlas for each half pixel.
 
 ### Fixed
@@ -48,6 +49,9 @@ All notable changes to `blinc_gpu` will be documented in this file.
 - A notch shape draws its top and bottom modifiers (scoop, bulge, cut, peak) on drivers that run a switched-off corner flare anyway. The ellipse distance keeps its radii above zero, so the flare cannot spoil the distance with a division by zero.
 
 ### Breaking
+- `blinc_gpu` uses wgpu 30, where it used wgpu 26, and naga 30. Code that passes wgpu types to Blinc, such as a custom pass, must use wgpu 30. The migration page lists the changes that most code needs.
+- `FrameContext::begin` returns `Result<FrameContext, wgpu::CurrentSurfaceTexture>`, because wgpu 30 has no `SurfaceError`. The error holds the result of the acquire that gave no texture.
+- The `patched-wgpu-hal` feature is removed. The workspace no longer patches `wgpu-hal`.
 - `GlassUniforms`, `LayerCompositeUniforms`, `DynamicImage`, `RendererConfig`, `PrimitiveBatch`, `ParticleViewport3D`, `GpuPrimitive` and `GpuGlassPrimitive` are `#[non_exhaustive]`, so a later release can add fields without a break. A struct literal does not compile outside `blinc_gpu`. Use `default()` or a constructor, such as `GpuPrimitive::rect`, and assign the fields. The memory layout of the `repr(C)` types does not change. `blinc_gpu` itself builds `GlassUniforms`, `LayerCompositeUniforms` and `DynamicImage`.
 - `CrossStreamGroups` has two private fields, so it cannot be built with a literal outside `blinc_gpu`, and it is no longer `UnwindSafe`.
 - The `fuchsia` feature is removed.
@@ -114,7 +118,6 @@ All notable changes to `blinc_gpu` will be documented in this file.
 - `TextRenderingContext::prepare_text_with_style` takes `word_spacing` after `letter_spacing`.
 - `render_primitives_overlay_msaa` multisamples only primitives that hold a tessellated triangle. Others are drawn straight onto the target, so a stacked layer without one holds no window-sized multisampled texture.
 - The `vulkan` feature (in the `desktop`, `android` and `harmony` presets) turns on wgpu's Vulkan backend for Windows, Linux and Android only. Before, it turned on Vulkan through MoltenVK on Apple targets too, which compiled `ash` and its helpers into every macOS build although the renderer only asks for Metal there.
-- Workspace builds use `third_party/wgpu-hal`, wgpu-hal 26.0.5 whose Metal backend makes a command buffer only when a command needs one. Before, every render pass also cost an empty command buffer for its transitions. A crate that depends on `blinc_gpu` from crates.io still gets the published wgpu-hal.
 - `BLINC_DEBUG_FILL_RECT` and `BLINC_FILL_RULE_EVENODD` are read once per process instead of on each rect, gradient or path, so changing them while the app runs has no effect.
 - The layer composite blits write their uniforms into one buffer the renderer keeps, ahead of each blit's pass, instead of creating a buffer for each blit.
 - An opacity or blend group without effects or a named output is composited from the premultiplied colour it was drawn in, and its texture is cleared by the pass that draws its first run of primitives. It took four render passes (a clear, the draw, a conversion to straight colour and the composite) and now takes two. Opacity groups drawn through one atlas skip the same two passes. `LayerCompositeUniforms` gains `premultiplied`, 1 when the source holds premultiplied colour, and padding to 128 bytes, so a struct literal needs both fields.

@@ -150,7 +150,7 @@ fn idle_floor(ui: &Headless) -> Duration {
         .map(|_| {
             let start = Instant::now();
             ui.app.queue().submit([]);
-            let _ = ui.app.device().poll(wgpu::PollType::Wait);
+            let _ = ui.app.device().poll(wgpu::PollType::wait_indefinitely());
             start.elapsed()
         })
         .collect();
@@ -185,7 +185,7 @@ fn one_frame(
         )
         .expect("paint");
     let rendered = Instant::now();
-    let _ = ui.app.device().poll(wgpu::PollType::Wait);
+    let _ = ui.app.device().poll(wgpu::PollType::wait_indefinitely());
     let done = Instant::now();
     Sample {
         input: driven - start,

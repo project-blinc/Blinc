@@ -208,6 +208,7 @@ impl GpuRenderer {
         // Begin render pass
         {
             let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                multiview_mask: None,
                 label: Some("Blinc Render Pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: target,
@@ -570,6 +571,7 @@ impl GpuRenderer {
             let mut encoder = self.uploads.lend(&self.device);
             {
                 let _render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    multiview_mask: None,
                     label: Some("Clear Pass"),
                     color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                         view: target,
@@ -622,6 +624,7 @@ impl GpuRenderer {
         // Begin render pass
         {
             let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                multiview_mask: None,
                 label: Some("Filtered Render Pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: target,
@@ -735,6 +738,7 @@ impl GpuRenderer {
         // Begin render pass with MSAA resolve
         {
             let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                multiview_mask: None,
                 label: Some("Blinc MSAA Render Pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: msaa_target,

@@ -333,6 +333,7 @@ impl GpuRenderer {
                 ],
             });
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                multiview_mask: None,
                 label: Some("Blur Pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: &outputs[n].view,
@@ -386,8 +387,8 @@ impl GpuRenderer {
             .device
             .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("Blur Effect Pipeline Layout"),
-                bind_group_layouts: &[&self.bind_group_layouts.blur],
-                push_constant_ranges: &[],
+                bind_group_layouts: &[Some(&self.bind_group_layouts.blur)],
+                immediate_size: 0,
             });
         let pipeline = |entry: &str| {
             self.device
@@ -416,7 +417,7 @@ impl GpuRenderer {
                     },
                     depth_stencil: None,
                     multisample: wgpu::MultisampleState::default(),
-                    multiview: None,
+                    multiview_mask: None,
                     cache: None,
                 })
         };
@@ -557,8 +558,12 @@ mod tests {
         );
         queue.submit([encoder.finish()]);
         buffer.slice(..).map_async(wgpu::MapMode::Read, |_| {});
-        let _ = device.poll(wgpu::PollType::Wait);
-        buffer.slice(..).get_mapped_range().to_vec()
+        let _ = device.poll(wgpu::PollType::wait_indefinitely());
+        buffer
+            .slice(..)
+            .get_mapped_range()
+            .expect("a mapped range")
+            .to_vec()
     }
 
     #[test]

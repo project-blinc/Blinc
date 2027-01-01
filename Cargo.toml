@@ -83,8 +83,6 @@ exclude = [
     # in the fetched tree) and chokes on the placeholder package name.
     "toolchain/templates",
     "toolchain/templates/rust",
-    # The patched wgpu-hal below: a dependency, not a member.
-    "third_party/wgpu-hal",
 ]
 
 # Platform-specific crates are included but have target-gated dependencies
@@ -107,26 +105,13 @@ krio-async     = { git = "https://github.com/darmie/krio.git", rev = "9466253" }
 krio-stackless = { git = "https://github.com/darmie/krio.git", rev = "9466253" }
 krio-core      = { git = "https://github.com/darmie/krio.git", rev = "9466253" }
 
-# GPU rendering — wgpu 26.x for the PowerVR Tensor G5 SDF-pipeline
-# fix (23 hits "Parent device is lost"). 27/28/29 carry their own
-# regressions. wgpu-hal pinned to 26.0.5 to avoid `wgpu#8420`'s
-# `vkAcquireNextImage` fence-wait that regresses acquire p99 156×
-# on Mesa (wgpu#9559) — see `gotcha-wgpu-hal-26-0-6-acquire-regression`
-# for the full story. `blinc_gpu` declares `wgpu-hal.workspace = true`
-# so the pin propagates without any source import.
-wgpu = "=26.0.1"
-wgpu-hal = "=26.0.5"
-naga = "=26.0.0"
-# Shaders in Rust syntax, compiled at build time; same naga as above.
+# GPU rendering. wgpu 30 is the version that Bevy 0.20 and egui-wgpu 0.37 share, so a Blinc host can
+# share a device and textures with them. wgpu-hal is not pinned: wgpu 30 reads the resize
+# transaction from the layer, and only Windows waits on the acquire fence.
+wgpu = "30"
+naga = "30"
+# Shaders in Rust syntax, compiled at build time. Its compiler uses naga 26 and builds beside naga 30.
 russl = "0.4.0"
-# `gpu-alloc 0.6.1` was published as a patch but introduces a
-# breaking `AsRef<MD>` bound on `GpuAllocator::{alloc,dealloc,cleanup}`
-# that `wgpu-hal 26.0.5` (authored against 0.6.0) does not satisfy.
-# Pin to `=0.6.0` so cargo's unification can't pick up the broken
-# patch when the [patch] block is stripped on CI and re-resolution
-# happens. `blinc_gpu` declares `gpu-alloc.workspace = true` so the
-# pin propagates without any source import.
-gpu-alloc = "=0.6.0"
 bytemuck = { version = "1.14", features = ["derive"] }
 
 # Layout engine
@@ -233,11 +218,6 @@ opt-level = "z"
 panic = "abort"
 strip = "symbols"
 
-# wgpu-hal 26.0.5 whose Metal backend makes no command buffer for a pass that encodes nothing and
-# has a switch for presenting in the resize transaction; third_party/wgpu-hal/BLINC.md says what
-# changed. Workspace builds only.
-[patch.crates-io]
-wgpu-hal = { path = "third_party/wgpu-hal" }
 
 # Path-patch for downstream `/packages/blinc_*` crates so their
 # pinned git deps on `Blinc.git` (blinc_core / blinc_layout /

@@ -342,6 +342,7 @@ impl GpuRenderer {
         // the two-pass damage path despite doing more total work.
         {
             let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                multiview_mask: None,
                 label: Some("blinc-damage-rect-combined"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: &view,
@@ -623,6 +624,7 @@ impl GpuRenderer {
         //    the just-blitted cache content is preserved.
         if !visible_overlay.is_empty() {
             let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                multiview_mask: None,
                 label: Some("blinc-compositor-overlay-pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: target_view,

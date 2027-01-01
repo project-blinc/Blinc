@@ -23,11 +23,11 @@ impl GpuRenderer {
                 vertex: wgpu::VertexState {
                     module: shader,
                     entry_point: Some("vs_main"),
-                    buffers: &[wgpu::VertexBufferLayout {
+                    buffers: &[Some(wgpu::VertexBufferLayout {
                         array_stride: std::mem::size_of::<GpuImageInstance>() as u64,
                         step_mode: wgpu::VertexStepMode::Instance,
                         attributes: &IMAGE_INSTANCE_ATTRIBUTES,
-                    }],
+                    })],
                     compilation_options: Default::default(),
                 },
                 fragment: Some(wgpu::FragmentState {
@@ -51,7 +51,7 @@ impl GpuRenderer {
                 },
                 depth_stencil: None,
                 multisample: wgpu::MultisampleState::default(),
-                multiview: None,
+                multiview_mask: None,
                 cache: None,
             })
     }
@@ -78,8 +78,10 @@ impl GpuRenderer {
             .device
             .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("Clipped callback replacement"),
-                bind_group_layouts: &[&self.image_pipeline.as_ref().unwrap().bind_group_layout],
-                push_constant_ranges: &[],
+                bind_group_layouts: &[Some(
+                    &self.image_pipeline.as_ref().unwrap().bind_group_layout,
+                )],
+                immediate_size: 0,
             });
         let blend = |src_factor, dst_factor| {
             let component = wgpu::BlendComponent {

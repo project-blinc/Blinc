@@ -55,8 +55,12 @@ fn read(r: &GpuRenderer, texture: &wgpu::Texture) -> Vec<u8> {
     );
     queue.submit([encoder.finish()]);
     readback.slice(..).map_async(wgpu::MapMode::Read, |_| {});
-    device.poll(wgpu::PollType::Wait).ok();
-    let pixels = readback.slice(..).get_mapped_range().to_vec();
+    device.poll(wgpu::PollType::wait_indefinitely()).ok();
+    let pixels = readback
+        .slice(..)
+        .get_mapped_range()
+        .expect("a mapped range")
+        .to_vec();
     readback.unmap();
     pixels
 }

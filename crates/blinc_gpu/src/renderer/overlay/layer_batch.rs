@@ -333,6 +333,7 @@ impl GpuRenderer {
         let mut encoder = self.uploads.lend(&self.device);
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                multiview_mask: None,
                 label: Some("Opacity Layer Pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: target,
@@ -676,9 +677,12 @@ mod tests {
             .slice(..)
             .map_async(wgpu::MapMode::Read, |r| r.expect("map"));
         device
-            .poll(wgpu::PollType::Wait)
+            .poll(wgpu::PollType::wait_indefinitely())
             .expect("the copy finishes");
-        let mapped = readback.slice(..).get_mapped_range();
+        let mapped = readback
+            .slice(..)
+            .get_mapped_range()
+            .expect("a mapped range");
         mapped
             .chunks_exact(padded as usize)
             .flat_map(|row| &row[..(SIZE * 4) as usize])

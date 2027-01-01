@@ -71,7 +71,7 @@ impl CustomRenderPass for MarkerPass {
                 primitive: Default::default(),
                 depth_stencil: None,
                 multisample: Default::default(),
-                multiview: None,
+                multiview_mask: None,
                 cache: None,
             }),
         );
@@ -83,6 +83,7 @@ impl CustomRenderPass for MarkerPass {
         let mut encoder = ctx.device.create_command_encoder(&Default::default());
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                multiview_mask: None,
                 label: Some(self.label()),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: ctx.target,

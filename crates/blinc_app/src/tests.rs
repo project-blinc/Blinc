@@ -126,10 +126,10 @@ fn save_to_png(
     buffer_slice.map_async(wgpu::MapMode::Read, move |result| {
         tx.send(result).unwrap();
     });
-    let _ = device.poll(wgpu::PollType::Wait);
+    let _ = device.poll(wgpu::PollType::wait_indefinitely());
     rx.recv().unwrap().expect("Failed to map buffer");
 
-    let data = buffer_slice.get_mapped_range();
+    let data = buffer_slice.get_mapped_range().expect("a mapped range");
 
     // Create image (convert BGRA to RGBA)
     let mut img: RgbaImage = ImageBuffer::new(width, height);
@@ -612,10 +612,10 @@ pub(crate) fn read_rendered_pixels(
     buffer_slice.map_async(wgpu::MapMode::Read, move |result| {
         tx.send(result).unwrap();
     });
-    let _ = device.poll(wgpu::PollType::Wait);
+    let _ = device.poll(wgpu::PollType::wait_indefinitely());
     rx.recv().unwrap().expect("Failed to map buffer");
 
-    let data = buffer_slice.get_mapped_range();
+    let data = buffer_slice.get_mapped_range().expect("a mapped range");
     let mut img: RgbaImage = ImageBuffer::new(width, height);
     for y in 0..height {
         let row_start = (y * bytes_per_row) as usize;

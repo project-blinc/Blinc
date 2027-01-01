@@ -145,6 +145,7 @@ impl GpuRenderer {
         };
         {
             let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                multiview_mask: None,
                 label: Some("Overlay MSAA Render Pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: pass1_view,
@@ -218,6 +219,7 @@ impl GpuRenderer {
         // Pass 2: Blend resolved texture onto target using cached resources
         {
             let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                multiview_mask: None,
                 label: Some("Overlay Blend Pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: target,
@@ -315,6 +317,7 @@ impl GpuRenderer {
         };
         {
             let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                multiview_mask: None,
                 label: Some("Path MSAA Render Pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: pass1_view,
@@ -354,6 +357,7 @@ impl GpuRenderer {
         // Pass 2: Blend resolved texture onto target
         {
             let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                multiview_mask: None,
                 label: Some("Path Blend Pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: target,
@@ -450,6 +454,7 @@ impl GpuRenderer {
         // Pass 1: draw into the multisampled texture and resolve it.
         {
             let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                multiview_mask: None,
                 label: Some("Primitives MSAA Render Pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: msaa_view,
@@ -480,6 +485,7 @@ impl GpuRenderer {
         // preserving existing content (LoadOp::Load).
         {
             let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                multiview_mask: None,
                 label: Some("Primitives Blend Pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: target,
@@ -563,8 +569,10 @@ mod tests {
         );
         r.queue.submit([encoder.finish()]);
         buffer.slice(..).map_async(wgpu::MapMode::Read, |_| {});
-        r.device.poll(wgpu::PollType::Wait).expect("the copy");
-        let bytes = buffer.slice(..).get_mapped_range();
+        r.device
+            .poll(wgpu::PollType::wait_indefinitely())
+            .expect("the copy");
+        let bytes = buffer.slice(..).get_mapped_range().expect("a mapped range");
         let at = ((SIZE / 2 * SIZE + SIZE / 2) * 4) as usize;
         bytes[at..at + 4].try_into().expect("a pixel")
     }

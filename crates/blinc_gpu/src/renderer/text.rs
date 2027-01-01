@@ -153,6 +153,7 @@ impl GpuRenderer {
         // Begin render pass (load existing content)
         {
             let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                multiview_mask: None,
                 label: Some("Blinc Text Render Pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: target,

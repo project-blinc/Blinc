@@ -22,8 +22,8 @@ impl GpuRenderer {
             .device
             .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("Color Matrix Effect Pipeline Layout"),
-                bind_group_layouts: &[&self.bind_group_layouts.color_matrix],
-                push_constant_ranges: &[],
+                bind_group_layouts: &[Some(&self.bind_group_layouts.color_matrix)],
+                immediate_size: 0,
             });
 
         let targets = &[Some(wgpu::ColorTargetState {
@@ -54,7 +54,7 @@ impl GpuRenderer {
                 },
                 depth_stencil: None,
                 multisample: wgpu::MultisampleState::default(),
-                multiview: None,
+                multiview_mask: None,
                 cache: None,
             },
         ));
@@ -87,8 +87,8 @@ impl GpuRenderer {
             .device
             .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("Drop Shadow Effect Pipeline Layout"),
-                bind_group_layouts: &[&self.bind_group_layouts.drop_shadow],
-                push_constant_ranges: &[],
+                bind_group_layouts: &[Some(&self.bind_group_layouts.drop_shadow)],
+                immediate_size: 0,
             });
 
         let targets = &[Some(wgpu::ColorTargetState {
@@ -119,7 +119,7 @@ impl GpuRenderer {
                 },
                 depth_stencil: None,
                 multisample: wgpu::MultisampleState::default(),
-                multiview: None,
+                multiview_mask: None,
                 cache: None,
             },
         ));
@@ -152,8 +152,8 @@ impl GpuRenderer {
             .device
             .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("Glow Effect Pipeline Layout"),
-                bind_group_layouts: &[&self.bind_group_layouts.glow],
-                push_constant_ranges: &[],
+                bind_group_layouts: &[Some(&self.bind_group_layouts.glow)],
+                immediate_size: 0,
             });
 
         let targets = &[Some(wgpu::ColorTargetState {
@@ -184,7 +184,7 @@ impl GpuRenderer {
                 },
                 depth_stencil: None,
                 multisample: wgpu::MultisampleState::default(),
-                multiview: None,
+                multiview_mask: None,
                 cache: None,
             },
         ));
@@ -216,8 +216,8 @@ impl GpuRenderer {
             .device
             .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("Mask Image Effect Pipeline Layout"),
-                bind_group_layouts: &[&self.bind_group_layouts.mask_image],
-                push_constant_ranges: &[],
+                bind_group_layouts: &[Some(&self.bind_group_layouts.mask_image)],
+                immediate_size: 0,
             });
 
         let targets = &[Some(wgpu::ColorTargetState {
@@ -248,7 +248,7 @@ impl GpuRenderer {
                 },
                 depth_stencil: None,
                 multisample: wgpu::MultisampleState::default(),
-                multiview: None,
+                multiview_mask: None,
                 cache: None,
             },
         ));
@@ -259,6 +259,7 @@ impl GpuRenderer {
         let mut encoder = self.uploads.lend(&self.device);
         {
             let _pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                multiview_mask: None,
                 label: Some("Clear Target Pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: target,

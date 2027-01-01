@@ -171,8 +171,8 @@ impl GpuRenderer {
             .device
             .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("SDF 3D Pipeline Layout"),
-                bind_group_layouts: &[&resources.bind_group_layout],
-                push_constant_ranges: &[],
+                bind_group_layouts: &[Some(&resources.bind_group_layout)],
+                immediate_size: 0,
             });
 
         // Create render pipeline
@@ -208,7 +208,7 @@ impl GpuRenderer {
                 },
                 depth_stencil: None,
                 multisample: wgpu::MultisampleState::default(),
-                multiview: None,
+                multiview_mask: None,
                 cache: None,
             });
 
@@ -300,6 +300,7 @@ impl GpuRenderer {
             // Render pass
             {
                 let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    multiview_mask: None,
                     label: Some("SDF 3D Render Pass"),
                     color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                         view: target,
@@ -419,6 +420,7 @@ impl GpuRenderer {
             {
                 let mut render_pass =
                     render_encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                        multiview_mask: None,
                         label: Some("Particle Render Pass"),
                         color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                             view: target,

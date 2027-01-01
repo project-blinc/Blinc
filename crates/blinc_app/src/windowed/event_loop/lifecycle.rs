@@ -80,6 +80,7 @@ where
                                 surf.get_capabilities(blinc_app.adapter()).usages,
                             );
                             let config = wgpu::SurfaceConfiguration {
+                                color_space: wgpu::SurfaceColorSpace::Auto,
                                 usage: frame_target.surface_usage(),
                                 format,
                                 width,
@@ -324,6 +325,7 @@ where
                                         surf.get_capabilities(blinc_app.adapter()).usages,
                                     );
                                     let config = wgpu::SurfaceConfiguration {
+                                        color_space: wgpu::SurfaceColorSpace::Auto,
                                         usage: frame_target.surface_usage(),
                                         format,
                                         width: w,
