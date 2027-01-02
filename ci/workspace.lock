@@ -1110,6 +1110,7 @@ dependencies = [
 name = "blinc_component_demos"
 version = "0.7.0"
 dependencies = [
+ "blinc",
  "blinc_animation",
  "blinc_app",
  "blinc_cn",

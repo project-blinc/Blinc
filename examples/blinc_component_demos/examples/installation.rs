@@ -1,9 +1,7 @@
-use blinc_app::prelude::{ColorScheme, Result, WindowConfig};
-use blinc_app::windowed::WindowedApp;
-use blinc_cn::{button, cn_styles::CN_STYLES};
-use blinc_core::reactive::computed;
-use blinc_layout::prelude::div;
-use blinc_theme::HybridTheme;
+use blinc::app::windowed::WindowedApp;
+use blinc::cn::{button, cn_styles::CN_STYLES};
+use blinc::prelude::*;
+use blinc::theme::HybridTheme;
 
 #[cfg(not(target_arch = "wasm32"))]
 fn main() -> Result<()> {
