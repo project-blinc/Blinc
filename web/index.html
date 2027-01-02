@@ -52,7 +52,7 @@
       "description": "A GPU-accelerated, reactive UI framework for Rust. Fine-grained signals, declarative views, and a wgpu renderer that targets desktop, mobile, and the browser from one source tree.",
       "url": "https://blinc.rs/",
       "image": "https://blinc.rs/assets/blinc_ograph.png",
-      "downloadUrl": "https://crates.io/crates/blinc_app",
+      "downloadUrl": "https://crates.io/crates/blinc",
       "license": "https://opensource.org/licenses/MIT",
       "programmingLanguage": "Rust",
       "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
@@ -518,9 +518,9 @@
           </a>
         </div>
 
-        <div class="install" onclick="navigator.clipboard && navigator.clipboard.writeText('cargo add blinc_app');this.querySelector('.copy').textContent='copied';setTimeout(()=>this.querySelector('.copy').textContent='copy',1500);">
+        <div class="install" onclick="navigator.clipboard && navigator.clipboard.writeText('cargo add blinc');this.querySelector('.copy').textContent='copied';setTimeout(()=>this.querySelector('.copy').textContent='copy',1500);">
           <span class="prompt">$</span>
-          <span>cargo add blinc_app</span>
+          <span>cargo add blinc</span>
           <span class="copy">copy</span>
         </div>
       </div>
@@ -535,8 +535,8 @@
               <button type="button" class="tab" role="tab" aria-selected="false" data-tab="dsl">Blinc DSL</button>
             </div>
           </div>
-<pre class="code-body" data-lang="rust"><span class="ln"> 1</span><span class="k">use</span> blinc_app<span class="pn">::</span>prelude<span class="pn">::*;</span>
-<span class="ln"> 2</span><span class="k">use</span> blinc_app<span class="pn">::</span>windowed<span class="pn">::{</span><span class="ty">WindowedApp</span><span class="pn">,</span> <span class="ty">WindowedContext</span><span class="pn">};</span>
+<pre class="code-body" data-lang="rust"><span class="ln"> 1</span><span class="k">use</span> blinc<span class="pn">::</span>prelude<span class="pn">::*;</span>
+<span class="ln"> 2</span><span class="k">use</span> blinc<span class="pn">::</span>app<span class="pn">::</span>windowed<span class="pn">::</span><span class="ty">WindowedApp</span><span class="pn">;</span>
 <span class="ln"> 3</span>
 <span class="ln"> 4</span><span class="k">fn</span> <span class="fn">main</span><span class="pn">()</span> <span class="pn">-&gt;</span> <span class="ty">Result</span><span class="pn">&lt;()&gt; {</span>
 <span class="ln"> 5</span>    <span class="ty">WindowedApp</span><span class="pn">::</span><span class="fn">run</span><span class="pn">(</span><span class="ty">WindowConfig</span><span class="pn">::</span><span class="fn">default</span><span class="pn">(),</span> <span class="pn">|</span>ctx<span class="pn">| {</span>
@@ -544,7 +544,7 @@
 <span class="ln"> 7</span>            <span class="pn">.</span><span class="fn">w</span><span class="pn">(</span>ctx<span class="pn">.</span>width<span class="pn">)</span>
 <span class="ln"> 8</span>            <span class="pn">.</span><span class="fn">h</span><span class="pn">(</span>ctx<span class="pn">.</span>height<span class="pn">)</span>
 <span class="ln"> 9</span>            <span class="pn">.</span><span class="fn">bg</span><span class="pn">(</span><span class="ty">Color</span><span class="pn">::</span><span class="fn">rgba</span><span class="pn">(</span><span class="nm">0.1</span><span class="pn">,</span> <span class="nm">0.1</span><span class="pn">,</span> <span class="nm">0.15</span><span class="pn">,</span> <span class="nm">1.0</span><span class="pn">))</span>
-<span class="ln">10</span>            <span class="pn">.</span><span class="fn">flex_center</span><span class="pn">()</span>
+<span class="ln">10</span>            <span class="pn">.</span><span class="fn">justify_center</span><span class="pn">()</span><span class="pn">.</span><span class="fn">items_center</span><span class="pn">()</span>
 <span class="ln">11</span>            <span class="pn">.</span><span class="fn">child</span><span class="pn">(</span>
 <span class="ln">12</span>                <span class="fn">div</span><span class="pn">()</span>
 <span class="ln">13</span>                    <span class="pn">.</span><span class="fn">glass</span><span class="pn">()</span>
@@ -602,7 +602,7 @@
     <footer>
       <div>© 2026 The Blinc Project · MIT licensed</div>
       <div class="links">
-        <a href="https://crates.io/crates/blinc_app" rel="noopener">Crates.io</a>
+        <a href="https://crates.io/crates/blinc" rel="noopener">Crates.io</a>
         <a href="https://discord.gg/WXADUBBgzP" rel="noopener">Discord</a>
         <a href="https://github.com/project-blinc/Blinc" rel="noopener">GitHub</a>
         <a href="docs/">Docs</a>
